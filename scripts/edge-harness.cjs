@@ -22,19 +22,28 @@ async function runExport(raw, {locale, ...options} = {}) {
   const before = env.locale;if (locale) env.use(locale);
   try {return await exportIn(raw, options);} finally {env.use(before);}
 }
-async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false} = {}) {
+// link: the link under each ChatGPT animation ('none' unless a test is about it), ask: ask before making
+// shared links. answer: the button clicked on the card that asks ('yes', 'no', or with 记住我的选择
+// ticked 'always' (then yes) or 'never' (then no)); its text comes back as asked. share/post answers with a link made from the message and its place.
+// preview: 预览 is clicked instead of 导出 (its text comes back as preview). then: a second export of
+// this kind ('md', 'zip' …) in the same page right after the first; the cards left after it come back.
+// hash: the page is opened with it (a 「回到原对话」 link, #cx-anim=…). setup(w): runs before the panel
+// code, to put the chat on the page or replace what the browser has. after(w): awaited once the
+// export is done, before the results are read (to wait for what goes on in the page meanwhile).
+async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after} = {}) {
   const id = raw.conversation_id || 'chat';
-  const dom = new JSDOM('<div></div>', {url:`https://chatgpt.com/c/${id}`, runScripts:'outside-only', ...(visible ? {pretendToBeVisual:true} : {})}), w = dom.window;
+  const dom = new JSDOM('<div></div>', {url:`https://chatgpt.com/c/${id}${hash}`, runScripts:'outside-only', ...(visible ? {pretendToBeVisual:true} : {})}), w = dom.window;
   // ChatGPT titles the tab after the chat.
   w.document.title = raw.title || 'ChatGPT';
   const files = [], errors = [], requests = [], sent = [], drawn = [];
   // jsdom's Blob has no text(); Chrome's does.
   if (!w.Blob.prototype.text) w.Blob.prototype.text = function() {return new Promise(r => {const f = new w.FileReader();f.onload = () => r(f.result);f.readAsText(this);});};
   const blob = (type = 'image/png') => new w.Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], {type});
-  w.fetch = async (url) => {
+  w.fetch = async (url, init) => {
     const p = String(url);requests.push(p);
-    const custom = respond?.(p, w);if (custom) return custom;
+    const custom = respond?.(p, w, init);if (custom) return custom;
     if (p === '/api/auth/session') return {ok:true, status:200, json:async () => ({accessToken:'t'})};
+    if (p === '/backend-api/share/post') {const a = JSON.parse(init.body).attachments_to_create[0];return {ok:true, status:200, json:async () => ({post:{permalink:`https://chatgpt.com/s/w_${a.message_id.replace(/\W/g, '')}${a.content_reference_index}`}})};}
     if (p.startsWith('/backend-api/conversation/') && !p.includes('/interpreter/')) return {ok:true, status:200, json:async () => raw};
     if (/\/backend-api\/(files|conversation)\//.test(p)) return {ok:true, status:200, json:async () => ({status:'success', download_url:'https://files.example/' + encodeURIComponent(p)})};
     return {ok:true, status:200, headers:{get:() => 'image/png'}, json:async () => ({}), blob:async () => blob(), text:async () => ''};
@@ -70,17 +79,32 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
   // Panel settings (e.g. chatExportHtmlCards) as the page's localStorage holds them.
   // 高级 → 附带调试数据 on, so the checks can read manifest.json (a test can pass 'false').
-  for (const [k, v] of Object.entries({'chatExport.uiFolder': 'true', 'chatExport.htmlManifest': 'true', ...storage})) w.localStorage.setItem(k, v);
+  for (const [k, v] of Object.entries({'chatExport.uiFolder': 'true', 'chatExport.htmlManifest': 'true', 'chatExport.learningLink': JSON.stringify(link), 'chatExport.learningAsk': JSON.stringify(ask), ...storage})) w.localStorage.setItem(k, v);
   // fault: force a card fallback ('list', 'image', 'thumb', 'table', 'html' or 'png').
   if (fault) w.chatExportFault = fault;
   // The HTML form and the map choice, as the settings hold them.
   if (html) {w.localStorage.setItem('chatExportHtmlForm', html);w.localStorage.setItem('chatExportHtmlMap', maps ? '1' : '0');}
   w.ChatExportDilRender = render;
+  setup?.(w);
   w.eval(fs.readFileSync(path.join(root, 'extension/marked.min.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/fast-text.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/html-export.js'), 'utf8'));for (const file of ['settings.js', 'ui-kit.js', 'fast-content.js']) w.eval(fs.readFileSync(path.join(root, 'extension', file), 'utf8'));
   const s = w.document.querySelector('[data-archive-owned]').shadowRoot, status = () => s.getElementById('status').textContent;
   const idle = async () => {for (let i = 0; i < 2000 && s.getElementById('preview').disabled; i++) await new Promise(r => setTimeout(r, 5));};
   await idle();
-  s.getElementById('kind').value = html ? 'html' : mode === 'pdf' ? 'pdf' : 'zip';s.getElementById('export').click();await new Promise(r => setTimeout(r, 20));await idle();
+  // In every ChatGPT tab (resident) the chat is read only when asked: 重新读取对话.
+  if (w.ChatExportResident) {s.getElementById('reload').click();await new Promise(r => setTimeout(r, 20));await idle();}
+  // The dialog asking about animation links is answered as soon as it shows.
+  let asked = null;
+  const answering = answer && (async () => {for (let i = 0; i < 2000; i++) {const ask = w.document.querySelector('[data-archive-owned="fast-text-ask"]');
+    const card = ask?.shadowRoot.querySelector('.nt.asking');
+    if (card && typeof answer === 'function') {asked = card.textContent;await answer(card, w);return;}
+    if (card) {asked = card.textContent;const remember = answer === 'always' || answer === 'never';if (remember) card.querySelector('[data-a="mute"]').checked = true;
+      card.querySelector(`button[data-a="${answer === 'always' ? 'yes' : answer === 'never' ? 'no' : answer}"]`).click();return;}await new Promise(r => setTimeout(r, 5));}})();
+  s.getElementById('kind').value = html ? 'html' : mode === 'pdf' ? 'pdf' : 'zip';s.getElementById(preview ? 'preview' : 'export').click();await new Promise(r => setTimeout(r, 20));await answering;await idle();
+  const previewText = preview ? s.getElementById('output').value : null;
+  // The reader closes what the first export left (×), then exports again.
+  if (then) {w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('[data-a="x"]')?.click();await new Promise(r => setTimeout(r, 400));
+    s.getElementById('kind').value = then;s.getElementById('export').click();await new Promise(r => setTimeout(r, 20));await idle();}
+  await after?.(w);
   if (mode === 'pdf') for (let i = 0; i < 400 && !printed; i++) await new Promise(r => setTimeout(r, 5));
   if (titles) {w.dispatchEvent(new w.MessageEvent('message', {data:{type:'pdf:done'}, origin:'chrome-extension://x', source:printPage}));titles.after = w.document.title;}
   const read = b => typeof b === 'string' ? Promise.resolve(b) : new Promise(r => {const f = new w.FileReader();f.onload = () => r(f.result);f.readAsText(b);});
@@ -88,8 +112,13 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   for (const f of files) out.set(f.name, /\.(md|json|html|txt|csv)$/.test(f.name) ? await read(f.data) : f.data);
   const manifest = out.has('manifest.json') ? JSON.parse(out.get('manifest.json')) : {};
   const page = html === 'single' ? (blobs.length ? await read(blobs.at(-1)) : '') : out.get('conversation.html') || '';
+  const saved = {learningLink:w.localStorage.getItem('chatExport.learningLink'), learningAsk:w.localStorage.getItem('chatExport.learningAsk')};
+  // The amber card left after the export (pictures missed in a background tab), if any.
+  const warned = w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('.nt.warn')?.textContent || null;
+  // The small card about the shared links left after the export (its last words), if any.
+  const shared = w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('.nt.quiet:not(.say) .ttl')?.textContent || null;
   dom.window.close();
-  return {pdf:printed?.data, pdfOrigin:printed?.origin, pdfTitles:titles, opened, files:out, html:page, filename:sent.find(m => m?.type === 'archive:download')?.filename, md:out.get('conversation.md') || '', manifest, warnings:manifest.warnings || [], errors, status:status(), requests, drawn};
+  return {asked, saved, warned, shared, preview:previewText, pdf:printed?.data, pdfOrigin:printed?.origin, pdfTitles:titles, opened, files:out, html:page, filename:sent.find(m => m?.type === 'archive:download')?.filename, md:out.get('conversation.md') || '', manifest, warnings:manifest.warnings || [], errors, status:status(), requests, drawn};
 }
 
 module.exports = {runExport};

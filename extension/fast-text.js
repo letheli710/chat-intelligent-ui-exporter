@@ -105,9 +105,27 @@
       if (typeof r.name === 'string' && r.name.trim()) return r.name;
       return '';
     };
+    // A ready-made ChatGPT animation: its description is the matched text; it becomes the same
+    // picture marker, description and link as in a card (dil-render), not an empty string.
+    const R = root.ChatExportDilRender || (typeof module !== 'undefined' ? require('./dil-render.js') : null);
+    const viz = r => R?.isLearningViz?.(r) ? R.learningVizMarkdown(r, refs.indexOf(r)) : null;
     // Longest markers first, so a marker that contains another is replaced whole.
-    for (const r of refs.filter(r => typeof r?.matched_text === 'string' && r.matched_text.trim()).sort((a, b) => b.matched_text.length - a.matched_text.length)) text = text.split(r.matched_text).join(render(r));
-    return text;
+    // An animation is put between two \u0001 marks, so that only the line breaks around it are tidied:
+    // one blank line before and after, none at the ends of the reply. Blank lines elsewhere (in a
+    // code block, say) stay as they are.
+    // Each marker first becomes a \u0002n\u0002 token, so what is put in (an animation's description is
+    // its matched text) is never matched again; the tokens are filled in at the end. An animation
+    // takes the first place of its text still left: two animations with the same text take one each,
+    // in order.
+    let animated = false;const put = [];
+    for (const r of refs.filter(r => typeof r?.matched_text === 'string' && r.matched_text.trim()).sort((a, b) => b.matched_text.length - a.matched_text.length)) {
+      const at = text.indexOf(r.matched_text);if (at < 0) continue;
+      const md = viz(r), token = `\u0002${put.push(md === null ? render(r) : `\u0001${md}\u0001`) - 1}\u0002`;
+      if (md === null) text = text.split(r.matched_text).join(token);
+      else {animated = true;text = text.slice(0, at) + token + text.slice(at + r.matched_text.length);}
+    }
+    text = text.replace(/\u0002(\d+)\u0002/g, (_, n) => put[n]);
+    return animated ? text.replace(/\n*(?:\u0001\n*)+/g, '\n\n').replace(/^\n+|\n+$/g, '') : text;
   }
   function toolImages(message) {
     const title = message.metadata?.image_gen_title, plots = message.metadata?.ada_visualizations;
@@ -159,6 +177,8 @@
         const chips = normalized.attachments.map(a => t('md.attachment', `[${a.name.replace(/([\\[\]])/g, '\\$1')}](attachment:${a.fileId})`)).join('\n\n');
         normalized.md = `${chips}\n\n${normalized.md}`;normalized.mdEscaped = `${chips}\n\n${normalized.mdEscaped}`;
       }
+      // A plain reply with a ChatGPT animation keeps its references: the picture is matched by its type.
+      if (!message.metadata?.model_dil_v2 && /\]\(learning:\d+\)/.test(normalized.md)) normalized.contentReferences = message.metadata?.content_references;
       if (message.metadata?.model_dil_v2) {
         // Keep everything needed to re-render the UI: the model-authored DIL
         // source, the compiled program, and embedded widgets (AppBlocks).
@@ -466,7 +486,38 @@
     const title = `# ${conversation.title.replace(/\s+/g,' ').trim()}`;
     return `${yaml ? `${properties(conversation, selected, url, options)}\n\n${title}` : `${title}\n\n${t('md.source', url)}`}\n\n${body}\n${note}`;
   }
-  const api = {fileIdOf,textOf,normalizeText,applyReferences,toolImages,records,parseTree,loadConversation,downloadFiles,downloadSandboxFiles,dilImageUrls,downloadUrls,csvTable,markdown};
+  // A ChatGPT animation's own public link (chatgpt.com/s/w_…), made as its Share → Copy link makes it
+  // (2026-11): the page holds only the animation, which plays there and can be asked about, none of
+  // the chat. The same animation (conversation, message, place in content_references) always gets
+  // the same link back, so exporting again adds nothing to the user's shared links.
+  // items: [{messageId, refIndex}]. Returns a Map "messageId:refIndex" → the link, or the Error.
+  async function shareLearning({conversationId,items,fetch:request,signal,gap = 300,onProgress}) {
+    const out = new Map(), key = i => `${i.messageId}:${i.refIndex}`;
+    if (!conversationId || !items?.length) return out;
+    let headers = null, failed = null;
+    try {
+      const session = await request('/api/auth/session',{credentials:'same-origin',signal});
+      const token = session.ok ? (await session.json())?.accessToken : null;
+      if (token) headers = {Authorization:`Bearer ${token}`,'Content-Type':'application/json'};
+      else failed = Error(t('err.login'));
+    } catch (e) { if (signal?.aborted) throw e; failed = e; }
+    for (const [n, item] of items.entries()) {
+      signal?.throwIfAborted();
+      if (failed) { out.set(key(item), failed); continue; }
+      if (n) await new Promise(r => setTimeout(r, gap));
+      onProgress?.(n + 1, items.length);
+      // (onProgress may stop it: then this one is not asked for.)
+      signal?.throwIfAborted();
+      try {
+        const response = await request('/backend-api/share/post',{method:'POST',credentials:'same-origin',headers,signal,
+          body:JSON.stringify({attachments_to_create:[{kind:'widget',conversation_id:conversationId,message_id:item.messageId,content_reference_index:item.refIndex}]})});
+        const link = response.ok ? (await response.json())?.post?.permalink : null;
+        out.set(key(item), /^https:\/\/chatgpt\.com\/s\/[\w-]+$/.test(link || '') ? link : Error(response.ok ? 'no link' : `HTTP ${response.status}`));
+      } catch (e) { if (signal?.aborted) throw e; out.set(key(item), e); }
+    }
+    return out;
+  }
+  const api = {fileIdOf,textOf,normalizeText,applyReferences,toolImages,records,parseTree,loadConversation,shareLearning,downloadFiles,downloadSandboxFiles,dilImageUrls,downloadUrls,csvTable,markdown};
   root.FastTextExporter = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

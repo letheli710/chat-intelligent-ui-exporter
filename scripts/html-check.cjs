@@ -33,7 +33,8 @@ function labConversation(dir) {
 }
 function fixtures() {
   const out = [];
-  for (const d of ['edge-2026-10', 'pro-2026-10']) for (const f of fs.readdirSync(path.join(root, 'tests/fixtures', d)).sort()) out.push({name:f.replace(/\.raw\.json$/, ''), raw:() => JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures', d, f), 'utf8'))});
+  // live-2026-11: raw exports with learning animations and AppBlocks bound to their card (issue #12); optional.
+  for (const d of ['edge-2026-10', 'pro-2026-10', 'live-2026-11']) for (const f of fs.existsSync(path.join(root, 'tests/fixtures', d)) ? fs.readdirSync(path.join(root, 'tests/fixtures', d)).sort() : []) out.push({name:f.replace(/\.raw\.json$/, ''), raw:() => JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures', d, f), 'utf8'))});
   out.push({name:'dil-checkbox-longcard-appblock', raw:() => JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/dil-checkbox-longcard-appblock.raw.json'), 'utf8'))});
   for (const d of ['lab-energy', 'lab-survey', 'mainlab']) out.push({name:d, raw:() => labConversation(path.join(root, 'tests/fixtures', d))});
   return out;

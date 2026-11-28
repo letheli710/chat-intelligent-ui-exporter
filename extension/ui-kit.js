@@ -24,13 +24,14 @@
     stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
     logo:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
     alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   };
   const icon=(name,cls='ic')=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]||''}</svg>`;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
   const kindIcon={md:'file',zip:'archive',html:'code',pdf:'printer',obsidian:'gem'};
   // The words are looked up when the settings are drawn, in the language picked then.
   const TIPS={};
-  for(const k of ['saveAs','profile','prose','cards','htmlForm','map','fver','yaml','pending','ui','htmlManifest','shortcut','obs','ver','language'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
+  for(const k of ['saveAs','profile','prose','cards','htmlForm','map','share','fver','yaml','pending','ui','htmlManifest','shortcut','obs','ver','language'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
   // An ⓘ with help also opens the explanation page (help.html#<help>) on click or Enter.
   const info=(key,help)=>`<span class="info" tabindex="0" role="${help?'button':'img'}" aria-label="${esc(TIPS[key])}${help?esc(t('set.helpHint')):''}" data-tip="${esc(TIPS[key])}"${help?` data-help="${help}"`:''}>${icon('info')}</span>`;
   const onOff=(on,off)=>(v,ctx,own)=>own?t(on):t(off||'set.off');
@@ -46,6 +47,8 @@
       {key:'profile',label:t('set.profile'),tip:'profile',value:profileName,control:'seg',options:[['generic',t('set.profile.genericShort')],['obsidian','Obsidian']]},
       {key:'htmlForm',label:t('set.htmlForm'),tip:'htmlForm',help:'html-form',value:v=>v.htmlForm==='single'?t('set.htmlForm.single'):t('set.htmlForm.folder'),control:'seg',options:[['single',t('set.htmlForm.singleShort')],['folder','ZIP']]},
       {key:'htmlMap',label:t('set.htmlMap'),tip:'map',value:onOff('set.on','set.htmlMap.off'),control:'switch'},
+      {key:'learningLink',label:t('set.learningLink'),tip:'share',help:'learning-link',value:v=>({share:t('set.learningLink.share'),locate:t('set.learningLink.locate'),none:t('set.learningLink.none')})[v.learningLink],control:'seg',options:[['share',t('set.learningLink.shareShort')],['locate',t('set.learningLink.locateShort')],['none',t('set.learningLink.noneShort')]]},
+      {key:'learningAsk',label:t('set.learningAsk'),dep:true,dim:v=>v.learningLink!=='share',value:onOff('set.learningAsk.on','set.learningAsk.off'),control:'switch'},
       {key:'autoClose',label:t('set.autoClose'),value:onOff('set.on'),control:'switch'},
       // In each language with "Language" after it, so a page in a language one cannot read still shows where to change it.
       {key:'language',label:t('set.language')==='Language'?'Language':`${t('set.language')} · Language`,tip:'language',value:languageName,control:'select',options:[['auto',t('set.language.autoShort')],...I18n.LOCALES.map(l=>[l,I18n.NAMES[l]])]},

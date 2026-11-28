@@ -1,12 +1,12 @@
 # Privacy Policy
 
-Chat & Intelligent UI Exporter for ChatGPT · Last updated: 2026-10-22
+Chat & Intelligent UI Exporter for ChatGPT · Last updated: 2026-11-28
 
 [中文版见下方](#隐私政策)
 
 ## Summary
 
-The extension exports your ChatGPT conversations to files on your own computer. It does not collect your data, has no servers of its own, contains no analytics or advertising, and never sends your conversations to the developer or to any third party.
+The extension exports your ChatGPT conversations to files on your own computer. It does not collect your data, has no servers of its own, contains no analytics or advertising, and never sends your conversations to the developer or to any third party. If you choose shared links for ChatGPT's animations, they are made in your own ChatGPT account, and anyone with such a link can open that animation (see below).
 
 ## What the extension reads, and why
 
@@ -16,9 +16,19 @@ The extension works only on chatgpt.com and chat.openai.com tabs. There, to show
 - **A temporary sign-in token from that ChatGPT page**: used only to send those requests to ChatGPT. It stays in memory for the duration of the request; it is never saved, exported, or sent anywhere else.
 - **Pictures from search results on images.openai.com**: downloaded without cookies, so they can be put into the export.
 
+## ChatGPT's animations and their links
+
+Some ChatGPT answers show ready-made animations made by OpenAI. The extension cannot read or copy them, so it exports a picture of each one and can put a link under it. The setting "ChatGPT animation links" decides which link:
+
+- **Shared** (the default): for each animation, the extension asks ChatGPT to make a shared link in your ChatGPT account, the same as clicking the share button on the animation in ChatGPT. By default it asks you first, every time; you can tick "Remember my choice". Anyone with such a link can open it. It shows only that animation, not your questions or the rest of the conversation. The links are listed in ChatGPT under Settings → Data controls → Shared links, where you can delete them.
+- **In the chat**: the link is the address of your own conversation. It works only for you, signed in to ChatGPT, in Chrome with this extension, which reads the conversation again to scroll to the animation. Nothing is created in your ChatGPT account, and no one else can open your conversation.
+- **None**: only the picture and the animation's name.
+
+These requests go only to chatgpt.com, like the requests that read the conversation. Nothing goes to the developer or to third parties.
+
 ## Where data is kept
 
-Everything stays on your computer:
+Your exported files and the extension's settings stay on your computer:
 
 - **Exported files** (Markdown, ZIP, HTML, PDF) go to the folder you choose, through Chrome's normal downloads or print dialog.
 - **Settings** (export kind, file names, language and similar) are stored in the extension's own storage (`chrome.storage.local`).
@@ -28,7 +38,7 @@ The developer never receives any of this.
 
 ## Network requests
 
-- The extension itself contacts only chatgpt.com / chat.openai.com and images.openai.com, as described above.
+- The extension itself contacts only chatgpt.com / chat.openai.com and images.openai.com, as described above (including making shared links for ChatGPT's animations, when you choose that).
 - **Feedback** opens a Google Form in a new tab, with the extension version, language, Chrome version and operating system filled in. Nothing is sent unless you submit the form yourself, and the form is handled by Google under its own privacy policy.
 - **Exported HTML pages and previews behave like ordinary web pages.** If the conversation or a generated component refers to resources on the web (pictures, embedded apps that load libraries or data, links), your browser requests them from those websites when you preview or open the export, which shows those sites your IP address, like any page visit. The map in an exported HTML page shows a picture taken at export; only if you click "view the online map" does it load map tiles from OpenStreetMap.
 
@@ -36,6 +46,10 @@ The developer never receives any of this.
 
 - Exported files: delete them like any other file.
 - Settings, the remembered Obsidian folder and saved note links: removing the extension deletes all of them. Settings alone can be reset on the extension's settings page.
+
+## Chrome Web Store User Data Policy
+
+The use of information received by this extension adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/), including the [Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use) requirements. The conversation and the sign-in token are used only to show the export panel, to preview and export the conversation, to find an animation in your chat when you open its link, and to make shared links for its animations when you choose that. They are not sold, not used for advertising or to judge creditworthiness, not read by any person, and not passed to anyone except ChatGPT, as described above.
 
 ## Changes and contact
 
@@ -47,11 +61,11 @@ The extension is not affiliated with OpenAI.
 
 # 隐私政策
 
-Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-10-22
+Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-11-28
 
 ## 概要
 
-本扩展把你的 ChatGPT 对话导出为你电脑上的文件。它不收集你的数据，没有自己的服务器，不含统计或广告，也从不把你的对话发给开发者或任何第三方。
+本扩展把你的 ChatGPT 对话导出为你电脑上的文件。它不收集你的数据，没有自己的服务器，不含统计或广告，也从不把你的对话发给开发者或任何第三方。如果你为 ChatGPT 的动画选择了分享链接，链接是在你自己的 ChatGPT 账号里生成的，拿到链接的人都能打开那个动画（见下文）。
 
 ## 扩展读取什么、为什么
 
@@ -61,9 +75,19 @@ Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-10-22
 - **该 ChatGPT 页面的临时登录凭据**：只用来向 ChatGPT 发送上述请求，只在请求期间留在内存里，不会被保存、导出或发往别处。
 - **images.openai.com 上的搜索结果图片**：下载时不带 cookie，用来放进导出文件。
 
+## ChatGPT 自带的动画和它们的链接
+
+有些 ChatGPT 回答里有 OpenAI 事先做好的动画。扩展读不到也复制不了这些动画，所以导出时截一张图，并可以在下面放一个链接。放哪种链接由设置「ChatGPT 动画链接」决定：
+
+- **分享链接**（默认）：扩展会请 ChatGPT 在你的 ChatGPT 账号里为每个动画生成一个分享链接，和你在 ChatGPT 里点动画上的分享按钮一样。默认每次生成前都先问你；你可以勾选「记住选择」。拿到链接的人都能打开，打开后只有这一个动画，看不到你的提问和对话的其他内容。这些链接列在 ChatGPT 的 设置 → 数据控制 → 共享链接 里，可以随时删除。
+- **回到原对话**：链接是你自己对话的地址，只有你登录自己的 ChatGPT、在装了本扩展的 Chrome 里才能用，打开时扩展会再读一次这条对话，以便滚到那个动画。不会在你的 ChatGPT 账号里创建任何东西，别人也打不开你的对话。
+- **不放**：只有截图和动画名字。
+
+这些请求只发给 chatgpt.com，和读取对话的请求一样，不经过开发者，也不发给第三方。
+
 ## 数据保存在哪里
 
-所有数据都留在你的电脑上：
+导出文件和扩展的设置都留在你的电脑上：
 
 - **导出文件**（Markdown、ZIP、HTML、PDF）通过 Chrome 的下载或打印对话框保存到你选择的位置。
 - **设置**（导出方式、文件名、语言等）保存在扩展自己的存储（`chrome.storage.local`）里。
@@ -73,7 +97,7 @@ Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-10-22
 
 ## 联网请求
 
-- 扩展自己只会访问 chatgpt.com / chat.openai.com 和 images.openai.com，用途如上。
+- 扩展自己只会访问 chatgpt.com / chat.openai.com 和 images.openai.com，用途如上（包括你选择时，为 ChatGPT 的动画生成分享链接）。
 - **反馈**会在新标签页打开一个 Google 表单，并预先填好扩展版本、语言、Chrome 版本和操作系统。你不自己提交就不会发送任何内容；表单由 Google 按其隐私政策处理。
 - **导出的 HTML 页面和预览就像普通网页。** 如果对话或生成的组件引用了网上的资源（图片、会加载库或数据的嵌入应用、链接），预览或打开导出文件时，浏览器会向这些网站请求它们，和访问任何网页一样，对方会看到你的 IP 地址。导出 HTML 里的地图显示导出时截取的画面；只有你点“联网查看可拖动地图”时，才会从 OpenStreetMap 加载地图图块。
 
@@ -81,6 +105,10 @@ Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-10-22
 
 - 导出文件：像删除普通文件一样删除即可。
 - 设置、记住的 Obsidian 文件夹和笔记链接：卸载扩展会把它们全部删除。只想清设置的话，可以在扩展的设置页里恢复默认。
+
+## Chrome 应用商店用户数据政策
+
+本扩展对所获信息的使用遵守 [Chrome 应用商店用户数据政策](https://developer.chrome.com/docs/webstore/program-policies/)，包括其中的 [Limited Use（有限使用）](https://developer.chrome.com/docs/webstore/program-policies/limited-use)要求。对话内容和登录凭据只用来显示导出面板、预览和导出对话、在你打开「回到原对话」链接时定位动画，以及在你选择时为其中的动画生成分享链接；不会被出售，不会用于广告或评估信用，不会被任何人阅读，除上文所述发给 ChatGPT 外不会交给任何人。
 
 ## 变更与联系
 

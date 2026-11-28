@@ -220,7 +220,8 @@ test('the ⓘ of 折叠块等特殊标签, 图文卡片用 HTML and HTML 网页�
   box.querySelector('[data-row="htmlCards"] .info').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   box.querySelector('[data-row="htmlForm"] .info').click();
   box.querySelector('[data-row="htmlMap"] .info').click();
-  assert.deepEqual(opened,['prose-html','html-cards','html-form']);
+  box.querySelector('[data-row="learningLink"] .info').click();
+  assert.deepEqual(opened,['prose-html','html-cards','html-form','learning-link']);
   assert.equal(box.querySelector('[data-row="htmlForm"] .info').dataset.tip,w.ChatExportI18n.t('tip.htmlForm'));
   assert.equal(box.querySelector('[data-row="proseHtml"] .info').getAttribute('role'),'button');assert.equal(box.querySelector('[data-row="htmlMap"] .info').getAttribute('role'),'img');
   // The page has a section for each, and the background opens only those.

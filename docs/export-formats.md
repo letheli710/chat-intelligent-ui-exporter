@@ -41,12 +41,20 @@ What could not be saved in full is listed at the end of `conversation.md`. With 
 - **Code interpreter**: charts and generated files are downloaded, and links in the answer point to the local copies. Files that only appear on a card (a download card, for example) are downloaded too and listed at the end of the answer as *Files made by code*. A scrollable DataFrame is saved as a full CSV, with the first 10 rows shown in the text.
 - **Maps**: the map ChatGPT drew (with its rating pins) is captured from the page, followed by a list of places: name (linked to the website or Yelp), category, rating, address, map link and description. Capturing needs the tab in front; otherwise only the list is kept.
 - **Embedded apps** (AppBlock: WebGL, canvas, animations): run for about a second, captured as a preview picture, with a link to open the original.
+- **ChatGPT's animations** (ready-made animations by OpenAI, such as Ohm's law or Hooke's law, that some answers show): the extension cannot read or copy the animation itself, so it saves a picture taken from the page, followed by *🎞 ChatGPT animation: name* and a link chosen in *Settings → ChatGPT animation links*:
+  - **Shared**: a shared link made in your ChatGPT account for that animation, the same as its share button in ChatGPT. Anyone with the link sees only the animation, not your chat. By default the extension asks before making them; the links are listed in ChatGPT under *Settings → Data controls → Shared links*.
+  - **In the chat**: the address of your own conversation. Opened in Chrome with the extension, it scrolls to the animation, even after many more turns. Only you can use it; nothing is created in ChatGPT.
+  - **None**: just the picture and the name.
+
+  Taking the pictures needs the ChatGPT tab in front while exporting; otherwise the name and link are kept and the end of `conversation.md` says why the picture is missing. The HTML page shows the same picture and link, with an ⓘ that explains the *In the chat* link.
 
 ## Intelligent UI cards
 
 - **Image-and-text list cards** (one picture with a block of text, repeated) become a Markdown table: thumbnail on the left (click for the original), editable text on the right. With **Picture cards as HTML** (Beta) on, they are written as HTML side by side instead, closer to ChatGPT; only apps that show HTML, such as Obsidian, display it.
 - **All other cards** are drawn as a PNG in the extension's sandbox page, with the search images inside them, and their text follows in a collapsible quote.
 - If a step fails (an image that did not download, a picture that cannot be decoded), the card falls back to a PNG, and if there is no PNG either, to text only. With *Markdown: include data files* on, `manifest.json` records which way each card was written and why.
+- If a card cannot be drawn at all (its program fails), the answer keeps ChatGPT's own fallback text. What that text leaves out, such as quiz questions or search images, follows in a collapsible note, and a note at the end of `conversation.md` gives the reason.
+- ChatGPT adds new card components from time to time. When a card uses one the extension does not know yet, its text is still kept, but the card may be laid out differently from ChatGPT; the end of `conversation.md` names the components.
 - Text that a card only shows in another state (another tab, an opened section, something that appears after ticking a box) is listed at the end of the answer, under *Card content in other states*.
 
 ## HTML page
@@ -54,7 +62,7 @@ What could not be saved in full is listed at the end of `conversation.md`. With 
 A page that looks like ChatGPT (its own styles, no OpenAI CSS, fonts or logo), complete and ready to open.
 
 - **Text**: headings, lists, tables, code blocks with *Copy*, quotes and images. Formulas use the browser's own MathML, with the LaTeX source kept inside, so copy and search find it. Your questions appear as speech bubbles, attachments as file cards.
-- **Cards run again.** Each card runs its program in a sandboxed frame, starting from its **default state** (ChatGPT does not save what you clicked). Tabs, sliders, menus, radio buttons, checkboxes, sections and buttons all work, and cards in the same answer share their state. *Copy* buttons copy; buttons that would send a new message in ChatGPT show what they would have sent. Charts can show their data as a table. A static copy of each card is kept in the page for printing, or if scripts are off.
+- **Cards run again.** Each card runs its program in a sandboxed frame, starting from its **default state** (ChatGPT does not save what you clicked). Tabs, sliders, menus, date pickers, radio buttons, checkboxes, sections and buttons all work, carousels scroll sideways, and cards in the same answer share their state. *Copy* buttons copy; buttons that would send a new message in ChatGPT show what they would have sent. Charts can show their data as a table. A static copy of each card is kept in the page for printing, or if scripts are off.
 - **Embedded apps** run as they are in a sandboxed frame that grows with its content; *Open in a new window* shows one alone. When printed, the preview picture is shown. An app that loads things from the web goes online as usual.
 - **Maps** open offline, showing the picture captured at export and the list of places. With the setting *Online map button in the HTML* on (the default), the reader can click *Open the draggable map online* to load OpenStreetMap tiles, with pins, drag and zoom (Ctrl + wheel, or + −). If no tile loads within 4 seconds, or tiles keep failing, it goes back to the picture. The map loads no scripts from the web. Pictures in the text and apps that load web resources are not affected by this setting.
 - **HTML written inside answers** is filtered when kept: anything that could run code is removed, and a box says what and why. See [What the HTML export removes, and why](html-filter.md).

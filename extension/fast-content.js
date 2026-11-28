@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.0.8';
+  const version='1.2.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -9,7 +9,7 @@
   globalThis.__fastTextPanel?.remove();
   // Reloading the extension resets its isolated world but can leave the old
   // panel DOM behind. Remove it before creating the current panel.
-  document.querySelectorAll('[data-archive-owned="fast-text"],[data-archive-owned="fast-text-dock"]').forEach(n=>n.remove());
+  document.querySelectorAll('[data-archive-owned="fast-text"],[data-archive-owned="fast-text-dock"],[data-archive-owned="fast-text-ask"]').forEach(n=>n.remove());
   const dilRender=globalThis.ChatExportDilRender,api=globalThis.FastTextExporter,Settings=globalThis.ChatExportSettings,UI=globalThis.ChatExportUI,I18n=globalThis.ChatExportI18n,t=I18n.t,icon=UI.icon,esc=UI.esc;
   // One set of settings with the toolbar panel and the settings tab (chrome.storage.local, settings.js).
   const settings=Settings.open(),cfg=()=>settings.values;
@@ -130,7 +130,237 @@
       else warnings.push(`${m.id}: ${t('warn.mapNotCaptured',canvases.length?t('warn.mapNotDrawn'):t('warn.mapNotFound'))}`);}
     // The HTML export keeps the map:<refIndex> links and draws the map itself, over this picture.
     if(html){m.mapImages=Object.fromEntries(paths);return;}
-    m.md=m.md.replace(mapLink,(x,index)=>paths.has(index)?x.replace(`map:${index}`,paths.get(index)):'').replace(/\n{3,}/g,'\n\n');}
+    m.md=squeeze(m.md.replace(mapLink,(x,index)=>paths.has(index)?x.replace(`map:${index}`,paths.get(index)):''));}
+  // ChatGPT's ready-made learning animations (learning_viz) are drawn by the page itself; the message
+  // holds only their name. One picture of each, as it is on the page now, is copied: the page
+  // elements with their computed styles, drawn through an SVG foreignObject. No slider is moved.
+  const learningLink=/!\[[^\]]*\]\(learning:(\d+)\)/g;
+  const learningCount=m=>new Set([...String(m.md||'').matchAll(learningLink)].map(x=>x[1])).size;
+  // A message's animations on the page, in order. A card's message is marked data-dil-message-id; a plain reply data-response-body.
+  const learningBlocks=id=>{id=String(id).replace(/["\\]/g,'\\$&');return [...new Set(onScreen(['data-dil-message-id','data-response-body','data-chatgpt-selection-message-id'].map(a=>`[${a}="${id}"] [data-learning-block="true"]`).join(',')))];};
+  // The element the chat scrolls in.
+  const chatScroller=()=>{let n=onScreen('[data-virtualized-turn],[data-turn-key]')[0];for(;n&&n!==document.body;n=n.parentElement)if(/(auto|scroll)/.test(getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight+1)return n;return null;};
+  const pause=ms=>new Promise(r=>setTimeout(r,ms));
+  // Where a picture was taken out: the blank lines kept to one, outside code blocks only.
+  const squeeze=md=>dilRender?.tidyMarkdown?dilRender.tidyMarkdown(md,{ends:false}):md.replace(/\n{3,}/g,'\n\n');
+  // Since 2026-11 ChatGPT keeps only the turns near the screen on the page, and loads the older turns
+  // of a long chat only when the reader scrolls up to them. The pictures are copied from what is
+  // there; when an animation is not, the chat is scrolled a screen at a time from where the reader is
+  // up to the top (which loads the older turns), then down to the end, each animation copied as it
+  // comes into view, and the reader is put back where they were. Each step is announced with a wheel
+  // event, as a reader's scrolling is: otherwise ChatGPT keeps following the bottom and takes the
+  // chat back there whenever a turn grows or loads. Never a jump: jumping makes ChatGPT lay every turn
+  // out at a guessed height and lose its place, so the middle is never seen (2026-11-26). ChatGPT
+  // draws nothing new in a background tab, so there only what is on the page is copied.
+  // Gives, for each message, its animations in page order: {kind, blob} (blob null if not drawn).
+  async function shootLearning(messages){
+    const want=new Map(messages.map(m=>[String(m.id),learningCount(m)]).filter(([,n])=>n)),shots=new Map();
+    const total=[...want.values()].reduce((a,n)=>a+n,0),count=()=>[...shots.values()].reduce((a,l)=>a+l.filter(s=>s?.blob).length,0);
+    // view: only the animations inside it, which ChatGPT has drawn.
+    const take=async view=>{for(const id of want.keys()){const list=shots.get(id)||[];
+      for(const [i,b] of learningBlocks(id).entries()){if(list[i]?.blob)continue;const r=b.getBoundingClientRect();if(view&&!(r.bottom>view.top&&r.top<view.bottom))continue;
+        let blob=null;try{blob=await learningShot(b);}catch{}list[i]={kind:b.getAttribute('data-conversation-learning-type'),blob};}
+      shots.set(id,list);}};
+    shotGap=0;if(!total)return shots;await take(null);
+    // In a background tab (then or meanwhile) the animations not on the page cannot be drawn: their
+    // number is kept for the warning after the export (shotGap).
+    const hidden=()=>document.visibilityState!=='visible';let away=hidden();
+    const box=count()<total&&!away?chatScroller():null;if(!box){if(away)shotGap=total-count();return shots;}
+    const place=chatPlace(box),signal=controller.signal;
+    try{sweep:for(const dir of [-1,1])for(let i=0;i<400&&!signal.aborted;i++){$('status').textContent=t('status.learningScroll',count(),total);await take(box.getBoundingClientRect());if(count()>=total)return shots;
+        if(hidden()){away=true;break sweep;}
+        const before=box.scrollTop,height=box.scrollHeight;wheelBy(box,dir*Math.round(box.clientHeight*.8));await pause(450);
+        if(box.scrollTop===before&&box.scrollHeight===height){
+          // At the top of what ChatGPT has loaded, before the chat's first message: the older turns
+          // come in a moment later (seen: a few seconds). Going down before they do misses them.
+          if(dir<0&&!atStart())for(let w=0;w<20&&box.scrollHeight===height&&!atStart();w++)await pause(200);
+          if(box.scrollHeight===height)break;}}
+      await take(box.getBoundingClientRect());}
+    // Back to the reader's place: by steps in front; at once in the background, where steps crawl.
+    finally{if(hidden())box.scrollTop=place.scrollTop;else await restorePlace(box,place);}
+    if(away&&count()<total)shotGap=total-count();
+    return shots;}
+  let shotGap=0;
+  // Where the reader is: at the bottom, or which turn is at the top of the screen and how far down.
+  const chatTurns=box=>[...box.querySelectorAll('[data-turn-key]')].filter(rendered);
+  function chatPlace(box){const top=box.getBoundingClientRect().top,n=chatTurns(box).find(n=>n.getBoundingClientRect().bottom>top);
+    return {bottom:box.scrollHeight-box.scrollTop-box.clientHeight<8,scrollTop:box.scrollTop,key:n?.getAttribute('data-turn-key'),offset:n?n.getBoundingClientRect().top-top:0};}
+  // Whether the chat's first message is on the page: then everything above has been loaded.
+  const atStart=(id=state?.messages?.[0]?.id)=>{if(!id)return true;const q=CSS.escape(id);return onScreen(`[data-chatgpt-search-message-ids~="${q}"],[data-message-id="${q}"]`).length>0;};
+  // One step of scrolling, told to ChatGPT with a wheel event as a reader's is.
+  const wheelBy=(box,dy)=>{box.dispatchEvent(new WheelEvent('wheel',{deltaY:dy,deltaMode:0,bubbles:true,cancelable:true}));box.scrollBy(0,dy);};
+  // Back where the reader was, by steps as in the sweep (a jump lands at the top): down to the end, or
+  // down until their turn shows and then up if it did not. Older turns loaded meanwhile move every
+  // position, so the turn is found by its key, not by where it was.
+  async function restorePlace(box,place){
+    const mine=()=>!place.bottom&&place.key&&chatTurns(box).find(n=>n.getAttribute('data-turn-key')===place.key);
+    for(const dir of place.bottom?[1]:[1,-1])for(let i=0;i<400;i++){const n=mine();
+      if(n){box.scrollTop+=n.getBoundingClientRect().top-box.getBoundingClientRect().top-place.offset;return;}
+      const before=box.scrollTop,height=box.scrollHeight;wheelBy(box,dir*Math.round(box.clientHeight*.8));await pause(place.bottom?300:450);
+      if(box.scrollTop===before&&box.scrollHeight===height)break;}}
+  async function captureLearning(m,assets,warnings,shots){
+    const order=[...new Set([...m.md.matchAll(learningLink)].map(x=>x[1]))];if(!order.length)return;
+    const list=shots.get(String(m.id))||[],used=new Set(),paths=new Map();let n=0;
+    for(const index of order){const kind=String(m.contentReferences?.[index]?.data?.matched_type||'');
+      let j=list.findIndex((s,i)=>s&&!used.has(i)&&s.kind===kind);if(j<0)j=list.findIndex((s,i)=>s&&!used.has(i)&&!s.kind);
+      const shot=j>=0?list[j]:null;if(shot)used.add(j);
+      if(shot?.blob){const path=`assets/learning-${safeName(m.id)}-${++n}.png`;assets.push({path,blob:shot.blob,messageId:m.id,kind:'learning-image'});paths.set(index,path);}
+      else warnings.push(`${m.id}: ${t('warn.learningNotCaptured',kind||'?',shot?t('warn.learningNotDrawn'):t('warn.learningNotFound'))}`);}
+    // A picture not taken leaves no line: the breaks around it close up, and only those.
+    m.md=m.md.replace(learningLink,(x,index)=>paths.has(index)?x.replace(`learning:${index}`,paths.get(index)):'\u0001');
+    if(m.md.includes('\u0001'))m.md=m.md.replace(/\n*(?:\u0001\n*)+/g,'\n\n').replace(/^\n+|\n+$/g,'');}
+  const SHOT_PROPS=['display','position','top','right','bottom','left','width','height','min-width','min-height','max-width','max-height','margin-top','margin-right','margin-bottom','margin-left','padding-top','padding-right','padding-bottom','padding-left','box-sizing','border-top','border-right','border-bottom','border-left','border-radius','background-color','background-image','color','font-family','font-size','font-weight','font-style','line-height','letter-spacing','text-align','text-transform','white-space','opacity','transform','transform-origin','visibility','overflow','z-index','flex-direction','flex-wrap','flex-grow','flex-shrink','flex-basis','align-items','justify-content','align-self','gap','row-gap','column-gap','grid-template-columns','grid-template-rows','vertical-align','fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','fill-opacity','stroke-opacity','stop-color','stop-opacity','text-anchor','dominant-baseline','box-shadow'];
+  async function learningShot(block){
+    const r=block.getBoundingClientRect();if(!(r.width>0&&r.height>0))return null;
+    const clone=block.cloneNode(true),from=[block,...block.querySelectorAll('*')],to=[clone,...clone.querySelectorAll('*')];
+    const styleOf=cs=>{let style='';for(const p of SHOT_PROPS){const v=cs.getPropertyValue(p);if(v!=='')style+=`${p}:${v};`;}
+      // A picture does not scroll. The page's math fonts are not in it, so a formula can come out a little
+      // larger than its box, and a box that scrolls would then show a scroll bar over the formula.
+      return /auto|scroll/.test(cs.overflow)?`${style}overflow:visible;`:style;};
+    for(let i=0;i<from.length;i++){const el=from[i];let style=styleOf(getComputedStyle(el));
+      // Buttons, links and pictures from the web are not drawn (a foreignObject picture cannot load them).
+      // Everything inside a button too: each copy gets its own computed visibility, which would show a button's icon again.
+      const hidden=/^(IMG|VIDEO|IFRAME|SCRIPT)$/.test(el.tagName)||el.closest('button');
+      // A canvas (a spring, a ball) goes in as a picture of what it shows now.
+      if(el.tagName==='CANVAS'&&!hidden){let src='';try{src=el.toDataURL();}catch{}
+        if(src){const pic=document.createElement('img');pic.setAttribute('src',src);pic.setAttribute('style',style);to[i].replaceWith(pic);continue;}}
+      if(hidden||el.tagName==='CANVAS')style+='visibility:hidden;';
+      to[i].setAttribute('style',style);to[i].removeAttribute('class');
+      // ::before and ::after become real elements in the copy: a panel's grey tint is one of them.
+      if(el instanceof HTMLElement&&!hidden&&!/^(INPUT|TEXTAREA|SELECT|CANVAS)$/.test(el.tagName))for(const [pseudo,where] of [['::before','afterbegin'],['::after','beforeend']]){
+        const cs=getComputedStyle(el,pseudo);if(cs.content==='none'||cs.content==='normal')continue;
+        const part=document.createElement('span');part.setAttribute('style',styleOf(cs));
+        const text=cs.content.match(/^"(.*)"$/)?.[1];if(text)part.textContent=text;to[i].insertAdjacentElement(where,part);}}
+    clone.style.margin='0';
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${r.width}" height="${r.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml">${new XMLSerializer().serializeToString(clone)}</div></foreignObject></svg>`;
+    const img=new Image();img.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;await img.decode();
+    const S=2,out=new OffscreenCanvas(Math.round(r.width*S),Math.round(r.height*S)),g=out.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,out.width,out.height);g.drawImage(img,0,0,out.width,out.height);
+    return out.convertToBlob({type:'image/png'});}
+  // The link under each exported ChatGPT animation (setting learningLink):
+  // - share: its own shared link (chatgpt.com/s/w_…, what its Share → Copy link gives). The page holds
+  //   only the animation, which plays there and can be asked about, none of the chat. Until the reader
+  //   ticks "don't ask again" a card above the buttons asks first; the pictures are copied meanwhile,
+  //   and the links are made only after 生成链接.
+  // - locate: the conversation, with the animation's place after # (never sent to ChatGPT); this
+  //   exporter, on the owner's own ChatGPT, scrolls to it (locateAnimation). Nobody else can open the
+  //   conversation. Also what 这次不生成 and a failed shared link give.
+  // - none: the picture and the words only. A shared page (not the reader's to share from) has none.
+  const learningOpen=/ · \[([^\]\n]*)\]\(chatgpt:learning:(\d+):(\w*)\)/g;
+  // nth: which of the animations of that kind in the message (from 0), written only after the first.
+  const locateLink=(id,kind,nth=0)=>`${state.url}#cx-anim=${encodeURIComponent(id)}~${kind}${nth?`~${nth}`:""}`;
+  function learningItems(messages){const items=[];
+    for(const m of messages)for(const x of String(m.md||'').matchAll(learningOpen))if(!items.some(i=>i.messageId===m.id&&i.refIndex===+x[2]))items.push({messageId:m.id,refIndex:+x[2]});
+    return items;}
+  // Started before the pictures are copied and awaited after them: {how, links}.
+  let sharing=null;
+  async function learningLinks(messages,mode){
+    const items=learningItems(messages);let how=state.conversationId&&!target().share?cfg().learningLink:'none';
+    // 预览 only shows the text: it never makes a shared link (nor asks); the animations link to their place.
+    const preview=mode==='preview';if(preview&&how==='share')how='locate';
+    // Links to their place (chosen in the settings, or remembered from the card): said in one line,
+    // with the way back to the setting.
+    if(items.length&&how==='locate'&&!preview)notice.note(t('side.share.locateNote',items.length));
+    if(!items.length||how!=='share')return {how,links:new Map()};
+    if(cfg().learningAsk&&!await notice.ask(items.length))return {how:'locate',links:new Map()};
+    // The chat may have changed while the card waited (another chat, a new message): then nothing is
+    // made and the export stops, so no shared link is left out of a file.
+    try{assertCurrent();}catch{throw Error(t('err.shareChanged'));}
+    // Stopped too when the export fails for another reason (build aborts it).
+    // One signal, which the export's own stop aborts too (AbortSignal.any is not in every Chrome).
+    sharing=new AbortController();const signal=sharing.signal,end=()=>sharing.abort();if(controller.signal.aborted)end();else controller.signal.addEventListener('abort',end,{once:true});
+    notice.progress(0,items.length);
+    // Checked again before each request (after its pause): another chat opened meanwhile stops the
+    // rest, as the export will stop too.
+    const left=()=>state.url!==route();let links;
+    try{links=await api.shareLearning({conversationId:state.conversationId,items,fetch:window.fetch.bind(window),signal,onProgress:n=>{if(left())sharing.abort();else if(!signal.aborted)notice.progress(n-1,items.length);}});}
+    catch(e){if(left()){notice.close();throw Error(t('err.switched'));}throw e;}
+    // The links really made, not the ones tried: none made says nothing (each falls back to its
+    // place in the chat, and the file says why).
+    const made=[...links.values()].filter(v=>typeof v==='string').length;
+    if(made)notice.progress(items.length,items.length,true,made);else notice.close();
+    return {how,links};}
+  function putLearningLinks(messages,warnings,{how,links}){
+    const tip=t('dil.learningVizLocateTip').replace(/"/g,'');
+    for(const m of messages){const seen=Object.create(null);m.md=m.md.replace(learningOpen,(all,label,index,kind)=>{
+      const nth=seen[kind]=(seen[kind]??-1)+1;
+      if(how==='none')return '';
+      const link=how==='share'?links.get(`${m.id}:${index}`):null;
+      if(typeof link==='string')return ` · [${label}](${link})`;
+      if(link)warnings.push(`${m.id}: ${t('warn.learningShareFailed',link.message||String(link))}`);
+      return ` · [${t('dil.learningVizLocate')}](${locateLink(m.id,kind,nth)} "${tip}")`;});}}
+  // The card above the two buttons beside the input box (or near the window's corner) that asks
+  // about the shared links, then shows them being made, and says what finding an animation came to.
+  // It never covers the page: the export goes on behind it.
+  // Each card shown gets the next number (card()): the one finding an animation from a link changes
+  // or closes only its own, never one an export put there meanwhile.
+  const notice=(()=>{let host=null,root=null,answer=null,hideTimer=0,shown=0;
+    const frame=f=>(globalThis.requestAnimationFrame||(g=>setTimeout(g,16)))(f);
+    const css=`:host{all:initial}
+.nt{position:fixed;z-index:2147483646;width:340px;max-width:calc(100vw - 16px);box-sizing:border-box;background:#fff;border:1px solid color-mix(in srgb,#7D8F80 35%,#fff);border-radius:14px;padding:12px 14px;color:#4A4A48;box-shadow:0 8px 24px rgba(74,74,72,.14);font:13px/1.5 ui-sans-serif,-apple-system,system-ui,"Segoe UI",${I18n.cjkFonts?.()||'sans-serif'},sans-serif;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
+.nt.on{opacity:1;transform:none}.nt *{box-sizing:border-box}
+.row{display:flex;align-items:center;gap:8px}.ttl{flex:1;font-weight:600;font-size:13.5px;line-height:1.35}
+.badge{width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,#7D8F80 18%,#fff);color:#7D8F80;display:grid;place-items:center;flex:none}
+.ic{width:14px;height:14px}
+.x{border:0;background:none;padding:2px;border-radius:6px;line-height:0;color:inherit;opacity:.6;cursor:pointer}.x:hover{opacity:1}
+ul{margin:8px 0 10px;padding-left:18px;font-size:12.5px;color:#6b6b68}li{margin:3px 0}
+.acts{display:flex;gap:8px;margin:0 0 10px}
+.acts button{font:inherit;font-size:12.5px;font-weight:600;border-radius:999px;padding:6px 14px;cursor:pointer;border:1px solid transparent}
+.yes{background:#7D8F80;color:#fff}.no{background:#fff;border-color:color-mix(in srgb,#7D8F80 40%,#fff)!important;color:#4A4A48}
+button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
+.foot{display:flex;align-items:center;gap:8px;font-size:12px;color:#6b6b68}.foot label{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}.foot input{accent-color:#7D8F80;margin:0}.sp{flex:1}
+.lnk{background:none;border:0;padding:0;font:inherit;color:#7D8F80;text-decoration:underline;cursor:pointer}
+.quiet{width:300px;padding:10px 12px 11px;border-radius:12px}.quiet .badge{width:22px;height:22px}.quiet .ttl{font-weight:600;font-size:13px}
+.bar{height:4px;border-radius:4px;overflow:hidden;margin-top:8px;background:color-mix(in srgb,#7D8F80 18%,#fff)}.bar i{display:block;height:100%;background:#7D8F80;transition:width .35s ease}
+.say .ttl{font-weight:500}
+.nt.warn{background:#FFF8E6;border-color:#F0C66B}.warn .badge{background:#FBE3A8;color:#A86A00}.nt.warn.dark{background:#3a3222;border-color:#8a6a2a;color:#f3e6c8}.dark.warn .badge{background:#5a4620;color:#F0C66B}
+.nt.dark{background:#2f2f2f;color:#ececec;border-color:#4a4a4a}.dark ul,.dark .foot{color:#b4b4b4}.dark .badge{background:#3d463f;color:#c9d6cb}.dark .no{background:transparent;color:#ececec}.dark .bar{background:#444}`;
+    const mark=()=>`<span class="badge">${icon('link')}</span>`,shut=()=>`<button class="x" data-a="x" title="${esc(t('side.share.close'))}" aria-label="${esc(t('side.share.close'))}">${icon('x')}</button>`;
+    // The gear on the small cards: the setting 「ChatGPT 动画链接」, opened in the sidebar.
+    const gear=()=>`<button class="x" data-a="set" title="${esc(t('side.share.change'))}" aria-label="${esc(t('side.share.change'))}">${icon('gear')}</button>`;
+    const small=nt=>{nt.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='x')close();else if(a==='set')showSetting('learningLink');};};
+    function show(html,kind){clearTimeout(hideTimer);shown++;
+      if(!host?.isConnected){host=document.createElement('div');host.dataset.archiveOwned='fast-text-ask';root=host.attachShadow({mode:'open'});root.innerHTML=`<style>${css}</style><div class="nt" role="status" aria-live="polite" lang="${I18n.tag}"></div>`;document.documentElement.append(host);}
+      const nt=root.querySelector('.nt');nt.className=`nt ${kind}${nt.classList.contains('on')?' on':''}`;nt.innerHTML=html;place();
+      frame(()=>nt.classList.add('on'));return nt;}
+    // Above the buttons once they are placed (placeDock calls this too), else near the corner; above
+    // the exporter's own message (「已导出 …」) while that shows there (toast calls this too).
+    function place(){const nt=host?.isConnected&&root.querySelector('.nt');if(!nt)return;
+      const dock=D('dock').getBoundingClientRect(),h=document.documentElement,beside=!dockHost.hidden&&dock.width>0;
+      const msg=D('toast'),over=msg.classList.contains('show')?msg.getBoundingClientRect():null,top=over&&over.height?over.top:dock.top;
+      nt.style.right=`${beside?Math.max(8,innerWidth-dock.right):20}px`;nt.style.bottom=`${beside?Math.max(8,innerHeight-top+10):24}px`;
+      nt.classList.toggle('dark',h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);}
+    function close(){clearTimeout(hideTimer);const f=answer;answer=null;f?.(false);if(!host)return;const gone=host;host=null;gone.shadowRoot.querySelector('.nt')?.classList.remove('on');setTimeout(()=>gone.remove(),320);}
+    // Goes once read: it stays while the pointer is on it.
+    const later=(nt,ms)=>{hideTimer=setTimeout(function again(){if(nt.matches(':hover'))hideTimer=setTimeout(again,800);else close();},ms);};
+    function ask(n){return new Promise((resolve,reject)=>{
+      const signal=controller.signal,stop=why=>{clearInterval(watch);answer=null;close();reject(why);};
+      const onAbort=()=>stop(signal.reason);signal.addEventListener('abort',onAbort,{once:true});
+      // Another chat opened while it waits: the card goes and the export stops, nothing is made.
+      const watch=setInterval(()=>{if(state&&state.url!==route())stop(Error(t('err.shareChanged')));},700);
+      answer=yes=>{clearInterval(watch);signal.removeEventListener('abort',onAbort);resolve(yes);};
+      const nt=show(`<div class="row">${mark()}<span class="ttl">${esc(t('side.share.title',n))}</span>${shut()}</div><ul>${['side.share.what','side.share.public'].map(k=>`<li>${esc(t(k))}</li>`).join('')}</ul><div class="acts"><button class="yes" data-a="yes">${esc(t('side.share.yes'))}</button><button class="no" data-a="no">${esc(t('side.share.no'))}</button></div><div class="foot"><label><input type="checkbox" data-a="mute">${esc(t('side.share.mute'))}</label><span class="sp"></span><button class="lnk" data-a="settings">${esc(t('side.share.settings'))}</button></div>`,'asking');
+      nt.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;
+        if(a==='settings')return showSetting('learningLink');
+        const yes=a==='yes',f=answer;answer=null;
+        // 记住我的选择, ticked: 生成链接 makes them from now on without asking; 不生成 links every
+        // animation to its place from now on (both can be changed under 设置 → ChatGPT 动画链接).
+        if(nt.querySelector('[data-a="mute"]').checked&&a!=='x')settings.set(yes?{learningAsk:false}:{learningLink:'locate'});
+        if(!yes)close();f?.(yes);};
+      nt.onkeydown=e=>{if(e.key!=='Escape')return;e.stopPropagation();const f=answer;answer=null;close();f?.(false);};});}
+    function progress(done,total,finished,made=total){
+      let nt=root?.querySelector('.nt.quiet:not(.say)');
+      const title=finished?t('status.learningShareDone',made):t('status.learningShare',done,total);
+      if(nt&&host?.isConnected){nt.querySelector('.ttl').textContent=title;}
+      else{nt=show(`<div class="row">${mark()}<span class="ttl">${esc(title)}</span>${gear()}${shut()}</div><div class="bar"><i style="width:0"></i></div>`,'quiet');small(nt);}
+      frame(()=>{const bar=nt.querySelector('.bar i');if(bar)bar.style.width=`${Math.round(done/total*100)}%`;});
+      if(finished)later(nt,2000);}
+    // One line about finding an animation; busy: it stays until the next one.
+    function say(text,busy){const nt=show(`<div class="row">${mark()}<span class="ttl">${esc(text)}</span>${shut()}</div>`,'quiet say');nt.onclick=e=>{if(e.target.closest('[data-a="x"]'))close();};if(!busy)later(nt,6000);}
+    // A warning in amber: stays until closed, as the reader may be away (the tab in the background).
+    function warn(text){const nt=show(`<div class="row"><span class="badge">${icon('alert')}</span><span class="ttl">${esc(text)}</span>${shut()}</div>`,'quiet say warn');small(nt);}
+    // One line about the links made, with the gear; goes after a few seconds.
+    function note(text){const nt=show(`<div class="row">${mark()}<span class="ttl">${esc(text)}</span>${gear()}${shut()}</div>`,'quiet say');small(nt);later(nt,4000);}
+    return {ask,progress,say,note,warn,close,place,asking:()=>!!answer,card:()=>host?shown:0,warned:()=>!!(host?.isConnected&&root.querySelector('.nt.warn'))};})();
   async function mapShots(canvases){
     const copy=c=>{try{const out=new OffscreenCanvas(c.width,c.height),g=out.getContext('2d');g.drawImage(c,0,0);
       // A map that has not been drawn reads back as transparent.
@@ -246,7 +476,7 @@
     cards.push({messageId:m.id,card:n+1,layout:'png',fallback});
     const path=`assets/card-${safeName(m.id)}-${++n}.png`;
     assets.push({path,blob:new Blob([s.png],{type:'image/png'}),messageId:m.id,width:s.width,height:s.height,kind:'card-image'});
-    const words=s.md.replace(/!\[[^\]]*\]\(([^)\s]+)\) ?/g,(x,u)=>m.drawnImages?.has(u)?'':x).replace(/\n{3,}/g,'\n\n').trim();
+    const words=squeeze(s.md.replace(/!\[[^\]]*\]\(([^)\s]+)\) ?/g,(x,u)=>m.drawnImages?.has(u)?'':x)).trim();
     const text=words?`\n\n> [!note]- ${t('md.cardText')}\n${words.split('\n').map(l=>l?`> ${l}`:'>').join('\n')}`:'';
     return `![${t('md.card')}](${path})${text}`;
   })());
@@ -290,9 +520,16 @@
       if(original.unknownComponents?.length)warnings.push(`${original.id}: ${t('warn.unknownComponents',original.unknownComponents.join(', '))}`);
       if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,'')});
     }
-    if(zip)await attachData(messages,assets,warnings,html);
+    // The shared links are made while the pictures are copied.
+    shotGap=0;const linking=learningLinks(messages,mode);linking.catch(()=>{});
+    try{if(zip)await attachData(messages,assets,warnings,html);
     // Only the text: what the ZIP would hold is named where it was.
-    else for(const m of messages)m.md=m.md.replace(mapLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(m).find(b=>b.invocationId===id)?.title||id));
+    else for(const m of messages)m.md=m.md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(m).find(b=>b.invocationId===id)?.title||id));
+      if(notice.asking())$('status').textContent=t('status.learningShareAsk');
+      putLearningLinks(messages,warnings,await linking);assertCurrent();
+      // The file is made either way (links too); the pictures missing for a background tab are said here.
+      if(shotGap)notice.warn(t('side.shot.background',shotGap));}
+    catch(e){sharing?.abort();notice.close();throw e;}
     const data={...state,messages,warnings:[...new Set([...state.warnings.filter(w=>selected.some(id=>w.startsWith(`${id}:`))),...warnings])]};
     // The PDF reads its sections by the plain source line and role headings, so the Markdown settings stay out of it.
     const v=cfg(),md=api.markdown(data,selected,state.url,pdf?{}:{yaml:v.yaml,model:v.model,timestamps:v.timestamps,roles:{user:Settings.role(v,'user'),assistant:Settings.role(v,'assistant')},created:state.raw?.create_time??state.messages[0]?.createTime});state.timings.prepareMs=performance.now()-started;
@@ -346,10 +583,13 @@
     const byId=new Map(files.map(f=>[f.fileId,f]));
     for(const f of files)if(f.blob)assets.push({path:f.path,blob:f.blob,messageId:messages.find(m=>(m.images||[]).some(i=>i.fileId===f.fileId))?.id,kind:'original-image'});
     for(const m of messages)m.md=m.md.replace(/!\[([^\]]*)\]\(asset:([\w-]+)\)/g,(_,alt,id)=>{const f=byId.get(id);if(f?.blob)return `![${alt}](${f.path})`;warnings.push(`${m.id}: ${t('warn.imageFailed',id,f?.error||t('err.unknown'))}`);return t('md.imageFailed',id);});
+    // A plain reply can hold a ChatGPT animation too (a chat opened from its shared link starts with one).
+    const learningShots=await shootLearning(messages);
+    for(const m of messages)if(!m.dil)await captureLearning(m,assets,warnings,learningShots);
     for(const {m,images} of uiData){
       const path=`ui/msg-${safe(m.id)}.json`,localAssets={};
       for(const image of images){if(image.blob){localAssets[image.url]=image.path;assets.push({path:image.path,blob:image.blob,messageId:m.id,kind:'ui-image'});m.md=m.md.split(`](${image.url})`).join(`](${image.path})`);}else warnings.push(`${m.id}: ${t('warn.uiImageFailed',image.error)}`);}
-      if(!html)await stripGalleries(m,images,assets);await captureMaps(m,assets,warnings,html);
+      if(!html)await stripGalleries(m,images,assets);await captureMaps(m,assets,warnings,html);await captureLearning(m,assets,warnings,learningShots);
       const blocks=blocksOf(m).map(b=>({...b,path:`ui/appblock-${safe(m.id)}-${safe(b.id)}.html`})),linked=new Set();
       for(const b of blocks)assets.push({path:b.path,blob:new Blob([dilRender.standaloneHtml(b)],{type:'text/html'}),messageId:m.id,kind:'appblock'});
       // The preview image goes above the link; inside a folded card note each new line keeps the quote prefix.
@@ -504,6 +744,30 @@
   function showView(view){const set=view==='settings';$('listView').hidden=set;$('setView').hidden=!set;$('back').hidden=!set;$('logo').hidden=set;$('reload').hidden=set;$('gear').hidden=set;$('sbTitle').textContent=set?t('side.settings'):t('side.title');
     if(set){const k=$('kind').value;panelSettings.setOpen(k==='html'?'def':k==='pdf'?'name':k==='obsidian'?'obs':'md',true);}}
   function openSidebar(view='list'){host.hidden=false;showView(view);placeDock();fitPill();if(!busyFlag&&route()!==readRoute&&!streaming())load();}
+  // The settings, at one row: its group opened, the row in the middle and outlined for a moment.
+  function showSetting(key){openSidebar('settings');
+    const row=$('setView').querySelector(`[data-row="${key}"]`);if(!row)return;
+    const acc=row.closest('.acc');if(acc&&!acc.classList.contains('open'))acc.querySelector('.acch')?.click();
+    row.scrollIntoView({block:'center'});spotlight(row);}
+  // So the eye finds the row even when the reader was looking elsewhere: outlined and tinted, with a
+  // small arc at each corner that breathes and sways outwards three times, then all fades (the arcs
+  // only breathe, in place, with reduced motion).
+  const SPOT_CSS=`.cx-spot{position:relative}
+.cx-arc{position:absolute;width:16px;height:16px;border:0 solid #5F7A64;pointer-events:none;animation:cx-arc .9s ease-in-out 3;transition:opacity .35s}
+.cx-arc.gone{opacity:0}
+.cx-arc.tl{top:-4px;left:-4px;border-top-width:3px;border-left-width:3px;border-top-left-radius:14px;--dx:-4px;--dy:-4px}
+.cx-arc.tr{top:-4px;right:-4px;border-top-width:3px;border-right-width:3px;border-top-right-radius:14px;--dx:4px;--dy:-4px}
+.cx-arc.bl{bottom:-4px;left:-4px;border-bottom-width:3px;border-left-width:3px;border-bottom-left-radius:14px;--dx:-4px;--dy:4px}
+.cx-arc.br{bottom:-4px;right:-4px;border-bottom-width:3px;border-right-width:3px;border-bottom-right-radius:14px;--dx:4px;--dy:4px}
+@keyframes cx-arc{0%,100%{opacity:1;transform:none}50%{opacity:.35;transform:translate(var(--dx),var(--dy))}}
+@media (prefers-reduced-motion:reduce){@keyframes cx-arc{0%,100%{opacity:1}50%{opacity:.35}}}`;
+  function spotlight(row){const root=row.getRootNode();
+    if(!root.querySelector('style[data-cx-spot]')){const s=document.createElement('style');s.dataset.cxSpot='';s.textContent=SPOT_CSS;(root.head||root).append(s);}
+    clearTimeout(row.cxSpot);row.querySelectorAll(':scope>.cx-arc').forEach(a=>a.remove());
+    row.classList.add('cx-spot');for(const c of ['tl','tr','bl','br']){const a=document.createElement('span');a.className=`cx-arc ${c}`;a.setAttribute('aria-hidden','true');row.append(a);}
+    Object.assign(row.style,{outline:'1.5px solid #7D8F80',outlineOffset:'-1.5px',borderRadius:'10px',background:'color-mix(in srgb,#7D8F80 12%,transparent)'});
+    row.cxSpot=setTimeout(()=>{row.querySelectorAll(':scope>.cx-arc').forEach(a=>a.classList.add('gone'));Object.assign(row.style,{outline:'',outlineOffset:'',background:''});
+      row.cxSpot=setTimeout(()=>{row.querySelectorAll(':scope>.cx-arc').forEach(a=>a.remove());row.classList.remove('cx-spot');row.style.borderRadius='';},400);},2900);}
   function closeSidebar(){host.hidden=true;placeDock();}
   $('close').onclick=closeSidebar;$('gear').onclick=$('gear2').onclick=()=>showView('settings');$('back').onclick=()=>showView('list');
   const panelSettings=UI.mountSettings($('setView'),settings,{
@@ -541,7 +805,7 @@
   dui.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus();});
   document.addEventListener('click',e=>{if(!e.composedPath().includes(dockHost))closeMenus();},true);
   let toastTimer;
-  function toast(text,keep=false){const t=D('toast'),s=$('status');if(text&&text===s.textContent&&s.querySelector('.chip'))t.replaceChildren(...[...s.childNodes].map(n=>n.cloneNode(true)));else t.textContent=text;t.classList.add('show');positionToast();clearTimeout(toastTimer);if(!keep)toastTimer=setTimeout(()=>t.classList.remove('show'),3500);}
+  function toast(text,keep=false){const t=D('toast'),s=$('status');if(text&&text===s.textContent&&s.querySelector('.chip'))t.replaceChildren(...[...s.childNodes].map(n=>n.cloneNode(true)));else t.textContent=text;t.classList.add('show');positionToast();notice.place();clearTimeout(toastTimer);if(!keep)toastTimer=setTimeout(()=>{t.classList.remove('show');notice.place();},3500);}
   // ChatGPT's input box (only read for its position): the rounded box inside its composer form, as
   // in 2026-10 (form[data-chatgpt-composer] > [data-composer-body]), or the older #prompt-textarea form.
   // The rendered one: chats opened before keep a hidden input box of their own.
@@ -563,7 +827,7 @@
       else above(Math.max(side+12,W-box.right));}
     else{s.right=`${side+16}px`;s.bottom='24px';
       if(box){const r=dock.getBoundingClientRect();if(r.left<box.right&&r.right>box.left&&r.top<box.bottom&&r.bottom>box.top)above(side+16);}}
-    positionToast();}
+    positionToast();notice.place();}
   function positionToast(){const r=D('dock').getBoundingClientRect(),t=D('toast');t.style.right=`${Math.max(8,innerWidth-r.right)}px`;t.style.bottom=`${Math.max(8,innerHeight-r.top+8)}px`;}
   function theme(){const h=document.documentElement,dark=h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;$('sb').classList.toggle('dark',dark);D('droot').classList.toggle('dark',dark);}
   const extOf=kind=>({md:'md',zip:'zip',html:cfg().htmlForm==='single'?'html':'html.zip',pdf:'pdf',obsidian:'md'})[kind];
@@ -621,6 +885,119 @@
   const watch=setInterval(()=>{if(!host.isConnected)return clearInterval(watch);theme();placeDock();if(host.hidden||busyFlag||route()===readRoute||streaming())return;load();},800);
   addEventListener('resize',placeDock);
   $('stop').onclick=()=>controller?.abort();document.addEventListener('keydown',e=>{if(e.key==='Escape'&&busyFlag&&host.isConnected)controller?.abort();});
+
+  // A link from an export, 「回到 ChatGPT 原对话看这个动画」: the chat's address with
+  // #cx-anim=<message id>~<kind>, and ~<n> for the n-th (from 0) animation of that kind in the message
+  // when it is not the first (what follows # never reaches ChatGPT). The animation is found by its
+  // message, not by where it was, so turns added since do not matter. The chat is read first: if the
+  // message is on the version shown, the chat is scrolled a screen at a time as when copying the
+  // pictures until the animation shows, which is put in the middle and outlined for a moment; if the
+  // question above it was edited later, the chat is taken to the edited question;
+  // if it was deleted, that is said. A link spoilt by hand (a stray %) says it was not found.
+  const animHash=()=>{const m=location.hash.match(/^#cx-anim=([\w%.-]+)~(\w*)(?:~(\d+))?$/);if(!m)return null;
+    let id=null;try{id=decodeURIComponent(m[1]);}catch{}return {id,kind:m[2],nth:+(m[3]||0)};};
+  // The scroller is looked up again at every step: on a fresh load ChatGPT draws the first turns, then
+  // the whole chat in a new scroller and jumps to its end; one taken before that no longer moves.
+  // quit() ends every wait and step at once (see locateAnimation).
+  async function settled(quit){let last=null,same=0;
+    for(let i=0;i<40&&same<4&&!quit();i++){await pause(250);const b=chatScroller(),h=b?.scrollHeight;same=last&&b===last.b&&h===last.h?same+1:0;last={b,h};}}
+  async function scrollUntil(found,firstId,quit){let hit=found();
+    for(const dir of [-1,1])for(let i=0;i<400&&!hit&&!quit();i++){
+      const box=chatScroller();if(!box)return hit;
+      const before=box.scrollTop,height=box.scrollHeight;wheelBy(box,dir*Math.round(box.clientHeight*.8));await pause(450);hit=found();
+      if(!hit&&box.scrollTop===before&&box.scrollHeight===height){
+        if(dir<0&&!atStart(firstId))for(let w=0;w<20&&box.scrollHeight===height&&!atStart(firstId)&&!quit();w++)await pause(200);
+        if(box.scrollHeight===height)break;}}
+    return quit()?null:hit;}
+  // Put in the middle by a wheel step: without one ChatGPT, which follows the end of a chat while the
+  // reader has not scrolled, pulls it back down (an animation near the end, found at once). Then kept
+  // there until the page has been still for a second (at most 8 seconds): ChatGPT goes on drawing the
+  // turns above, which pushes it down, or out of the page; then it is found again. find gives the
+  // element again (it may be drawn anew), and that one is outlined.
+  function outline(el){const was=[el.style.outline,el.style.outlineOffset];el.style.outline='3px solid #7D8F80';el.style.outlineOffset='4px';
+    setTimeout(()=>{[el.style.outline,el.style.outlineOffset]=was;},2600);}
+  async function bringIntoView(find,firstId,quit){
+    let marked=null,height=null,calm=0;
+    for(let i=0;i<32&&calm<4&&!quit();i++){
+      let el=find();if(!el&&!(el=await scrollUntil(find,firstId,quit)))return;
+      if(el!==marked)outline(marked=el);
+      const box=chatScroller();
+      if(!box){el.scrollIntoView({block:'center'});return;}
+      const r=el.getBoundingClientRect(),b=box.getBoundingClientRect(),off=Math.round(r.top-b.top-Math.max(0,(box.clientHeight-r.height)/2));
+      // (Near either end of the chat it cannot go to the middle: that counts as there.)
+      const room=off>0?box.scrollHeight-box.clientHeight-box.scrollTop:box.scrollTop;
+      if(Math.abs(off)>40&&room>1){wheelBy(box,off);calm=0;}else calm=box.scrollHeight===height?calm+1:0;
+      height=box.scrollHeight;await pause(250);}}
+  let locating=false;
+  async function locateAnimation(){let want=animHash();if(!want||locating||!target().id)return;locating=true;
+    // Once: a reload, or coming back to this tab, does not do it again.
+    history.replaceState(history.state,'',location.pathname+location.search);
+    // It stops, saying nothing more, once the reader takes over (scrolls, presses a key, clicks, or
+    // closes the card; the wheel steps here are not trusted events), opens another chat, or another
+    // card takes the place of its own (an export started by a shortcut, say: that card is left as it
+    // is); and after a minute in all (counted once the page is in front), saying it was not found.
+    // The chat is the one the link opened, fixed here; the reading of it is stopped as well.
+    const stop=new AbortController(),from=route(),chat=target();let reader=false,until=0;
+    // An export going on (the link opened in this tab meanwhile) comes first: its card waits for the
+    // reader's answer, and its scrolling for the pictures is not to be crossed; then it is found.
+    // Another link opened meanwhile (in this tab, the same chat) is the one taken: the last one.
+    // Another chat opened meanwhile: this link is dropped, and one opened there since is found next.
+    while((busyFlag||notice.asking())&&route()===from)await pause(250);
+    if(route()!==from){locating=false;nextLink();return;}
+    const later=animHash();if(later){want=later;history.replaceState(history.state,'',location.pathname+location.search);}
+    // The amber card about pictures missed in the background stays until the reader closes it: then
+    // the animation is found without a card of its own (closing that card does not stop it). Not found
+    // once that card is closed, that is said.
+    const quiet=notice.warned();if(!quiet)notice.say(t('side.locate.finding'),true);
+    const own=notice.card(),mine=()=>{const c=notice.card();return c===own||quiet&&c===0;};
+    const done=()=>{if(!quiet&&mine())notice.close();},tell=key=>{if(mine()&&!notice.warned())notice.say(t(key));};
+    // A click on the cards (closing one) is not the reader taking over the page.
+    const byReader=e=>{if(e.isTrusted&&!e.composedPath?.().some(n=>n?.dataset?.archiveOwned==='fast-text-ask'))reader=true;},kinds=['wheel','touchstart','keydown','mousedown'];
+    const left=()=>reader||route()!==from||!mine(),quit=()=>left()||(until>0&&Date.now()>until);
+    const watch=setInterval(()=>{if(quit())stop.abort();},250);
+    try{
+      if(!want.id)return tell('side.locate.failed');
+      for(let i=0;i<240&&document.visibilityState!=='visible'&&!left();i++)await pause(250);
+      if(left())return done();
+      kinds.forEach(k=>addEventListener(k,byReader,{capture:true,passive:true}));until=Date.now()+60000;
+      // The chat on the page first; it has a scroller only when it is longer than the screen.
+      for(let i=0;i<80&&!onScreen('[data-virtualized-turn],[data-turn-key]').length&&!quit();i++)await pause(250);
+      if(quit())throw Error('stopped');
+      const data=await api.loadConversation({...chat,fetch:window.fetch.bind(window),signal:stop.signal});
+      if(quit())throw Error('stopped');
+      await settled(quit);if(quit())throw Error('stopped');
+      const firstId=data.messages[0]?.id,turn=id=>()=>onScreen(`[data-chatgpt-search-message-ids~="${CSS.escape(id)}"]`)[0]||null;
+      let el=null;
+      if(data.messages.some(m=>m.id===want.id)){
+        // A link takes only the n-th animation of its kind, never another kind of the message drawn
+        // before it; reaching only the message (the animation not drawn) leaves the chat there and says
+        // it was not found. Without a kind (the data named none) the n-th of those the page names no
+        // kind for, counted as the export counted them; the first one of the message if the page names
+        // a kind for all of them.
+        const block=()=>{const all=learningBlocks(want.id),kind=b=>b.getAttribute('data-conversation-learning-type')||'',same=all.filter(b=>kind(b)===want.kind);
+          return same[want.nth]||(!want.kind&&!want.nth&&!same.length?all[0]:null)||null;};
+        if((el=await scrollUntil(block,firstId,quit)||await scrollUntil(turn(want.id),firstId,quit)))await bringIntoView(()=>block()||turn(want.id)(),firstId,quit);
+        if(el&&!left()&&!block())el=null;}
+      else{
+        const map=data.raw?.mapping||{},key=Object.keys(map).find(k=>map[k]?.message?.id===want.id);
+        if(!key)return tell(data.raw?.mapping?'side.locate.gone':'side.locate.failed');
+        // Another version: the question above it was edited (or the answer made again) after the export.
+        // The chat is taken to where the two part, the message shown there; what to do next is the
+        // reader's (ChatGPT's clock under an edited question shows the earlier ones).
+        const shown=new Set();for(let k=data.raw.current_node;k&&map[k]&&!shown.has(k);k=map[k].parent)shown.add(k);
+        let mine=key;while(map[mine]?.parent&&!shown.has(map[mine].parent))mine=map[mine].parent;
+        const nowId=map[(map[map[mine]?.parent]?.children||[]).find(c=>shown.has(c))]?.message?.id;
+        if(nowId&&(el=await scrollUntil(turn(nowId),firstId,quit)))await bringIntoView(turn(nowId),firstId,quit);}
+      if(left()||el)return done();
+      tell('side.locate.failed');}
+    catch(e){if(left())done();else tell('side.locate.failed');}
+    // A link opened while this one was being found is found next (its address is not left behind).
+    finally{clearInterval(watch);kinds.forEach(k=>removeEventListener(k,byReader,{capture:true}));locating=false;nextLink();}}
+  // A link still in the address (opened while another one was being found) is found next.
+  function nextLink(){if(animHash())setTimeout(()=>{if(host.isConnected)locateAnimation().catch(()=>{});},0);}
+  // After the settings are read: in another language the panel is drawn again, and only the one on
+  // the page (host still connected) finds the animation, its card placed above its own buttons.
+  if(resident){const go=()=>{if(host.isConnected)locateAnimation().catch(()=>{});};settings.ready.then(go,go);addEventListener('hashchange',go);}
   theme();syncSettings();
   if(again.open)openSidebar(again.view);else if(!resident)load();
 })();

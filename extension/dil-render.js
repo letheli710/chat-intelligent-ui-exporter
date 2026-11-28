@@ -42,6 +42,12 @@
         if (live && typeof value === 'function' && /^on[A-Z]/.test(key)) {(out.props.__on ||= {})[key] = live.handlers.push(value) - 1;continue;}
         // A state's own setter passed as onChange: the control is bound to that state (stateVariants).
         if (!live && typeof value === 'function' && value.__stateKey && /^on[A-Z]/.test(key)) {out.props.__bind = value.__stateKey;continue;}
+        // A function a card binds to an AppBlock is kept as a handler number too (the app calls it).
+        if (live && key === 'bind' && value && typeof value === 'object' && !Array.isArray(value)) {
+          const bind = {};
+          for (const [name, entry] of Object.entries(value)) bind[name] = entry?.__appBlockBindEntry === 'callback' && typeof entry.value === 'function' ? {__appBlockBindEntry:'callback', handler:live.handlers.push(entry.value) - 1} : plain(entry);
+          out.props.bind = bind;continue;
+        }
         const v = plain(value);if (v !== undefined) out.props[key] = v;
       }
       return out;
@@ -229,7 +235,9 @@
     const ref = (Array.isArray(dil?.contentReferences) ? dil.contentReferences : [])[dil?.clientDefinedWidgets?.[invocationId]?.refIndex];
     const data = ref?.data, kind = data?.widget_type || ref?.category;
     if (kind === 'code_block' && typeof data?.content === 'string') return {type:'code-block', props:{language:typeof data.language === 'string' ? data.language : '', value:data.content}, children:[]};
-    // Learning blocks show a formula as an interactive explainer; keep the formula and its description.
+    // A ready-made ChatGPT animation, named by matched_type.
+    if (isLearningViz(ref)) return learningVizNode(ref, dil.clientDefinedWidgets[invocationId].refIndex);
+    // A learning block that names no animation: keep the formula and its description.
     if (ref?.category === 'learning_block' && typeof data?.content === 'string') {
       const about = String(ref.matched_text || '').split('\n')[0].trim();
       return {type:'Fragment', props:{}, children:[{type:'math', props:{block:true, value:data.content}, children:[]}, ...(about ? [{type:'caption', props:{}, children:[about]}] : [])]};
@@ -247,6 +255,32 @@
       return {type:'box', props:{border:true, radius:'xl', padding:3, gap:2}, children:kids};
     }
     return null;
+  }
+  // ChatGPT's ready-made learning animations (about 1700 kinds, Nov 2026) are drawn by its own page;
+  // the message only names one (matched_type). Some hang on a formula the answer wrote
+  // (content_type 'canonical_formula', e.g. P = VI with voltage and resistance sliders), others hold
+  // only a placeholder (content_type 'placeholder', e.g. CHEMIOSMOSIS). Every kind is exported the
+  // same way: the picture, its formula if it has one, its description and a link that opens the
+  // animation on its own. "chatgpt:learning:<refIndex>:<kind>" becomes, when exporting (fast-content
+  // learningLinks), the animation's shared link, a link to its place in the conversation, or nothing.
+  // Words without vowels are abbreviations (DC, TCP, DNS, PCR) and stay in capitals.
+  const learningVizName = kind => String(kind || '').toLowerCase().split(/[_\s]+/).filter(Boolean).map(w => /[aeiouy]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w.toUpperCase()).join(' ');
+  const isPlaceholder = data => data?.content_is_placeholder === true || data?.content_type === 'placeholder';
+  const isLearningViz = ref => ref?.category === 'learning_block' && (isPlaceholder(ref.data) || (ref.data?.widget_type === 'learning_viz' && typeof ref.data?.matched_type === 'string' && ref.data.matched_type.trim() !== ''));
+  // The description ends with the starting values written for the model ("Initial values:\n- voltageVolts: 12"); the picture shows them.
+  const learningVizAbout = text => String(text || '').replace(/\n\s*\n[^\n]*[:\uff1a][ \t]*(\n[ \t]*-[ \t]*[\w.]+[ \t]*:[^\n]*)+\s*$/, '').trim();
+  // The same animation in a plain reply (no card), e.g. the first message of a chat opened from its
+  // shared link: its description is the whole reply.
+  const learningVizMarkdown = (ref, refIndex) => segments(learningVizNode(ref, refIndex)).map(s => toMarkdown(s.tree)).join('\n\n');
+  function learningVizNode(ref, refIndex) {
+    const kind = String(ref.data?.matched_type || '').trim(), name = learningVizName(kind) || t('dil.learningVizUnnamed');
+    const about = learningVizAbout(ref.matched_text), formula = !isPlaceholder(ref.data) && typeof ref.data?.content === 'string' ? ref.data.content.trim() : '';
+    const link = {type:'link', props:{href:`chatgpt:learning:${refIndex}:${kind.replace(/[^\w]/g, '')}`}, children:[t('dil.learningVizOpen')]};
+    return {type:'Fragment', props:{}, children:[
+      {type:'learning-image', props:{refIndex, kind, name}, children:[]},
+      ...(formula ? [{type:'math', props:{block:true, value:formula}, children:[]}] : []),
+      ...(about ? [{type:'text', props:{}, children:[about]}] : []),
+      {type:'text', props:{}, children:[`🎞 ${t('dil.learningViz', name)} · `, link]}]};
   }
   const str = v => typeof v === 'string' && v.trim() ? v.trim() : '', num = v => typeof v === 'number' && Number.isFinite(v);
   // The facts a map shows for one pinned place.
@@ -286,7 +320,13 @@
     return (Array.isArray(p.marks) ? p.marks : []).filter(m => m && typeof m === 'object' && Number.isFinite(Number(m.value)) && m.label != null && String(m.label).trim())
       .map(m => ({label:String(m.label), pct:max > min ? Math.max(0, Math.min(100, (Number(m.value) - min) / (max - min) * 100)) : 0}));
   };
-  const marksHtml = p => {const marks = sliderMarks(p);return marks.length ? `<div class="slider-marks">${marks.map(m => `<span style="left:${m.pct.toFixed(2)}%;transform:${m.pct <= 0 ? 'none' : m.pct >= 100 ? 'translateX(-100%)' : 'translateX(-50%)'}">${escapeHtml(m.label)}</span>`).join('')}</div>` : '';};
+  // A button's classes. ChatGPT draws a button with no size at its large size (36px tall), and an
+  // outline or ghost button with a secondary color as grey text; block makes it full width.
+  const btnClass = p => {
+    const cls = s => String(s).replace(/[^\w-]/g, ''), outline = p.variant === 'outline' || p.variant === 'ghost';
+    return `btn btn-${cls(p.size || 'lg')} btn-${cls(outline ? p.variant : p.color || 'primary')}${outline && p.color ? ` btn-tone-${cls(p.color)}` : ''}${p.block ? ' btn-block' : ''}${p.disabled ? ' btn-disabled' : ''}`;
+  };
+  const marksHtml = p =>{const marks = sliderMarks(p);return marks.length ? `<div class="slider-marks">${marks.map(m => `<span style="left:${m.pct.toFixed(2)}%;transform:${m.pct <= 0 ? 'none' : m.pct >= 100 ? 'translateX(-100%)' : 'translateX(-50%)'}">${escapeHtml(m.label)}</span>`).join('')}</div>` : '';};
   // A date picker's value: "2026-11-24", or a range ({start, end} or [from, to]); else its placeholder.
   const dateText = (value, placeholder) => {
     const one = v => typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
@@ -300,7 +340,7 @@
   // was written: its words (children and text props) are still written out, and the export names it.
   // A popover's trigger and content are both shown, so nothing of it is lost.
   const KNOWN_TYPES = new Set(['Fragment','__chatgptClientDefinedWidget','text','title','caption','code-block','writing-block','checkbox','radio','radio-group','select',
-    'segmented-control','slider','divider','spacer','button','table','table-row','table-cell','list','list-item','blockquote','image','image-group','map-image','chart',
+    'segmented-control','slider','divider','spacer','button','table','table-row','table-cell','list','list-item','blockquote','image','image-group','map-image','learning-image','chart',
     'pie-chart','svg','col','form','flow','flow-item','carousel','carousel-item','pressable','popover','popover-trigger','popover-content', ...inlineTypes, ...UI_CONTAINERS]);
   const isUnknown = node => node != null && typeof node === 'object' && !Array.isArray(node) && typeof node.type === 'string' && !KNOWN_TYPES.has(node.type) && !SVG_TAGS.has(node.type);
   // Props whose text a reader sees, in reading order. Other props count only when they read as
@@ -383,6 +423,26 @@
   // a strikethrough cannot span a line break; spaces around it stay outside.
   const strikeMd = (t, p) => p.lineThrough ? t.split('\n').map(l => l.replace(/^(\s*)(\S[\s\S]*?)(\s*)$/, '$1~~$2~~$3')).join('\n') : t;
   const codeSpan = t => {const fence = '`'.repeat(Math.max(1, ...Array.from(t.matchAll(/`+/g), m => m[0].length + 1))), pad = /^`|`$/.test(t) ? ' ' : '';return `${fence}${pad}${t}${pad}${fence}`;};
+  // fn applied to the Markdown outside its code blocks (``` fences at the start of a line), which
+  // are left as written.
+  const outsideCode = (md, fn) => {const kept = [];
+    return fn(md.replace(/^(`{3,})[^\n]*\n[\s\S]*?\n\1`*[ \t]*$/gm, m => `\u0003${kept.push(m) - 1}\u0003`)).replace(/\u0003(\d+)\u0003/g, (_, n) => kept[n]);};
+  // The finished Markdown: spaces at line ends dropped and blank lines kept to one, outside code
+  // blocks only; a code block keeps its lines as written. Its fence may follow a list marker or
+  // indent, or "> ". ends: false keeps the spaces at line ends and the ends of the text (only the
+  // blank lines are kept to one: what is left where a picture was taken out).
+  function tidyMarkdown(md, {ends = true} = {}) {
+    const out = [];let fence = '', blank = 0;
+    for (const line of md.split('\n')) {
+      const body = line.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d+\.)[ \t]+)?/, '');
+      if (fence) {out.push(line);if (body.startsWith(fence) && /^`+[ \t]*$/.test(body)) fence = '';continue;}
+      const open = body.match(/^`{3,}/), plain = ends ? line.replace(/[ \t]+$/, '') : line;
+      if (open) fence = open[0];
+      if (plain === '') {if (blank++) continue;} else blank = 0;
+      out.push(plain);
+    }
+    return ends ? out.join('\n').trim() : out.join('\n');
+  }
   function toMarkdown(tree, {widget = id => t('dil.appToken', id)} = {}) {
     const cell = s => s.replace(/\|/g, '\\|').replace(/\s*\n+\s*/g, '<br>').trim();
     function inline(node) {
@@ -446,7 +506,7 @@
       return (node.children || []).filter(i => i?.type === 'list-item' || isUnknown(i)).map(item => {
         const marker = numbered ? `${++n}.` : '-', pad = ' '.repeat(marker.length + 1);
         const known = item.type === 'list-item', kids = known ? item.children || [] : [];
-        const own = (known ? blocks(kids.filter(c => c?.type !== 'list'), depth) : unknown(item, depth, false)).replace(/\n\n+/g, '\n');
+        const own = outsideCode(known ? blocks(kids.filter(c => c?.type !== 'list'), depth) : unknown(item, depth, false), s => s.replace(/\n\n+/g, '\n'));
         const nested = kids.filter(c => c?.type === 'list').map(l => list(l, depth + 1).split('\n').map(x => pad + x).join('\n'));
         // A checkbox item is a task-list item, not a bullet holding a checkbox.
         const first = `${marker} ${own.split('\n').join(`\n${pad}`)}`.replace(/^(-|\d+\.) - \[( |x)\] /, (_, m, x) => `${m} [${x}] `);
@@ -486,6 +546,8 @@
         case 'image-group': return (node.children || []).filter(i => i?.props?.src).map(i => `![${altText(i.props.alt)}|200](${i.props.src})`).join(' ');
         // Replaced by the drawn map picture in a ZIP export; dropped elsewhere.
         case 'map-image': return `![${t('dil.mapPlaces', p.count)}](map:${p.refIndex})`;
+        // Replaced by the picture copied from the page in a ZIP or HTML export; dropped elsewhere.
+        case 'learning-image': return `![${altText(t('dil.learningViz', p.name))}](learning:${p.refIndex})`;
         case 'chart': return chartTable(p, false);
         case 'pie-chart': return chartTable(p, true);
         case 'svg': {const labels = [];(function collect(n) {if (!n || typeof n !== 'object') return;if (Array.isArray(n)) return n.forEach(collect);if (n.type === 'text' || n.type === 'tspan') {const t = textOf(n).trim();if (t) labels.push(t);return;}collect(n.children);})(node.children);return labels.length ? t('dil.diagram', labels.join(' · ')) : t('dil.diagramEmpty');}
@@ -494,7 +556,7 @@
         default: return isUnknown(node) ? unknown(node, depth, inUi) : isInlineNode(node) ? inline(node) : blocks(node.children, depth, inUi);
       }
     }
-    return block(tree).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    return tidyMarkdown(block(tree));
   }
   // Text a card shows only in another state (another tab, an expanded section, a
   // checked box): the program is run again with one state changed at a time, and the
@@ -577,7 +639,7 @@
   }
   // Top-level prose and Markdown constructs stay Markdown; every other
   // top-level component (box, card, grid, chart, ...) becomes a card image.
-  const proseTypes = new Set(['code-block','writing-block','image','image-group','map-image','text','title','divider','bold','italic','strike','strikethrough','code','link','cite','math','caption','table','list','blockquote','__chatgptClientDefinedWidget']);
+  const proseTypes = new Set(['code-block','writing-block','image','image-group','map-image','learning-image','text','title','divider','bold','italic','strike','strikethrough','code','link','cite','math','caption','table','list','blockquote','__chatgptClientDefinedWidget']);
   function segments(tree) {
     const flat = [], out = [];
     const add = node => {
@@ -600,7 +662,7 @@
   const CARD_CSS = `.dil-root{display:block;width:700px;padding:10px;box-sizing:border-box;font:16px/26px -apple-system,"Segoe UI",__CJK__,system-ui,sans-serif;color:#0d0d0d;background:#fff}
 .dil-root *{box-sizing:border-box;overflow-wrap:anywhere}.dil-root p{margin:0}
 .card{display:flex;flex-direction:column;gap:12px;border:1px solid rgba(13,13,13,.1);border-radius:16px;padding:12px;background:#fff}
-.box{display:flex;flex-direction:column;min-width:0}.box.dir-row{flex-direction:row}.row{display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0}
+.box{display:flex;flex-direction:column;min-width:0}.box.dir-row{flex-direction:row}.box.form-row{flex-direction:row;align-items:center;gap:8px}.box.form-row>.input{flex:1 1 auto;min-width:0}.btn-disabled,.btn[disabled]{opacity:.5;cursor:default}.row{display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0}
 .carousel{display:flex;flex-direction:row;gap:12px;overflow:hidden;min-width:0}.carousel-item{flex:none;display:flex;flex-direction:column;min-width:0;max-width:100%}mark{background:rgba(2,133,255,.13);color:inherit;border-radius:3px;padding:0 1px}
 .grid{display:grid;gap:8px}.flow{grid-auto-rows:1fr}[data-fill]{align-self:stretch}.grid-item{display:flex;flex-direction:column;min-width:0}.grid-item>*{flex:1 1 auto}
 .fs-2xs{font-size:11px;line-height:14px}.fs-xs{font-size:12px;line-height:16px}.fs-sm{font-size:14px;line-height:20px}.fs-md{font-size:16px;line-height:26px}.fs-lg{font-size:18px;line-height:28px}.fs-xl{font-size:20px;line-height:28px}
@@ -615,8 +677,8 @@
 .lst{margin:0;padding-left:28px}.lst li{margin:2px 0}.bq{margin:0;padding-left:16px;border-left:3px solid #e3e3e3;color:#5d5d5d}
 .badge{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:9999px;font-size:12px;line-height:20px;font-weight:500;background:#f3f3f3;color:#5d5d5d;white-space:nowrap}.b-success{background:rgba(4,184,76,.15);color:#3a843f}.b-danger{background:#fff0f0;color:#e02e2a}.b-warning{background:#fdf5f1;color:#d25e28}.b-info,.b-accent{background:#e8f1fe;color:#2c67c5}
 .icon{display:inline-flex;align-items:center;justify-content:center;width:1em;line-height:1;vertical-align:-.125em}.icon svg{display:block;flex:none;width:1em;height:1em}.icon-xs{font-size:12px}.icon-sm{font-size:14px}.icon-md{font-size:16px}.icon-lg{font-size:20px}.icon-xl{font-size:24px}
-.btn{display:inline-flex;align-items:center;gap:4px;border-radius:9999px;font-size:14px;line-height:20px;font-weight:500;padding:5px 12px;white-space:nowrap;background:#0d0d0d;color:#fff;border:1px solid transparent}.btn-sm{padding:3px 10px;font-size:13px}.btn-lg{padding:8px 16px}.btn-secondary{background:#f3f3f3;color:#0d0d0d}.btn-outline{background:#fff;color:#0d0d0d;border-color:rgba(13,13,13,.15)}.btn-ghost{background:transparent;color:#0d0d0d}
-.slider{position:relative;height:20px;width:100%}.slider-marks{position:relative;height:18px;margin-top:2px;font-size:12px;line-height:18px;color:#5d5d5d}.slider-marks span{position:absolute;top:0;white-space:nowrap}.slider-track{position:absolute;left:0;right:0;top:8px;height:4px;border-radius:9999px;background:#e3e3e3}.slider-fill{position:absolute;left:0;top:8px;height:4px;border-radius:9999px;background:#0d0d0d}.slider-thumb{position:absolute;top:2px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;border:1px solid rgba(13,13,13,.15);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;border-radius:9999px;font-size:14px;line-height:20px;font-weight:500;padding:5px 12px;white-space:nowrap;background:#0d0d0d;color:#fff;border:1px solid transparent}.btn-sm{padding:3px 13px}.btn-lg{padding:7px 16px}.btn-block{display:flex;width:100%}.btn-secondary{background:#f3f3f3;color:#0d0d0d}.btn-outline{background:#fff;color:#0d0d0d;border-color:rgba(13,13,13,.15)}.btn-ghost{background:transparent;color:#0d0d0d}.btn-outline.btn-tone-secondary,.btn-ghost.btn-tone-secondary{color:#5d5d5d}
+.slider{position:relative;height:24px;width:100%;border-radius:9999px;background:rgba(0,0,0,.04)}.slider-marks{position:relative;height:18px;margin-top:2px;font-size:12px;line-height:18px;color:#5d5d5d}.slider-marks span{position:absolute;top:0;white-space:nowrap}.slider-thumb{position:absolute;top:2px;width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.1);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .seg{display:inline-flex;gap:2px;padding:2px 0}.seg-block{display:flex;width:100%}.seg-block .seg-opt{flex:1;text-align:center}.seg-opt{padding:6px 16px;border-radius:9999px;font-size:14px;line-height:20px;font-weight:500;color:#5d5d5d;white-space:nowrap}.seg-opt.on{background:#f3f3f3;color:#0d0d0d}
 .select{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid rgba(13,13,13,.15);border-radius:8px;font-size:14px;background:#fff;white-space:nowrap}
 .codeblk{margin:0;padding:10px 12px;background:#f9f9f9;border-radius:10px;overflow:hidden;white-space:pre-wrap;font:13px/1.5 ui-monospace,Consolas,monospace}.codeblk code{background:none;padding:0;font-size:inherit}
@@ -797,7 +859,9 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'flow': return `<div class="grid flow"${boxStyle({columns:2, ...p})}>${kids({...ctx, inline:false})}</div>`;
         case 'flow-item': return `<div class="grid-item"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         case 'spacer': return '<div style="flex:1 1 auto"></div>';
-        case 'col': case 'form': return `<div class="box"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'col': return `<div class="box"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        // A form with direction:"row" keeps its input and submit button on one line.
+        case 'form': return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         // A clickable panel (a folding section's header) is a box; direction:"row" keeps its title and chevron on one line.
         case 'pressable': return `<div class="box${p.direction === 'row' ? ' dir-row' : ''}"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         case 'favicon': return '';
@@ -827,8 +891,9 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'badge': return `<span class="badge b-${String(p.color || 'default').replace(/[^\w-]/g, '')}">${inline()}</span>`;
         // Lucide's vector icon when it has the name; else the old symbol, else a small dot.
         case 'icon': return `<span class="icon${p.color ? ` c-${String(p.color).replace(/[^\w-]/g, '')}` : ''}${ICON_SIZE[p.size] ? ` icon-${p.size}` : ''}">${ICON_SVG[p.name] ? iconSvg(ICON_SVG[p.name]) : ICONS[p.name] || iconSvg('<circle cx="12" cy="12" r="3" fill="currentColor"/>')}</span>`;
-        case 'button': return `<span class="btn btn-${String(p.size || 'md').replace(/[^\w-]/g, '')} btn-${String(p.variant === 'outline' || p.variant === 'ghost' ? p.variant : p.color || 'primary').replace(/[^\w-]/g, '')}">${inline()}</span>`;
-        case 'slider': {const min = Number(p.min ?? 0), max = Number(p.max ?? 100), pct = max > min ? Math.max(0, Math.min(100, (Number(p.value ?? min) - min) / (max - min) * 100)) : 0;return `<div class="slider"><div class="slider-track"></div><div class="slider-fill" style="width:${pct.toFixed(2)}%"></div><div class="slider-thumb" style="left:${pct.toFixed(2)}%"></div></div>${marksHtml(p)}`;}
+        case 'button': return `<span class="${btnClass(p)}">${inline()}</span>`;
+        case 'slider': {const min = Number(p.min ?? 0), max = Number(p.max ?? 100), pct = max > min ? Math.max(0, Math.min(100, (Number(p.value ?? min) - min) / (max - min) * 100)) : 0;// As ChatGPT draws it: a pale 24px track, no fill, a 20px thumb kept 2px inside the ends.
+          return `<div class="slider"><div class="slider-thumb" style="left:calc(2px + (100% - 24px) * ${(pct / 100).toFixed(4)})"></div></div>${marksHtml(p)}`;}
         case 'segmented-control': return `<div class="seg${p.block ? ' seg-block' : ''}">${(Array.isArray(p.options) ? p.options : []).map(o => {const value = o && typeof o === 'object' ? o.value : o;return `<span class="seg-opt${value === p.value ? ' on' : ''}">${escapeHtml(optionLabel([o], value))}</span>`;}).join('')}</div>`;
         case 'select': return `<span class="select"><span>${escapeHtml(optionLabel(p.options, p.value))}</span><span class="c-secondary">▾</span></span>`;
         case 'chart': return chartSvg(p, false);
@@ -851,7 +916,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
           return `<div class="img img-ph" style="width:${width};height:${height}"><span>🖼</span><span class="img-alt">${escapeHtml(String(p.alt || t('dil.image')).slice(0, 60))}</span></div>`;
         }
         case 'image-group': return `<div class="img-row">${kids()}</div>`;
-        case 'map-image': return '';
+        case 'map-image': case 'learning-image': return '';
         case '__chatgptClientDefinedWidget': return `<div class="widget">${escapeHtml(t('dil.appSaved'))}</div>`;
         default: {
           if (!isUnknown(node)) return ctx.inline || inlineTypes.has(node.type) ? inline() : `<div>${kids({...ctx, table:null})}</div>`;
@@ -910,14 +975,19 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'checkbox': return `<div class="cb cb-live" role="checkbox" tabindex="0" aria-checked="${!!p.checked}"${on(p, 'onChange')} data-value="${json(!p.checked)}"><span class="cb-box${p.checked ? ' on' : ''}">${p.checked ? '✓' : ''}</span><span>${inline()}</span></div>`;
         case 'radio-group': return `<div class="radios${p.direction === 'row' ? ' dir-row' : ''}" role="radiogroup">${kids({...ctx, radio:String(p.value ?? ''), radioOn:on(p, 'onChange')})}</div>`;
         case 'radio': {const sel = ctx.radio !== undefined && String(p.value) === ctx.radio;return `<div class="cb rb-live" role="radio" tabindex="0" aria-checked="${sel}"${ctx.radioOn || ''} data-value="${json(p.value)}"><span class="rb${sel ? ' on' : ''}">${sel ? '<span class="rb-dot"></span>' : ''}</span><span>${inline()}</span></div>`;}
-        case 'button': return `<button type="button" class="btn btn-${String(p.size || 'md').replace(/[^\w-]/g, '')} btn-${String(p.variant === 'outline' || p.variant === 'ghost' ? p.variant : p.color || 'primary').replace(/[^\w-]/g, '')}"${on(p, 'onClick')}>${inline()}</button>`;
+        // A submit button runs its form's onSubmit (data-submit); a disabled one cannot be pressed.
+        case 'button': return `<button type="button" class="${btnClass(p)}"${on(p, 'onClick')}${p.submit ? ' data-submit=""' : ''}${p.disabled ? ' disabled=""' : ''}>${inline()}</button>`;
+        // Not a <form>: the card frame's sandbox blocks form submission, so its onSubmit is called
+        // directly, from a submit button or Enter in one of its inputs.
+        case 'form': {const sub = p.__on && Number.isInteger(p.__on.onSubmit) ? ` data-form="${p.__on.onSubmit}"` : '';return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${sub}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;}
         case 'pressable': return `<div class="box pressable${p.direction === 'row' ? ' dir-row' : ''}" role="button" tabindex="0"${on(p, 'onClick')}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         case 'input': return `<input type="text" class="input"${on(p, 'onChange')} value="${escapeHtml(p.value ?? '')}" placeholder="${escapeHtml(p.placeholder ?? '')}"/>`;
         case 'textarea': return `<textarea class="input input-area"${on(p, 'onChange')} placeholder="${escapeHtml(p.placeholder ?? '')}">${escapeHtml(p.value ?? '')}</textarea>`;
         // One day ("2026-11-24") is a date input that works; a range stays as drawn text.
         case 'date-picker': return p.value == null || p.value === '' || /^\d{4}-\d{2}-\d{2}$/.test(String(p.value)) ? `<input type="date" class="input date-input" value="${escapeHtml(p.value ?? '')}"${on(p, 'onChange')}/>` : undefined;
-        case '__chatgptClientDefinedWidget': {const out = opts.widget?.(p.invocationId);return typeof out === 'string' && out ? out : undefined;}
+        case '__chatgptClientDefinedWidget': {const out = opts.widget?.(p.invocationId, p);return typeof out === 'string' && out ? out : undefined;}
         case 'map-image': {const out = opts.map?.(p);return typeof out === 'string' ? out : undefined;}
+        case 'learning-image': return '';
         // The drawn chart shows few of its numbers; the data stays one click away, as in the Markdown table.
         case 'chart': case 'pie-chart': {
           const pie = node.type === 'pie-chart', {rows, xKey, series} = chartModel(p, pie), cells = (tag, values) => `<tr>${values.map(v => `<${tag}>${escapeHtml(v ?? '')}</${tag}>`).join('')}</tr>`;
@@ -931,7 +1001,11 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   const cardCss = () => CARD_CSS.replace('__CJK__', fonts());
   // Styles for the live components above, added to the card styles in the HTML export.
   const LIVE_CSS = `.dil-root.live{width:auto;padding:0;background:transparent}
-.slider-input{display:block;width:100%;height:20px;margin:0;accent-color:#0d0d0d;cursor:pointer}
+.slider-input{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;width:100%;height:24px;margin:0;padding:2px;border-radius:9999px;background:rgba(0,0,0,.04);cursor:pointer;outline:none}
+.slider-input::-webkit-slider-runnable-track{height:20px;background:transparent}.slider-input::-moz-range-track{height:20px;background:transparent}
+.slider-input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.1);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.slider-input::-moz-range-thumb{width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.1);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.slider-input:hover::-webkit-slider-thumb{border-color:rgba(0,0,0,.2)}.slider-input:focus-visible{box-shadow:0 0 0 2px rgba(13,13,13,.2)}
 button.seg-opt{border:0;background:transparent;font:inherit;font-size:14px;line-height:20px;font-weight:500;cursor:pointer}button.seg-opt:not(.on):hover{color:#0d0d0d}
 .select-input{height:32px;max-width:100%;padding:0 8px;border:1px solid rgba(13,13,13,.15);border-radius:8px;background:#fff;color:#0d0d0d;font:inherit;font-size:14px}.select-block{width:100%}
 .cb-live,.rb-live,[data-on]{cursor:pointer;user-select:none}button.btn{font-family:inherit;cursor:pointer}button.btn:hover{opacity:.85}
@@ -939,7 +1013,7 @@ button.seg-opt{border:0;background:transparent;font:inherit;font-size:14px;line-
 input.input,textarea.input{font:inherit;font-size:14px;color:#0d0d0d;outline:none}textarea.input{resize:vertical}
 .dil-root.live .carousel{overflow-x:auto;scroll-snap-type:x mandatory}.dil-root.live .carousel-item{scroll-snap-align:start}
 a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-decoration:none}.cite-more{position:relative}.cite-list{display:none;position:absolute;left:0;top:100%;z-index:2;flex-direction:column;gap:2px;padding:6px 8px;background:#fff;border:1px solid rgba(13,13,13,.1);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.08)}.cite-more:hover .cite-list,.cite-more:focus-within .cite-list{display:flex}
-.math-block{display:block;text-align:center;overflow-x:auto}math{font-size:1.08em}
+.math-block{display:block;text-align:center;overflow-x:auto;overflow-y:hidden;padding:4px 0}math{font-size:1.08em}
 .dil-toast{position:fixed;left:50%;bottom:8px;z-index:5;max-width:92%;transform:translateX(-50%);padding:6px 14px;border-radius:9999px;background:#0d0d0d;color:#fff;font-size:13px;line-height:18px;box-shadow:0 2px 10px rgba(0,0,0,.2)}
 .chart-data{margin-top:4px;font-size:13px;color:#5d5d5d}.chart-data summary{cursor:pointer}.chart-data .tbl{font-size:13px}
 .ab-frame{display:block;width:100%;height:480px;border:0;border-radius:12px;background:#fff}`;
@@ -1080,8 +1154,9 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
   texMathml.body = (text, display) => {const r = texMathml(text, display);if (!r) throw Error('tex');return r.body;};
   const mathml = (source, display = false) => {const r = texMathml(source, display);return r ? `<math${display ? ' display="block"' : ''}><semantics><mrow>${r.body}</mrow><annotation encoding="application/x-tex">${escapeHtml(source)}</annotation></semantics></math>` : null;};
   // Puts new markup into a live card without rebuilding what did not change, so a slider being
-  // dragged, a focused field and a running AppBlock frame keep going.
-  function morph(target, html) {
+  // dragged, a focused field and a running AppBlock frame keep going. typing: the field the reader has
+  // just typed into, when that is what this drawing follows.
+  function morph(target, html, typing = null) {
     const tpl = target.ownerDocument.createElement('template');tpl.innerHTML = html;
     (function patch(parent, next) {
       const a = [...parent.childNodes], b = [...next.childNodes];
@@ -1090,11 +1165,16 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         if (!o) return parent.append(n);
         if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.nodeName === 'IFRAME' && o.getAttribute('srcdoc') !== n.getAttribute('srcdoc'))) return parent.replaceChild(n, o);
         if (o.nodeType !== 1) {if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;return;}
-        const frame = o.nodeName === 'IFRAME';
+        const frame = o.nodeName === 'IFRAME', drawn = o.getAttribute('value');
         for (const at of [...o.attributes]) if (!n.hasAttribute(at.name) && !(frame && at.name === 'style')) o.removeAttribute(at.name);
         for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value && !(frame && at.name === 'style')) o.setAttribute(at.name, at.value);
         if (frame) return;
-        if (o.nodeName === 'INPUT' || o.nodeName === 'TEXTAREA') {const v = o.nodeName === 'TEXTAREA' ? n.textContent : n.getAttribute('value') ?? '';if (o.value !== v && o.ownerDocument.activeElement !== o) o.value = v;if (o.nodeName === 'INPUT') return;}
+        // What the reader is typing is left alone, even when the card shows it otherwise (two decimals,
+        // say: 1 typed is not turned into 1.00 under the cursor). A value the card changes for another
+        // reason (emptied after Enter, say) is shown even in the focused input.
+        if (o.nodeName === 'INPUT' || o.nodeName === 'TEXTAREA') {const v = o.nodeName === 'TEXTAREA' ? n.textContent : n.getAttribute('value') ?? '';
+          const before = o.nodeName === 'TEXTAREA' ? o.textContent : drawn ?? '';
+          if (o.value !== v && (o.ownerDocument.activeElement !== o || (o !== typing && v !== before))) o.value = v;if (o.nodeName === 'INPUT') return;}
         patch(o, n);
         if (o.nodeName === 'SELECT') {const k2 = [...o.options].findIndex(x => x.hasAttribute('selected'));if (k2 >= 0) o.selectedIndex = k2;}
       });
@@ -1107,11 +1187,44 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const send = () => {try {const ih = innerHeight;let bottom = 0;for (const e of document.body ? document.body.querySelectorAll('*') : []) {const r = e.getBoundingClientRect();if (r.width && r.height && r.height < ih - 2) bottom = Math.max(bottom, r.bottom + scrollY);}parent.postMessage({type:'ab:size', height:Math.ceil(bottom) + 16}, '*');} catch (e) {}};
     addEventListener('load', () => {send();setTimeout(send, 400);setTimeout(send, 1500);try {new ResizeObserver(send).observe(document.body);} catch (e) {}});
   });
+  // What ChatGPT gives an AppBlock that a card binds its state to (<AppBlock bind={{…}}>): the
+  // current values in globalThis.__bindings, and globalThis.__effect(fn), which runs fn now and
+  // again whenever the values change. The card frame posts {type:'ab:bind', values, callbacks};
+  // a bound function is called back through {type:'ab:call'}. Outside a card nothing is posted
+  // and the app keeps its own defaults.
+  const APPBLOCK_BIND = String(function bindings() {
+    const effects = [];
+    globalThis.__bindings = {};
+    globalThis.__effect = fn => {
+      if (typeof fn !== 'function') return () => {};
+      effects.push(fn);try {fn();} catch (e) {console.error(e);}
+      return () => {const i = effects.indexOf(fn);if (i >= 0) effects.splice(i, 1);};
+    };
+    const call = name => (...args) => {let copy = [];try {copy = JSON.parse(JSON.stringify(args));} catch (e) {}parent.postMessage({type:'ab:call', name, args:copy}, '*');};
+    addEventListener('message', e => {
+      const d = e.data;if (e.source !== parent || parent === window || !d || d.type !== 'ab:bind') return;
+      const next = Object.assign({}, d.values);for (const name of d.callbacks || []) next[name] = call(name);
+      globalThis.__bindings = next;
+      for (const fn of effects.slice()) try {fn();} catch (err) {console.error(err);}
+    });
+    if (parent !== window) parent.postMessage({type:'ab:ready'}, '*');
+  });
   function appBlockFrameHtml(block) {
-    const script = `<script>(${APPBLOCK_SIZE})();</script>`, html = standaloneHtml(block);
+    const script = `<script>(${APPBLOCK_BIND})();(${APPBLOCK_SIZE})();</script>`, html = standaloneHtml(block);
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, m => m + script) : script + html;
   }
-  const appBlockFrame = block => `<iframe class="ab-frame" title="${escapeHtml(block.title || t('dil.app'))}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="${escapeHtml(appBlockFrameHtml(block))}"></iframe>`;
+  const appBlockFrame = (block, invocationId) => `<iframe class="ab-frame" title="${escapeHtml(block.title || t('dil.app'))}"${invocationId ? ` data-invocation="${escapeHtml(invocationId)}"` : ''} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="${escapeHtml(appBlockFrameHtml(block))}"></iframe>`;
+  // A card's bind prop, as evaluate keeps it in the HTML export:
+  // {name: {__appBlockBindEntry:'value', value:JSON text} | {__appBlockBindEntry:'callback', handler:n}}.
+  function bindingsOf(bind, handlers = []) {
+    const values = {}, callbacks = {};
+    for (const [name, entry] of Object.entries(bind && typeof bind === 'object' ? bind : {})) {
+      if (entry?.__appBlockBindEntry === 'callback') {if (typeof handlers[entry.handler] === 'function') callbacks[name] = handlers[entry.handler];}
+      else if (entry?.__appBlockBindEntry === 'value') {try {values[name] = entry.value === undefined ? undefined : JSON.parse(entry.value);} catch {}}
+      else if (typeof entry !== 'function') values[name] = entry;
+    }
+    return {values, callbacks};
+  }
   // Applied for frames that post {type:'ab:size'}; a frame that keeps resizing stops after 30 tries.
   function setFrameHeight(frame, height) {
     const n = Number(frame.dataset.resizes || 0), next = Math.min(1600, Math.round(Number(height)));
@@ -1149,33 +1262,66 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const style = doc.createElement('style');style.textContent = `${cardCss()}\n${LIVE_CSS}`;doc.head.append(style);
     const root = doc.getElementById('root') || doc.body.appendChild(doc.createElement('div'));
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
-    const opts = {live:true, image:src => init.images?.[src] || null, math:mathml, widget:id => init.blocks?.[id] ? appBlockFrame(init.blocks[id]) : null};
-    let queued = false, shown = false;
+    // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
+    const binds = new Map(), posted = new WeakMap();
+    const opts = {live:true, image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id);}};
+    const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
+    function postBindings(only) {
+      for (const f of only ? [only] : appFrames()) {
+        const id = f.getAttribute('data-invocation');if (!binds.has(id)) continue;
+        const {values, callbacks} = bindingsOf(binds.get(id), live.handlers);let message;
+        try {message = {type:'ab:bind', values:JSON.parse(JSON.stringify(values)), callbacks:Object.keys(callbacks)};} catch {continue;}
+        const text = JSON.stringify(message);if (!only && posted.get(f) === text) continue;
+        posted.set(f, text);try {f.contentWindow?.postMessage(message, '*');} catch {}
+      }
+    }
+    // typing: the field typed into since the last drawing (see morph).
+    let queued = false, shown = false, typing = null;
     const schedule = () => {if (!queued) {queued = true;Promise.resolve().then(render);}};
     const size = () => send({type:'dil:size', height:Math.ceil(root.getBoundingClientRect().height)});
     function render() {
       queued = false;live.handlers.length = 0;
       try {
         const cards = segments(evaluate(init.dil, execute, {live})).filter(s => s.kind === 'card'), card = cards[init.card];
-        morph(root, card ? `<div class="dil-root live">${toHtml(card.tree, opts)}</div>` : '');
+        binds.clear();
+        morph(root, card ? `<div class="dil-root live">${toHtml(card.tree, opts)}</div>` : '', typing);typing = null;
+        postBindings();
         if (!shown) {shown = true;send({type:'dil:ready'});}
         size();
       } catch (e) {if (!shown) send({type:'dil:error', message:String(e?.message || e)});}
     }
     const fire = (el, value) => {const fn = live.handlers[Number(el.dataset.on)];if (typeof fn === 'function') try {fn(value);} catch {}};
     const valueOf = el => {try {return JSON.parse(el?.dataset?.value ?? 'null');} catch {return null;}};
+    const submit = form => {const fn = live.handlers[Number(form?.dataset.form)];if (typeof fn === 'function') try {fn();} catch {}};
     root.addEventListener('click', e => {
+      const sub = e.target.closest?.('button[data-submit]');
+      if (sub && !sub.disabled) submit(sub.closest('[data-form]'));
       const el = e.target.closest?.('[data-on]');
       if (!el || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || (e.target.closest('a') && el.contains(e.target.closest('a')))) return;
       fire(el, el.hasAttribute('data-value') ? valueOf(el) : undefined);
     });
-    root.addEventListener('input', e => {const el = e.target;if (!el.dataset?.on || el.tagName === 'SELECT') return;fire(el, el.type === 'range' ? Number(el.value) : el.value);});
+    // Typing that changes nothing the card shows (1. is still 1) draws nothing: then the mark goes at
+    // once, so the next drawing (a reset by Enter, say) is not taken for typing.
+    root.addEventListener('input', e => {const el = e.target;if (!el.dataset?.on || el.tagName === 'SELECT') return;typing = el;fire(el, el.type === 'range' ? Number(el.value) : el.value);if (!queued) typing = null;});
     root.addEventListener('change', e => {const el = e.target;if (el.tagName === 'SELECT' && el.dataset.on) fire(el, valueOf(el.options[el.selectedIndex]));});
     root.addEventListener('keydown', e => {if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-on][role]') && e.target.tagName === 'DIV') {e.preventDefault();e.target.click();}});
+    // Enter in a form's input submits it, as a browser does, unless its submit button is disabled.
+    root.addEventListener('keydown', e => {
+      const form = e.key === 'Enter' && !e.isComposing && e.target.tagName === 'INPUT' ? e.target.closest('[data-form]') : null;
+      if (!form) return;e.preventDefault();
+      const button = form.querySelector('button[data-submit]');if (!button?.disabled) submit(form);
+    });
     win.addEventListener('message', e => {
       const d = e.data;
       if (d?.type === 'dil:set' && e.source === host) {store.set(d.key, d.value);schedule();}
       else if (d?.type === 'ab:size') {const f = [...doc.querySelectorAll('iframe')].find(x => x.contentWindow === e.source);if (f) setFrameHeight(f, d.height);}
+      // An AppBlock that has just loaded asks for the card's values; one may call a bound function.
+      else if (d?.type === 'ab:ready' || d?.type === 'ab:call') {
+        const f = appFrames().find(x => x.contentWindow === e.source);if (!f) return;
+        if (d.type === 'ab:ready') return postBindings(f);
+        const fn = bindingsOf(binds.get(f.getAttribute('data-invocation')), live.handlers).callbacks[d.name];
+        if (typeof fn === 'function') try {fn(...(Array.isArray(d.args) ? d.args : []));} catch {}
+      }
     });
     if (win.ResizeObserver) new win.ResizeObserver(size).observe(root);
     render();
@@ -1593,7 +1739,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     evaluateRemote.close = () => {closed = true;frame.remove();};
     return evaluateRemote;
   }
-  const api = {evaluate, rescued, stateVariants, toMarkdown, segments, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
+  const api = {evaluate, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
     LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};

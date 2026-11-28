@@ -35,6 +35,50 @@ table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
 .pick{margin-top:16px;border-radius:12px;background:color-mix(in srgb,var(--pri) 12%,var(--surface));padding:11px 14px;font-size:14px;line-height:1.65}
 .pick b{color:var(--pri-deep)}
 .foot{font-size:12px;color:var(--muted);text-align:center;margin-top:24px}
+/* ChatGPT 动画链接: three choices side by side, each with a drawn picture of what it gives. */
+.cmp3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 0}
+#learning-link .pts{list-style:disc;padding-left:18px}#learning-link .pts li::marker{color:#7D8F80}
+@media (max-width:640px){.cmp3{grid-template-columns:1fr}}
+.mock{margin:10px 0 2px;border-radius:12px;background:var(--surface);border:1px solid var(--line);padding:10px;font-size:11.5px;line-height:1.5;color:var(--muted);min-height:96px;box-sizing:border-box}
+.mock .bar{height:6px;border-radius:3px;background:var(--line);margin:4px 0}
+.mock .bar.s{width:60%}.mock .bar.m{width:80%}
+.shot{height:44px;border-radius:8px;background:linear-gradient(135deg,var(--tint),var(--acc));opacity:.8}
+.lk{color:var(--pri);text-decoration:underline}
+.ib{display:inline-grid;place-items:center;width:12px;height:12px;border:1px solid var(--muted);border-radius:50%;font:600 8px Georgia,serif;margin-left:3px;vertical-align:1px}
+.askmock{margin-top:10px;max-width:300px;margin-left:auto;border:1px solid color-mix(in srgb,#7D8F80 35%,var(--surface));border-radius:14px;padding:10px 12px;background:var(--surface);font-size:12px;line-height:1.5;box-shadow:0 6px 18px rgba(74,74,72,.12)}
+.askmock b{display:block;font-size:12.5px;margin-bottom:6px}
+.askmock .btns{display:flex;gap:6px;margin:8px 0 6px}
+.askmock .btns span{border-radius:999px;padding:3px 10px;font-weight:600;font-size:11.5px;border:1px solid color-mix(in srgb,#7D8F80 40%,var(--surface))}
+.askmock .btns span:first-child{background:#7D8F80;color:#fff;border-color:#7D8F80}
+.askmock .ck{color:var(--muted);font-size:11.5px}
+/* Each picture: the exported file, then what opening its link shows. */
+.mock.flow{min-height:0;padding:10px 10px 12px}
+.cap{font-size:10.5px;color:var(--muted);margin:0 0 4px}
+.file{border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--bg)}
+.file .shot{height:34px}
+.file .nm{font-size:11px;color:var(--text);margin-top:5px}
+.file .url{font-size:10.5px;color:var(--pri);text-decoration:underline;overflow-wrap:anywhere}
+.file .url.none{color:var(--muted);text-decoration:none;font-style:italic}
+.arrow{text-align:center;font-size:10.5px;font-weight:600;color:var(--pri);margin:7px 0}
+.win{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.wb{display:flex;align-items:center;gap:3px;padding:4px 6px;background:color-mix(in srgb,var(--line) 70%,var(--surface));font-size:9.5px}
+.wb i{width:5px;height:5px;border-radius:50%;background:var(--muted);opacity:.5;flex:none}
+.wb span{margin-left:4px;background:var(--surface);border-radius:4px;padding:0 5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wbody{padding:6px}
+.wbody .bar{background:color-mix(in srgb,var(--line) 80%,var(--bg))}
+.ub{margin:4px 0 6px auto;width:50%;height:9px;border-radius:6px;background:var(--tint)}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:6px 7px;margin:6px 0}
+.card.on{box-shadow:0 0 0 2px #7D8F80}
+.ct{font-style:italic;font-size:11px;color:var(--text)}
+.viz{display:block;width:100%;height:auto;margin:3px 0;fill:none;stroke:var(--acc);stroke-width:1.6;stroke-linejoin:round}
+.ctl{display:flex;align-items:center;gap:6px;font-size:9px;color:var(--pri)}
+.sl{flex:1;height:4px;border-radius:4px;background:var(--line);position:relative}
+.sl b{position:absolute;left:55%;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--surface);border:1px solid var(--muted)}
+.gone{margin-top:6px;border:1px dashed color-mix(in srgb,var(--muted) 50%,transparent);border-radius:6px;padding:4px 6px;font-size:10px;line-height:1.4;color:var(--muted);text-align:center}
+.gone::before{content:"✕ "}
+.small{margin-top:8px;max-width:300px;margin-left:auto;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--surface);font-size:12px;display:flex;align-items:center;gap:8px}
+.small .g{margin-left:auto;opacity:.7}
+.small .pb{height:4px;border-radius:4px;background:color-mix(in srgb,#7D8F80 18%,var(--surface));margin-top:6px}.small .pb i{display:block;width:60%;height:100%;border-radius:4px;background:#7D8F80}
 </style></head>
 <body data-page="help">
 <main class="help">
@@ -80,6 +124,41 @@ table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
 <div class="see mono"><span data-i18n="set.exampleTitle"></span> - 2026-10-22.html.zip<br>├ conversation.html<br>├ assets/<br>└ files/</div></div>
 </div>
 <div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.form.pick"></span></div>
+</section>
+<section id="learning-link">
+<h2 data-i18n="set.learningLink"></h2>
+<p data-i18n="help.link.intro"></p>
+<div class="see quote"><b data-i18n="help.link.whyTitle"></b><ul class="pts"><li data-i18n="help.link.why1"></li><li data-i18n="help.link.why2"></li><li data-i18n="help.link.why3"></li></ul></div>
+<div class="cmp3">
+<div class="opt"><b data-i18n="set.learningLink.shareShort"></b>
+<div class="mock flow"><div class="cap" data-i18n="help.link.mockFile"></div>
+<div class="file"><div class="shot"></div><div class="nm">🎞 I = V / R</div><div class="url">chatgpt.com/s/w_…</div></div>
+<div class="arrow"><span>↓</span> <span data-i18n="help.link.mockOpen"></span></div>
+<div class="cap" data-i18n="help.link.sharePage"></div>
+<div class="win"><div class="wb"><i></i><i></i><i></i><span>chatgpt.com/s/w_…</span></div><div class="wbody">
+<div class="card"><div class="ct">I = V / R</div><svg class="viz" viewBox="0 0 120 40" aria-hidden="true"><path d="M20 8H44l3-5 6 10 6-10 6 10 3-5H100V32H64M56 32H20V8M56 26v12M64 29v6"/><circle cx="82" cy="32" r="3"/></svg><div class="ctl"><span>▶</span><span class="sl"><b></b></span></div></div>
+<div class="gone" data-i18n="help.link.mockHidden"></div></div></div></div>
+<ul class="pts"><li data-i18n="help.link.shareWho"></li><li data-i18n="help.link.shareWhat"></li><li data-i18n="help.link.shareMade"></li></ul></div>
+<div class="opt"><b data-i18n="set.learningLink.locateShort"></b>
+<div class="mock flow"><div class="cap" data-i18n="help.link.mockFile"></div>
+<div class="file"><div class="shot"></div><div class="nm">🎞 I = V / R</div><div class="url">chatgpt.com/c/…#…</div></div>
+<div class="arrow"><span>↓</span> <span data-i18n="help.link.mockOpen"></span></div>
+<div class="cap" data-i18n="help.link.mockChat"></div>
+<div class="win"><div class="wb"><i></i><i></i><i></i><span>chatgpt.com/c/…</span></div><div class="wbody">
+<div class="ub"></div><div class="bar m"></div><div class="bar s"></div>
+<div class="card on"><div class="ct">I = V / R</div><svg class="viz" viewBox="0 0 120 40" aria-hidden="true"><path d="M20 8H44l3-5 6 10 6-10 6 10 3-5H100V32H64M56 32H20V8M56 26v12M64 29v6"/><circle cx="82" cy="32" r="3"/></svg><div class="ctl"><span>▶</span><span class="sl"><b></b></span></div></div>
+<div class="bar m"></div><div class="ub"></div></div></div></div>
+<ul class="pts"><li data-i18n="help.link.locateWho"></li><li data-i18n="help.link.locateWhat"></li><li data-i18n="help.link.locateMade"></li></ul></div>
+<div class="opt"><b data-i18n="set.learningLink.noneShort"></b>
+<div class="mock flow"><div class="cap" data-i18n="help.link.mockFile"></div>
+<div class="file"><div class="shot"></div><div class="nm">🎞 I = V / R</div><div class="url none" data-i18n="set.learningLink.none"></div></div></div>
+<ul class="pts"><li data-i18n="help.link.noneWhat"></li><li data-i18n="help.link.noneFor"></li></ul></div>
+</div>
+<h2 style="margin-top:22px" data-i18n="set.learningAsk"></h2>
+<ul class="pts"><li data-i18n="help.link.ask"></li><li data-i18n="help.link.remember"></li><li data-i18n="help.link.gear"></li></ul>
+<div class="askmock"><b data-i18n="help.link.askSample"></b><div class="btns"><span data-i18n="side.share.yes"></span><span data-i18n="side.share.no"></span></div><div class="ck">☐ <span data-i18n="side.share.mute"></span></div></div>
+<div class="small"><div style="flex:1"><span data-i18n="help.link.progressSample"></span><div class="pb"><i></i></div></div><span class="g">⚙ ✕</span></div>
+<div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.link.pick"></span></div>
 </section>
 <p class="foot" data-i18n="help.foot"></p>
 </main>

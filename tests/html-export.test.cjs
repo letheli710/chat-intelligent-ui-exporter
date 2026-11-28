@@ -162,7 +162,7 @@ test('script URLs hidden by tabs, line breaks or control characters are removed 
 test('toHtml without options is unchanged by the live mode; live controls carry handler numbers', () => {
   const dil = {code:'const [v,setV]=DIL.useState(3,{key:"v"});DIL.render(__dil.jsx("card",null,__dil.jsx("slider",{"min":0,"max":10,"value":v,"onChange":setV}),__dil.jsx("link",{"href":"https://a.example/?utm_source=chatgpt.com"},"链接")))'};
   const tree = render.evaluate(dil, exec);
-  assert.equal(render.toHtml(tree), '<div class="card"><div class="slider"><div class="slider-track"></div><div class="slider-fill" style="width:30.00%"></div><div class="slider-thumb" style="left:30.00%"></div></div><span class="link">链接</span></div>');
+  assert.equal(render.toHtml(tree), '<div class="card"><div class="slider"><div class="slider-thumb" style="left:calc(2px + (100% - 24px) * 0.3000)"></div></div><span class="link">链接</span></div>');
   const live = {handlers:[], refs:[], get:(k, d) => d, set() {}};
   const html = render.toHtml(render.evaluate(dil, exec, {live}), {live:true});
   assert.match(html, /<input type="range" class="slider-input" min="0" max="10" step="1" value="3" data-on="0"/);
@@ -175,7 +175,7 @@ test('the panel offers the HTML export, remembers its form and the background ac
   // One file is the default and comes first; its ⓘ opens help.html#html-form, which the background allows.
   const form = rows.find(r => r.key === 'htmlForm');
   assert.deepEqual(form.options, [['single', '单文件'], ['folder', 'ZIP']]);assert.equal(settings.defaults.htmlForm, 'single');
-  assert.equal(form.tip, 'htmlForm');assert.equal(form.help, 'html-form');assert.match(background, /'html-form'\]\.includes\(message\.topic\)/);
+  assert.equal(form.tip, 'htmlForm');assert.equal(form.help, 'html-form');assert.match(background, /'html-form', 'learning-link'\]\.includes\(message\.topic\)/);
   assert.match(fs.readFileSync('extension/help.html', 'utf8'), /<section id="html-form">/);
   assert.equal(rows.find(r => r.key === 'htmlMap').tip, 'map');assert.equal(settings.legacy.htmlForm.key, 'chatExportHtmlForm');
   // The words (language files, then i18n.js) load before every script that shows them.

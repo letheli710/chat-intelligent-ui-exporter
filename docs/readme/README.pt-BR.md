@@ -150,6 +150,7 @@ Abra pela engrenagem da barra lateral, pelo painel da barra de ferramentas ou pe
 | **Formato do nome** | Título, título e data, data e título, ou um prefixo seu. |
 | **Conteúdo do Markdown** | Propriedades do Obsidian (título, fonte, horário, modelo), horário das mensagens, nomes dos papéis. |
 | **Cartões com imagens como HTML** (Beta) | Escreve os cards de lista com imagem e texto como HTML lado a lado, em vez de tabela. |
+| **Links das animações do ChatGPT**: Compartilhado / Na conversa / Nenhum | As animações prontas do ChatGPT são exportadas como imagem; isto escolhe o link abaixo dela: um link compartilhado criado no seu ChatGPT (por padrão pergunta antes), o lugar na sua própria conversa (só você abre) ou nenhum. [Mais](../export-formats.md#markdown-package) |
 | **Escolher onde salvar a cada exportação** | Pergunta a pasta a cada exportação em vez de usar Downloads. |
 | **Idioma** | Segue o navegador, ou escolha um de 10 idiomas. |
 

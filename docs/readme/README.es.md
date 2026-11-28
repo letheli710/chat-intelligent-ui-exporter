@@ -150,6 +150,7 @@ flowchart LR
 | **Formato del nombre** | Título, título y fecha, fecha y título, o un prefijo propio. |
 | **Contenido Markdown** | Propiedades de Obsidian (título, fuente, hora, modelo), hora de los mensajes, nombres de los roles. |
 | **Tarjetas con imágenes como HTML** (Beta) | Escribe las tarjetas de lista con imagen y texto como HTML lado a lado en vez de tabla. |
+| **Enlaces de animaciones de ChatGPT**: Compartido / En el chat / Ninguno | Las animaciones prediseñadas de ChatGPT se exportan como imagen; esto elige el enlace de debajo: un enlace compartido creado en tu ChatGPT (por defecto pregunta antes), su lugar en tu propio chat (solo tú puedes abrirlo) o ninguno. [Más](../export-formats.md#markdown-package) |
 | **Elegir dónde guardar en cada exportación** | Pregunta la carpeta cada vez en lugar de usar Descargas. |
 | **Idioma** | Sigue a tu navegador, o elige uno de 10 idiomas. |
 

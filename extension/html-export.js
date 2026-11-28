@@ -111,6 +111,9 @@
         if (ctx.blockPaths.has(href)) return ctx.inCard.has(href) ? t('html.inCardAbove', text) : slot({app:href});
         if (isLocal(href)) {const url = ctx.resolve(href);if (!url) return t('html.fileNotSaved', text);return `<a href="${escapeHtml(url)}"${/^data:/.test(url) ? ` download="${escapeHtml(href.split('/').pop())}"` : ' target="_blank"'}>${text}</a>`;}
         if (!/^(https?:|mailto:)/i.test(href)) return text;
+        // A link to a ChatGPT animation's place in the conversation: what it needs is said by an ⓘ after it,
+        // one point a line (the title gives them joined by " · ").
+        if (/^https:\/\/chatgpt\.com\/[^#]*#cx-anim=/.test(href)) return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>${title ? `<span class="cx-info" tabindex="0" role="note" aria-label="${escapeHtml(title)}">i<span class="cx-tip" aria-hidden="true">${title.split(' · ').map(p => `<span class="cx-pt">${escapeHtml(p)}</span>`).join('')}</span></span>` : ''}`;
         return `<a href="${escapeHtml(stripTracking(href))}"${title ? ` title="${escapeHtml(title)}"` : ''} target="_blank" rel="noopener noreferrer">${text}</a>`;
       },
       image({href, text}) {
@@ -297,6 +300,10 @@ header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bott
 .md h3,.md h4,.md h5,.md h6{margin:28px 0 10px;line-height:1.4;font-weight:600}.md h3{font-size:20px}.md h4{font-size:18px}.md h5{font-size:16px}.md h6{font-size:15px;color:var(--muted)}
 .md ul,.md ol{margin:0 0 16px;padding-left:26px}.md li{margin:4px 0}.md li>p{margin:0 0 6px}.md li>ul,.md li>ol{margin:4px 0}
 .md a{color:var(--link)}.md strong{font-weight:600}
+.cx-info{position:relative;display:inline-block;width:16px;height:16px;margin-left:5px;border:1.5px solid var(--faint);border-radius:50%;color:var(--faint);font:600 10px/13px Georgia,serif;text-align:center;vertical-align:1px;cursor:help}
+.cx-tip{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);width:300px;max-width:80vw;padding:10px 12px;border-radius:10px;background:#0d0d0d;color:#fff;font:400 12.5px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif;text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity .15s;z-index:3}
+.cx-info:hover .cx-tip,.cx-info:focus .cx-tip{opacity:1}
+.cx-pt{display:block;position:relative;padding-left:12px;margin:2px 0}.cx-pt::before{content:"•";position:absolute;left:0}
 .md blockquote{margin:0 0 16px;padding:0 0 0 16px;border-left:3px solid #e3e3e3;color:var(--muted)}
 .md hr{border:0;border-top:1px solid var(--border);margin:28px 0}
 .md code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em;background:#ececec;border-radius:5px;padding:1px 5px}
@@ -310,7 +317,7 @@ header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bott
 .md th,.md td{border-bottom:1px solid var(--border);padding:8px 16px 8px 0;text-align:left;vertical-align:top}.md th{font-weight:600;border-bottom-color:rgba(13,13,13,.2)}.md tr:last-child td{border-bottom:0}
 .md img{max-width:100%;height:auto;border-radius:12px;cursor:zoom-in;vertical-align:middle}.md img.thumb{height:150px;width:auto;object-fit:cover}
 .gallery{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.gallery img{height:150px;width:auto;max-width:100%;object-fit:cover}
-.math-block{margin:0 0 16px;overflow-x:auto;text-align:center}math{font-size:1.08em}
+.math-block{margin:0 0 16px;padding:4px 0;overflow-x:auto;overflow-y:hidden;text-align:center}math{font-size:1.08em}
 .callout{margin:0 0 16px;border:1px solid var(--border);border-radius:12px;padding:10px 14px;background:#fafafa}
 .callout>summary,.callout-title{cursor:pointer;color:var(--muted);font-size:14px}.callout-title{cursor:default;margin-bottom:6px}.callout[open]>summary{margin-bottom:8px}
 .callout-body{font-size:15px}.callout-body>:last-child{margin-bottom:0}

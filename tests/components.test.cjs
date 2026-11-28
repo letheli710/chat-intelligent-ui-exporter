@@ -41,7 +41,7 @@ test('card HTML is well-formed and draws each component kind',()=>{
   assert.match(version,/<span class="badge b-success">当前基线<\/span>/);assert.match(version,/background:#f9f9f9/);assert.match(version,/border:1px solid rgba\(13,13,13,\.1\)/);
   assert.match(version,/<table class="tbl">[\s\S]*<td style="text-align:right">/);assert.match(version,/<div class="box" data-fill="1" style="width:40%;background:#4389B8"/);
   const [sim,quiz]=html['4bf3b0ef'];
-  assert.match(sim,/<div class="slider-fill" style="width:33\.33%"><\/div><div class="slider-thumb" style="left:33\.33%">/);assert.match(sim,/<span class="icon icon-xs"><svg [^>]*><path d="M3 12a9 9 0 1 0 9-9 9\.75 9\.75 0 0 0-6\.74 2\.74L3 8"\/><path d="M3 3v5h5"\/><\/svg><\/span>/);assert.match(sim,/btn-outline/);
+  assert.match(sim,/<div class="slider"><div class="slider-thumb" style="left:calc\(2px \+ \(100% - 24px\) \* 0\.3333\)">/);assert.match(sim,/<span class="icon icon-xs"><svg [^>]*><path d="M3 12a9 9 0 1 0 9-9 9\.75 9\.75 0 0 0-6\.74 2\.74L3 8"\/><path d="M3 3v5h5"\/><\/svg><\/span>/);assert.match(sim,/btn-outline/);
   assert.equal((quiz.match(/class="rb"/g)||[]).length,9);
   const [chart,grid]=html['59cd99a4'];
   assert.equal((chart.match(/<rect [^>]*rx="2" fill="#3a83f7"/g)||[]).length,8);assert.match(chart,/<span class="select"><span>第7天<\/span>/);
