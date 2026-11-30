@@ -150,7 +150,7 @@ Ouvrez-les depuis la roue dentée du panneau latéral, le panneau de la barre d�
 | **Format du nom** | Titre, titre et date, date et titre, ou un préfixe à vous. |
 | **Contenu Markdown** | Propriétés Obsidian (titre, source, heure, modèle), heure des messages, noms des rôles. |
 | **Cartes à images en HTML** (Beta) | Écrit les cartes « image + texte » en HTML côte à côte au lieu d’un tableau. |
-| **Liens des animations ChatGPT** : Partagé / Dans le chat / Aucun | Les animations toutes faites de ChatGPT sont exportées en image ; ce réglage choisit le lien dessous : un lien partagé créé dans votre ChatGPT (demande d’abord par défaut), leur place dans votre propre discussion (vous seul pouvez l’ouvrir), ou aucun. [Plus](../export-formats.md#markdown-package) |
+| **Démos natives de ChatGPT** : demander à chaque fois ou exporter directement ; lien (Partagé / Dans le chat / Aucun) ; images ; sans image, image de remplacement ou nom seul | Les démos natives de ChatGPT ne fonctionnent que dans ChatGPT : elles sont exportées en image avec un lien dessous : un lien partagé créé dans votre ChatGPT, la place dans votre propre discussion (vous seul pouvez l’ouvrir) ou aucun. Par défaut, une carte demande à chaque fois ; sans réponse en 8 secondes, aucun lien partagé n’est créé. Une image qui ne peut pas être prise devient une image de remplacement portant le nom de la démo native. [Plus](../export-formats.md#markdown-package) |
 | **Choisir l’emplacement à chaque export** | Demande un dossier à chaque export au lieu d’utiliser Téléchargements. |
 | **Langue** | Suit votre navigateur, ou choisissez parmi 10 langues. |
 

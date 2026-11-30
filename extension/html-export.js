@@ -63,7 +63,9 @@
           const name = at.name.toLowerCase(), value = at.value.trim(), url = urlAsRead(at.value);
           if (/^on/.test(name) || name === 'srcdoc' || name === 'formaction' || name === 'action') el.removeAttribute(at.name);
           else if (name === 'style' && /javascript:|expression\s*\(|url\s*\(|@import/i.test(value)) el.removeAttribute(at.name);
-          else if (URL_ATTRS.has(name) && !(isLocal(url) || /^(https?:|mailto:|#)/i.test(url) || /^data:image\/(png|jpe?g|gif|webp);/i.test(url) || (tag === 'a' && el.hasAttribute('download') && /^data:/i.test(url)))) {el.removeAttribute(at.name);linkGone ||= tag === 'a' && name === 'href';}
+          // An SVG as a picture (<img src>) runs no script and loads nothing, so it stays: a ChatGPT
+          // native demo's placeholder is one (11-28: in the single-file HTML it was an empty frame).
+          else if (URL_ATTRS.has(name) && !(isLocal(url) || /^(https?:|mailto:|#)/i.test(url) || /^data:image\/(png|jpe?g|gif|webp);/i.test(url) || (tag === 'img' && name === 'src' && /^data:image\/svg\+xml[;,]/i.test(url)) || (tag === 'a' && el.hasAttribute('download') && /^data:/i.test(url)))) {el.removeAttribute(at.name);linkGone ||= tag === 'a' && name === 'href';}
         }
         // The text stays, marked with a dashed underline; hovering says why, clicking opens the section.
         if (linkGone && isHtml) {const note = FILTER_NOTES.links;el.className = 'fx-inline';el.title = `Removed: ${note.what}. ${note.why}`;el.href = `${FILTER_DOC}#links`;el.target = '_blank';el.rel = 'noopener noreferrer';el.removeAttribute('download');}

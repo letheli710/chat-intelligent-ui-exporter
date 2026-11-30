@@ -34,7 +34,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
   // A second chat with 11 generated pictures, for the note that one HTML file may be large.
   const manyId = 'many-pictures', many = {title:'海报', conversation_id:manyId, current_node:'b', mapping:{a:{parent:null, children:['b'], message:{id:'a', create_time:1790000000, author:{role:'user'}, content:{parts:['做海报']}}},
     b:{parent:'a', children:[], message:{id:'b', create_time:1790000000, author:{role:'assistant'}, content:{content_type:'multimodal_text', parts:['给你：', ...Array.from({length:11}, (_, i) => ({content_type:'image_asset_pointer', asset_pointer:`file-service://file-${i}`}))]}}}}};
-  fs.rmSync(out, {recursive:true, force:true});fs.mkdirSync(path.join(out, 'downloads'), {recursive:true});
+  require('./out-dir.cjs')(out, {fallback:!process.argv[3]});fs.mkdirSync(path.join(out, 'downloads'), {recursive:true});
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-check-')), downloads = path.join(out, 'downloads');
   // The profile's own download folder, so the files keep the names the extension gives them.
   fs.mkdirSync(path.join(profile, 'Default'), {recursive:true});
@@ -138,7 +138,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     // The settings tab: the same component, all groups open; a change there reaches the page at once.
     const options = await browser.newPage();await options.goto(base + 'options.html');await sleep(500);
     check(await options.evaluate(() => document.getElementById('timestamps').checked), 'the settings tab shows the change made in the sidebar');
-    check(await options.evaluate(() => document.querySelectorAll('.acc.open').length === 6 && document.querySelectorAll('.acc').length === 6), 'the settings tab opens all six groups (Obsidian included)');
+    check(await options.evaluate(() => document.querySelectorAll('.acc.open').length === 7 && document.querySelectorAll('.acc').length === 7), 'the settings tab opens all seven groups (ChatGPT 原生演示 and Obsidian included)');
     await options.screenshot({path:path.join(out, '6-options.png'), fullPage:true});
     await options.click('#autoClose');await sleep(200);
     check(await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text"]').shadowRoot.getElementById('autoClose').checked), 'a change in the settings tab reaches the sidebar');
@@ -223,8 +223,10 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await page.bringToFront();
     await (await inShadow('fast-text-dock', '#dExport')).click();
     const relay = await (await browser.waitForTarget(t => t.url().startsWith(base + 'obsidian.html?tab='), {timeout:15000})).asPage();
-    const asked = await relay.waitForFunction(() => /第一次使用/.test(document.getElementById('status').textContent) && !document.getElementById('pick').hidden, {timeout:30000}).then(() => true, () => false);
-    check(asked, 'the relay tab receives the chat and asks for the 笔记文件夹 the first time');
+    // Checked from before the page is built: no #status yet is "not yet", not a failure.
+    const asked = await relay.waitForFunction(() => /第一次使用/.test(document.getElementById('status')?.textContent || '') && document.getElementById('pick')?.hidden === false, {timeout:30000, polling:200}).then(() => true, () => false);
+    const seen = asked ? '' : await relay.evaluate(() => `${document.getElementById('status').textContent} | pick hidden: ${document.getElementById('pick').hidden}`).catch(e => e.message);
+    check(asked, `the relay tab receives the chat and asks for the 笔记文件夹 the first time${seen ? ` (${seen})` : ''}`);
     await relay.setViewport({width:1000, height:700});await relay.screenshot({path:path.join(out, '15-obsidian-relay.png')});
     // A whole save, with a folder in the extension's private storage (OPFS) standing in for the one
     // a person would pick: Chrome lets the page write there without asking. The note and its image

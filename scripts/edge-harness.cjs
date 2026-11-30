@@ -126,7 +126,7 @@ module.exports = {runExport};
 if (require.main === module) (async () => {
   const [rawPath, outDir] = process.argv.slice(2);
   const result = await runExport(JSON.parse(fs.readFileSync(rawPath, 'utf8')));
-  fs.rmSync(outDir, {recursive:true, force:true});
+  require('./out-dir.cjs')(outDir);
   for (const [name, data] of result.files) {
     const p = path.join(outDir, name);fs.mkdirSync(path.dirname(p), {recursive:true});
     fs.writeFileSync(p, typeof data === 'string' ? data : '(binary placeholder)');

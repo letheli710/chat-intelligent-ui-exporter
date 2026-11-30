@@ -14,17 +14,17 @@ test('a ready-made learning animation becomes its picture marker, description an
   const tree = viz('CHEMIOSMOSIS'), out = md(tree);
   assert.ok(render.segments(tree).every(s => s.kind === 'md'), 'prose, not a card picture');
   assert.doesNotMatch(out, /了解更多|\$\$/);
-  assert.match(out, /^!\[ChatGPT 动画：Chemiosmosis\]\(learning:0\)$/m);
+  assert.match(out, /^!\[ChatGPT 原生演示：Chemiosmosis\]\(learning:0\)$/m);
   assert.match(out, /Shows electron flow along the inner mitochondrial membrane\. The stored proton gradient then drives ATP synthase\./);
-  assert.match(out, /🎞 ChatGPT 动画：Chemiosmosis · \[在 ChatGPT 中单独打开这个动画\]\(chatgpt:learning:0:CHEMIOSMOSIS\)/);
+  assert.match(out, /🎞 ChatGPT 原生演示：Chemiosmosis · \[在 ChatGPT 中单独打开这个原生演示\]\(chatgpt:learning:0:CHEMIOSMOSIS\)/);
   assert.doesNotMatch(out, /chatgpt\.com\/s\//, 'no shared link of anyone else');
   assert.deepEqual(render.unknownComponents(render.segments(tree).map(s => s.tree)), []);
 });
 test('every kind of animation ends with its name and a link marker that names it, nothing after', () => {
   for (const [kind, name] of [['SIMPLE_PENDULUM', 'Simple Pendulum'], ['CHEMIOSMOSIS', 'Chemiosmosis']]) {
     const out = md(viz(kind));
-    assert.match(out, new RegExp(`!\\[ChatGPT 动画：${name}\\]\\(learning:0\\)`));
-    assert.match(out, new RegExp(`🎞 ChatGPT 动画：${name} · \\[在 ChatGPT 中单独打开这个动画\\]\\(chatgpt:learning:0:${kind}\\)$`));
+    assert.match(out, new RegExp(`!\\[ChatGPT 原生演示：${name}\\]\\(learning:0\\)`));
+    assert.match(out, new RegExp(`🎞 ChatGPT 原生演示：${name} · \\[在 ChatGPT 中单独打开这个原生演示\\]\\(chatgpt:learning:0:${kind}\\)$`));
   }
 });
 test('a plain reply that is only an animation (a chat opened from its shared link) keeps it, not an empty reply', () => {
@@ -33,9 +33,9 @@ test('a plain reply that is only an animation (a chat opened from its shared lin
   const [record] = text.records([message]).messages;
   assert.ok(record, 'the reply is exported');
   assert.match(record.md, /^!\[/, 'no blank lines before it');assert.doesNotMatch(record.md, /\n{3,}|\n$/);
-  assert.match(record.md, /^!\[ChatGPT 动画：Chemiosmosis\]\(learning:0\)$/m);
+  assert.match(record.md, /^!\[ChatGPT 原生演示：Chemiosmosis\]\(learning:0\)$/m);
   assert.match(record.md, /^Shows electron flow along the inner mitochondrial membrane\./m);
-  assert.match(record.md, /🎞 ChatGPT 动画：Chemiosmosis · \[在 ChatGPT 中单独打开这个动画\]\(chatgpt:learning:0:CHEMIOSMOSIS\)/);
+  assert.match(record.md, /🎞 ChatGPT 原生演示：Chemiosmosis · \[在 ChatGPT 中单独打开这个原生演示\]\(chatgpt:learning:0:CHEMIOSMOSIS\)/);
   assert.equal(record.contentReferences[0], ref, 'kept, so the picture is matched by its type');
   // Other references in plain replies are unchanged.
   assert.equal(text.applyReferences('a x b', [{matched_text:'x', alt:'X'}]), 'a X b');
@@ -70,25 +70,28 @@ const vizChat = () => {
   const say = (id, parent, role, text, refs = []) => ({parent, children:[], message:{id, author:{role}, recipient:'all', content:{content_type:'text', parts:[text]}, metadata:{content_references:refs}}});
   return {conversation_id:'c1', title:'动画', current_node:'m2', mapping:{q:say('q', null, 'user', '讲讲'), m1:say('m1', 'q', 'assistant', `第一段\n\n${a.matched_text}\n\n第二段\n\n${b.matched_text}`, [a, b]), m2:say('m2', 'm1', 'assistant', `再看\n\n${c.matched_text}`, [c])}};
 };
-const LOCATE = '[回到 ChatGPT 原对话看这个动画](https://chatgpt.com/c/c1#cx-anim=';
-const ON_ITS_OWN = '[在 ChatGPT 中单独打开这个动画](https://chatgpt.com/s/';
+const LOCATE = '[回到 ChatGPT 原对话看这个原生演示](https://chatgpt.com/c/c1#cx-anim=';
+const ON_ITS_OWN = '[在 ChatGPT 中单独打开这个原生演示](https://chatgpt.com/s/';
 test('export: the card asks first; after 生成链接 each animation links to its own shared page', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
   const r = await runExport(vizChat(), {link:'share', ask:true, answer:'yes'});
-  assert.match(r.asked, /要给这 3 个 ChatGPT 动画生成分享链接吗？/);assert.match(r.asked, /共享链接/);assert.match(r.asked, /记住选择，以后不再问/);
+  assert.match(r.asked, /是否为这 3 个原生演示生成分享链接？/);assert.match(r.asked, /共享链接/);assert.match(r.asked, /记住选择，以后不再询问/);
   assert.equal(r.requests.filter(p => p === '/backend-api/share/post').length, 3);
-  for (const [name, link] of [['Chemiosmosis', 'w_m10'], ['Hookes Law', 'w_m11'], ['Ohms Law', 'w_m20']]) assert.ok(r.md.includes(`🎞 ChatGPT 动画：${name} · ${ON_ITS_OWN}${link})`), name);
+  for (const [name, link] of [['Chemiosmosis', 'w_m10'], ['Hookes Law', 'w_m11'], ['Ohms Law', 'w_m20']]) assert.ok(r.md.includes(`🎞 ChatGPT 原生演示：${name} · ${ON_ITS_OWN}${link})`), name);
   assert.doesNotMatch(r.md, /chatgpt:learning|cx-anim/);
   assert.equal(r.saved.learningAsk, 'true', 'asked again next time: the box was not ticked');assert.equal(r.saved.learningLink, '"share"');
   // In a background tab (the harness's default) no picture is drawn: the file and links are made all
-  // the same, and an amber card says why the pictures are missing.
-  assert.match(r.warned || '', /3 个 ChatGPT 动画没截到图（页面在后台）/);
+  // the same, each animation with a placeholder with its name; no card is left on the page.
+  assert.equal(r.warned, null);
+  const holders = [...r.files.keys()].filter(n => /^assets\/learning-.*\.svg$/.test(n));
+  assert.equal(holders.length, 3, [...r.files.keys()].join(' '));
+  for (const n of holders) assert.ok(r.md.includes(`](${n})`), n);
 });
 test('export: 不生成 makes no request; each animation links to its place in the conversation instead', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
   const r = await runExport(vizChat(), {link:'share', ask:true, answer:'no'});
   assert.ok(r.asked);assert.ok(!r.requests.includes('/backend-api/share/post'));
-  assert.ok(r.md.includes(`🎞 ChatGPT 动画：Ohms Law · ${LOCATE}m2~OHMS_LAW "仅你自己能用 · 需登录 ChatGPT，并在装了本插件的 Chrome 打开`), r.md);
+  assert.ok(r.md.includes(`🎞 ChatGPT 原生演示：Ohms Law · ${LOCATE}m2~OHMS_LAW "仅你自己能用 · 需登录 ChatGPT，并在装了本插件的 Chrome 打开`), r.md);
   assert.ok(r.md.includes(`${LOCATE}m1~CHEMIOSMOSIS "`) && r.md.includes(`${LOCATE}m1~HOOKES_LAW "`));
   assert.doesNotMatch(r.md, /chatgpt:learning|chatgpt\.com\/s\//);
   assert.equal(r.saved.learningLink, '"share"', 'only this time: the box was not ticked');
@@ -97,17 +100,18 @@ test('export: 记住我的选择 is remembered for either button; locate and non
   const {runExport} = require('../scripts/edge-harness.cjs');
   const always = await runExport(vizChat(), {link:'share', ask:true, answer:'always'});
   assert.equal(always.saved.learningAsk, 'false');assert.ok(always.md.includes(`${ON_ITS_OWN}w_m20)`));
-  // Ticked with 不生成: from then on every animation links to its place, without asking.
+  // Ticked with 不生成: the same as 导出原生演示时 不问, every animation linking to its place from then on.
   const never = await runExport(vizChat(), {link:'share', ask:true, answer:'never'});
-  assert.equal(never.saved.learningLink, '"locate"');assert.equal(never.saved.learningAsk, 'true');
+  assert.equal(never.saved.learningLink, '"locate"');assert.equal(never.saved.learningAsk, 'false');
   assert.ok(!never.requests.includes('/backend-api/share/post'));assert.equal(never.md.split(LOCATE).length - 1, 3);
   const quiet = await runExport(vizChat(), {link:'share', ask:false});
   assert.equal(quiet.asked, null);assert.ok(quiet.md.includes(`${ON_ITS_OWN}w_m10)`));
-  const locate = await runExport(vizChat(), {link:'locate', ask:true});
+  // 不问 with the place link or none: nothing asked.
+  const locate = await runExport(vizChat(), {link:'locate', ask:false});
   assert.equal(locate.asked, null);assert.ok(!locate.requests.includes('/backend-api/share/post'));assert.equal(locate.md.split(LOCATE).length - 1, 3);
   const none = await runExport(vizChat(), {link:'none'});
   assert.ok(!none.requests.includes('/backend-api/share/post'));assert.doesNotMatch(none.md, /cx-anim|chatgpt\.com\/s\/|chatgpt:learning|在 ChatGPT 中/);
-  assert.match(none.md, /^🎞 ChatGPT 动画：Ohms Law$/m);
+  assert.match(none.md, /^🎞 ChatGPT 原生演示：Ohms Law$/m);
 });
 test('export: 预览 never makes a shared link nor asks, even when links are made without asking', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
@@ -115,11 +119,24 @@ test('export: 预览 never makes a shared link nor asks, even when links are mad
   assert.equal(r.asked, null);assert.ok(!r.requests.includes('/backend-api/share/post'), r.requests.join(' '));
   assert.equal((r.preview || '').split(LOCATE).length - 1, 3, r.preview);
 });
-test('export: the amber card is not shown again by a later export that copies no pictures', async () => {
+test('export: a picture not copied is a placeholder with only the animation\'s name (截图失败时), or only the name in the text; 原生演示截图 不要 copies none and says nothing', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
-  // In the background the ZIP misses the pictures and says so; closed, then 仅文字: nothing to say.
-  const r = await runExport(vizChat(), {link:'none', then:'md'});
-  assert.equal(r.warned, null);
+  const holder = await runExport(vizChat(), {link:'none'});
+  const svg = holder.files.get([...holder.files.keys()].find(n => n.endsWith('.svg')));
+  const text = String(await svg.text?.() ?? svg);
+  assert.deepEqual([...text.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]), ['ChatGPT 原生演示：Chemiosmosis'], text);
+  assert.match(text, /text-anchor="middle"/);
+  assert.match(holder.md, /!\[ChatGPT 原生演示：Chemiosmosis\]\(assets\/learning-m1-1\.svg\)/);
+  // In the single-file HTML the placeholder is inside the page (11-28: the filter took it out).
+  const single = await runExport(vizChat(), {link:'none', html:'single'});
+  assert.match(single.html, /<img src="data:image\/svg\+xml;[^"]+" alt="ChatGPT 原生演示：Chemiosmosis"/, single.html.match(/<img[^>]*Chemiosmosis[^>]*>/)?.[0]);
+  const name = await runExport(vizChat(), {link:'none', storage:{'chatExport.learningMiss':'"name"'}});
+  assert.ok(![...name.files.keys()].some(n => n.endsWith('.svg')));assert.doesNotMatch(name.md, /!\[ChatGPT 原生演示/);
+  assert.equal(name.warnings.filter(w => /没存到图/.test(w)).length, 3);
+  const off = await runExport(vizChat(), {link:'none', visible:true, storage:{'chatExport.learningShot':'"off"'}});
+  assert.ok(![...off.files.keys()].some(n => /^assets\/learning-/.test(n)));assert.doesNotMatch(off.md, /!\[ChatGPT 原生演示/);
+  assert.equal(off.warnings.filter(w => /没存到图/.test(w)).length, 0);
+  assert.match(off.md, /^🎞 ChatGPT 原生演示：Ohms Law$/m);
 });
 test('export: the chat changed while the card waited — 生成链接 makes no link and the export stops', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
@@ -144,11 +161,11 @@ test('export: an animation whose shared link fails links to its place instead an
   const respond = (p, w, init) => p === '/backend-api/share/post' && JSON.parse(init.body).attachments_to_create[0].message_id === 'm2' ? {ok:false, status:429, json:async () => ({})} : null;
   const r = await runExport(vizChat(), {link:'share', respond});
   assert.ok(r.md.includes(`${ON_ITS_OWN}w_m11)`));assert.ok(r.md.includes(`${LOCATE}m2~OHMS_LAW "`));
-  assert.ok(r.warnings.some(w => w.startsWith('m2:') && /这个 ChatGPT 动画的分享链接生成失败（HTTP 429），已改放「回到原对话」链接/.test(w)), r.warnings.join('\n'));
+  assert.ok(r.warnings.some(w => w.startsWith('m2:') && /这个 ChatGPT 原生演示的分享链接生成失败（HTTP 429），已改放「回到原对话」链接/.test(w)), r.warnings.join('\n'));
   const page = await runExport(vizChat(), {link:'share', respond, html:'single'});
   // (The page carries the card renderer's own source, which names the marker; no link is left on it.)
   assert.match(page.html, /href="https:\/\/chatgpt\.com\/s\/w_m10"/);assert.doesNotMatch(page.html, /href="chatgpt:|\]\(chatgpt:/);
-  assert.match(page.html, /<a href="https:\/\/chatgpt\.com\/c\/c1#cx-anim=m2~OHMS_LAW"[^>]*>回到 ChatGPT 原对话看这个动画<\/a><span class="cx-info" tabindex="0" role="note" aria-label="仅你自己能用 · [^"]*">i<span class="cx-tip" aria-hidden="true"><span class="cx-pt">仅你自己能用<\/span><span class="cx-pt">需登录 ChatGPT[^<]*<\/span><span class="cx-pt">[^<]*<\/span><span class="cx-pt">若提问被改过，会停在改过的那条提问<\/span><\/span><\/span>/, page.html.match(/class="cx-tip.{0,300}/)?.[0]);
+  assert.match(page.html, /<a href="https:\/\/chatgpt\.com\/c\/c1#cx-anim=m2~OHMS_LAW"[^>]*>回到 ChatGPT 原对话看这个原生演示<\/a><span class="cx-info" tabindex="0" role="note" aria-label="仅你自己能用 · [^"]*">i<span class="cx-tip" aria-hidden="true"><span class="cx-pt">仅你自己能用<\/span><span class="cx-pt">需登录 ChatGPT[^<]*<\/span><span class="cx-pt">[^<]*<\/span><span class="cx-pt">若提问被改过，会停在改过的那条提问<\/span><\/span><\/span>/, page.html.match(/class="cx-tip.{0,300}/)?.[0]);
 });
 // An animation hung on a formula the answer wrote, as stored on a real message (Nov 2026).
 const formulaRef = {type:'client_defined_widget', category:'learning_block', data:{content:'P = VI', encoded_content:'UCA9IFZJ', content_type:'canonical_formula', matched_type:'DC_CIRCUIT_POWER', server_learning_block_version:4, thumbnail_asset_key:null, encoded_initial_values:'eyJyZXNpc3RhbmNlT2htcyI6Ni4wLCJ2b2x0YWdlVm9sdHMiOjEyLjB9', widget_type:'learning_viz', locale:'zh-CN', source:'CHATGPT_MATH_BLOCK_RENDER_SOURCE_GENUI_LEARNING_BLOCK'},
@@ -157,8 +174,8 @@ test('an animation hung on a formula keeps the formula, and is exported like any
   const tree = run(`__dil.jsx(__dil.Fragment,null,__dil.jsx("title",null,"1. 直观理解"),__dil.jsx("__chatgptClientDefinedWidget",{"invocationId":"w1"}),__dil.jsx("text",null,"调整上方电路的电压和电阻。"))`, {refs:[formulaRef], widgets:{w1:{status:'resolved', refIndex:0}}});
   const out = md(tree);
   assert.ok(render.isLearningViz(formulaRef));
-  assert.match(out, /!\[ChatGPT 动画：DC Circuit Power\]\(learning:0\)\n\n\$\$\nP = VI\n\$\$\n\nShows an adjustable DC source powering one resistor\./);
-  assert.match(out, /multi-branch analysis\.\n\n🎞 ChatGPT 动画：DC Circuit Power · \[在 ChatGPT 中单独打开这个动画\]\(chatgpt:learning:0:DC_CIRCUIT_POWER\)/);
+  assert.match(out, /!\[ChatGPT 原生演示：DC Circuit Power\]\(learning:0\)\n\n\$\$\nP = VI\n\$\$\n\nShows an adjustable DC source powering one resistor\./);
+  assert.match(out, /multi-branch analysis\.\n\n🎞 ChatGPT 原生演示：DC Circuit Power · \[在 ChatGPT 中单独打开这个原生演示\]\(chatgpt:learning:0:DC_CIRCUIT_POWER\)/);
   assert.doesNotMatch(out, /Initial values|voltageVolts/, 'the starting values written for the model are left out');
   assert.match(out, /调整上方电路的电压和电阻。/);
 });
@@ -166,7 +183,7 @@ test('inside a card the animation keeps its words; the card picture draws no emp
   const tree = run(`__dil.jsx("card",null,__dil.jsx("__chatgptClientDefinedWidget",{"invocationId":"w1"}))`, {refs:[vizRef('CHEMIOSMOSIS')], widgets:{w1:{status:'resolved', refIndex:0}}});
   const html = render.toHtml(tree);
   assert.match(html, /Shows electron flow/);assert.doesNotMatch(html, /learning:0|<img/);
-  assert.match(render.toHtml(tree, {live:true}), /在 ChatGPT 中单独打开这个动画/);
+  assert.match(render.toHtml(tree, {live:true}), /在 ChatGPT 中单独打开这个原生演示/);
 });
 
 // A card whose slider and buttons drive an AppBlock through bind={{…}}, as ChatGPT compiles it.
@@ -234,11 +251,11 @@ test('HTML export: inside the AppBlock, __bindings and __effect follow what the 
   vm.runInContext('__bindings.reset(1)', ctx);
   assert.deepEqual(toCard.at(-1), {type:'ab:call', name:'reset', args:[1]});
 });
-// 1.2.0 review (GPT): the links counted as made, a chat left midway, blank lines, two of one kind.
+// the links counted as made, a chat left midway, blank lines, two of one kind.
 test('the shared-link card counts the links made, not the ones tried; none made says nothing', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
   const some = await runExport(vizChat(), {link:'share', visible:true, respond:(p, w, init) => p === '/backend-api/share/post' && JSON.parse(init.body).attachments_to_create[0].message_id === 'm2' ? {ok:false, status:429, json:async () => ({})} : null});
-  assert.match(some.shared || '', /已生成 2 个动画分享链接/);
+  assert.match(some.shared || '', /已生成 2 个原生演示分享链接/);
   const none = await runExport(vizChat(), {link:'share', visible:true, respond:p => p === '/backend-api/share/post' ? {ok:false, status:500, json:async () => ({})} : null});
   assert.doesNotMatch(none.shared || '', /已生成/);assert.equal(none.md.split(LOCATE).length - 1, 3);
 });
@@ -264,7 +281,7 @@ test('two animations of one kind in a message: the second one\'s place link says
   const r = await runExport(chat, {link:'locate'});
   assert.ok(r.md.includes(`${LOCATE}m1~OHMS_LAW "`) && r.md.includes(`${LOCATE}m1~OHMS_LAW~1 "`), r.md);
 });
-// 1.2.0 second review (GPT): card Markdown keeps code blocks; two animations with the same text.
+// card Markdown keeps code blocks; two animations with the same text.
 test('card Markdown keeps a code block as written (blank lines, spaces at line ends), in a list and a quote too; only the rest is tidied', () => {
   const code = {type:'code-block', props:{language:'js', value:'a = 1  \n\n\n\nb = 2'}, children:[]};
   const tree = {type:'Fragment', props:{}, children:[{type:'text', props:{}, children:['上面   ']}, code,
@@ -284,7 +301,7 @@ test('two animations with the same words in one reply: one picture and one link 
   assert.equal(out.split('chatgpt:learning:').length - 1, 2, out);
   assert.match(out, /^一\n\n!\[[\s\S]*\n\n二\n\n!\[/);
 });
-// 1.2.0 third review (GPT): a 「回到原对话」 link still being found touches only its own card; the
+// a 「回到原对话」 link still being found touches only its own card; the
 // links stop without AbortSignal.any too; a card's folded text keeps its code blocks in the ZIP.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // The chat on the page with m2's animation drawn, as ChatGPT shows it; opened from a place link.
@@ -326,9 +343,9 @@ test('a place link with nothing else going on: found, its own card closes, nothi
   let finding = '', said = null;
   const after = async w => {finding = noticeText(w);await sleep(3000);said = noticeText(w);};
   await runExport(vizChat(), {link:'none', visible:true, hash:'#cx-anim=m2~OHMS_LAW', setup:onPage, after});
-  assert.match(finding, /正在寻找这个 ChatGPT 动画/);assert.equal(said, '');
+  assert.match(finding, /正在寻找这个 ChatGPT 原生演示/);assert.equal(said, '');
 });
-// 1.2.0 fourth review (GPT): the other way round, in the same tab.
+// the other way round, in the same tab.
 test('a place link opened in the same tab while an export waits for the answer: the card stays; the animation is found once the export is done', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
   let still = null, found = 0;
@@ -340,7 +357,7 @@ test('a place link opened in the same tab while an export waits for the answer: 
   assert.equal(r.requests.filter(p => p === '/backend-api/share/post').length, 3, r.requests.join(' '));
   assert.ok(found > 0, 'the animation was found after the export');
 });
-// 1.2.0 fifth review (GPT): a link waiting behind an export leaves the amber card; the last link opened wins.
+// a link waiting behind an export leaves the amber card; the last link opened wins.
 // The page in the background until shown(); both of m1's animations and m2's on the page; each animation
 // put in the middle is noted (its message id).
 const behind = () => {let vis = 'hidden';const centred = [];
@@ -348,13 +365,13 @@ const behind = () => {let vis = 'hidden';const centred = [];
     w.document.body.insertAdjacentHTML('beforeend', '<div data-turn-key="t1" data-chatgpt-search-message-ids="m1"><div data-dil-message-id="m1"><div data-learning-block="true" data-conversation-learning-type="CHEMIOSMOSIS"></div><div data-learning-block="true" data-conversation-learning-type="HOOKES_LAW"></div></div></div>');
     w.Element.prototype.scrollIntoView = function() {centred.push(this.closest('[data-dil-message-id]')?.getAttribute('data-dil-message-id'));};};
   return {setup, centred, shown:() => {vis = 'visible';}};};
-test('a place link waiting behind an export made in the background: the amber card about the missing pictures stays, and the animation is found when the tab is shown', async () => {
+test('a place link waiting behind an export made in the background: the animation is found when the tab is shown; the missing pictures are placeholders in the file', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
-  const page = behind();let warned = null;
+  const page = behind();
   const answer = async (card, w) => {w.location.hash = '#cx-anim=m2~OHMS_LAW';await sleep(300);card.querySelector('[data-a="no"]').click();};
-  const after = async w => {await sleep(500);page.shown();await sleep(3000);warned = w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('.nt.warn')?.textContent || null;};
-  await runExport(vizChat(), {link:'share', ask:true, answer, setup:page.setup, after});
-  assert.match(warned || '', /3 个 ChatGPT 动画没截到图/);
+  const after = async () => {await sleep(500);page.shown();await sleep(3000);};
+  const r = await runExport(vizChat(), {link:'share', ask:true, answer, setup:page.setup, after});
+  assert.equal(r.warned, null);assert.equal([...r.files.keys()].filter(n => /^assets\/learning-.*\.svg$/.test(n)).length, 3);
   assert.deepEqual(page.centred, ['m2']);
 });
 test('two place links opened one after the other while an export waits: the last one is found, and the address is left without either', async () => {
@@ -365,8 +382,40 @@ test('two place links opened one after the other while an export waits: the last
   await runExport(vizChat(), {link:'share', ask:true, answer, setup:page.setup, after});
   assert.deepEqual(page.centred, ['m2']);assert.equal(hash, '');
 });
-// 1.2.0 sixth review (GPT): a link that names a kind takes only that kind; a link waiting behind an export
-// in another chat is not lost; the amber card closed, a link that fails says so.
+// Next version (11-28): the card that asks gives up after a while; 导出原生演示时 governs the link settings.
+test('nobody answers: the card counts 8 seconds once the pictures are searched for, flashes in the last 3, then says the export went with the place link (ⓘ explains it); nothing is shared', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  let early = null, flashed = false, over = '', info = '';
+  const answer = async (card, w) => {
+    await sleep(4000);early = card.classList.contains('asking') && !card.classList.contains('flash');
+    for (let i = 0; i < 120 && !over; i++) {await sleep(100);
+      const nt = w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('.nt');
+      if (nt?.classList.contains('flash')) flashed = true;
+      if (nt && /未操作/.test(nt.textContent)) {over = nt.querySelector('.as')?.textContent || '';info = nt.querySelector('.qt')?.textContent || '';}}};
+  const r = await runExport(vizChat(), {link:'share', ask:true, answer});
+  assert.equal(early, true, 'still asking, not flashing, after 4 seconds');assert.equal(flashed, true, 'flashed before giving up');
+  assert.match(over, /原生演示链接：回到原对话/);assert.match(info, /仅你自己能打开/);
+  assert.ok(!r.requests.includes('/backend-api/share/post'));assert.equal(r.md.split(LOCATE).length - 1, 3);
+  assert.equal(r.saved.learningAsk, 'true', 'giving up is not remembered');
+});
+test('没人回答时 一直等: the card has no countdown', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  let bar = null;
+  const answer = async card => {bar = card.querySelector('.cnt');card.querySelector('[data-a="no"]').click();};
+  await runExport(vizChat(), {link:'share', ask:true, answer, storage:{'chatExport.learningWait':'"never"'}});
+  assert.equal(bar, null);
+});
+test('导出原生演示时 每次先问 asks whatever the link: 不生成 keeps the link setting (none stays none), 生成链接 makes shared links; 记住选择 keeps the answer and stops asking', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  const none = await runExport(vizChat(), {link:'none', ask:true, answer:'no'});
+  assert.ok(none.asked);assert.ok(!none.requests.includes('/backend-api/share/post'));assert.doesNotMatch(none.md, /cx-anim|chatgpt\.com\/s\//);
+  const yes = await runExport(vizChat(), {link:'locate', ask:true, answer:'yes'});
+  assert.equal(yes.requests.filter(p => p === '/backend-api/share/post').length, 3);assert.ok(yes.md.includes(`${ON_ITS_OWN}w_m20)`));
+  const kept = await runExport(vizChat(), {link:'none', ask:true, answer:'never'});
+  assert.equal(kept.saved.learningLink, '"none"');assert.equal(kept.saved.learningAsk, 'false');
+});
+// a link that names a kind takes only that kind; a link waiting behind an export
+// in another chat is not lost. (The amber card is gone in this version.)
 test('a place link to an animation not drawn yet, while another kind in its message is: that other one is not taken; the chat is left at the message, saying it was not found', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
   const centred = [];let said = '';
@@ -376,7 +425,7 @@ test('a place link to an animation not drawn yet, while another kind in its mess
   await runExport(vizChat(), {link:'none', visible:true, hash:'#cx-anim=m1~HOOKES_LAW', setup, after:async w => {for (let i = 0;i < 40 && !/没找到/.test(said = noticeText(w));i++) await sleep(200);}});
   assert.ok(!centred.includes('CHEMIOSMOSIS'), centred.join(' '));
   assert.ok(centred.includes('message'), centred.join(' '));
-  assert.match(said, /对话里没找到这个动画/);
+  assert.match(said, /对话里没找到这个原生演示/);
 });
 test('two animations without a kind in one message: the second one\'s place link finds the second, not the first', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
@@ -407,14 +456,4 @@ test('a place link waiting behind an export, then another chat opened in the tab
   const respond = p => p.startsWith('/backend-api/conversation/other') ? {ok:true, status:200, json:async () => ({...vizChat(), conversation_id:'other'})} : null;
   await runExport(vizChat(), {link:'share', ask:true, answer, respond, setup:page.setup, after});
   assert.deepEqual(page.centred, ['m2']);assert.equal(hash, '');
-});
-test('a place link waiting behind the amber card, the card closed by the reader: a message no longer there is said', async () => {
-  const {runExport} = require('../scripts/edge-harness.cjs');
-  const page = behind();let said = '';
-  const answer = async (card, w) => {w.location.hash = '#cx-anim=gone~OHMS_LAW';await sleep(300);card.querySelector('[data-a="no"]').click();};
-  const after = async w => {await sleep(500);
-    w.document.querySelector('[data-archive-owned="fast-text-ask"]').shadowRoot.querySelector('.nt.warn [data-a="x"]').click();
-    await sleep(300);page.shown();await sleep(3000);said = noticeText(w);};
-  await runExport(vizChat(), {link:'share', ask:true, answer, setup:page.setup, after});
-  assert.match(said, /原消息已删除/);
 });

@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.2.0';
+  const version='1.3.7';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -146,55 +146,171 @@
   // Since 2026-11 ChatGPT keeps only the turns near the screen on the page, and loads the older turns
   // of a long chat only when the reader scrolls up to them. The pictures are copied from what is
   // there; when an animation is not, the chat is scrolled a screen at a time from where the reader is
-  // up to the top (which loads the older turns), then down to the end, each animation copied as it
-  // comes into view, and the reader is put back where they were. Each step is announced with a wheel
-  // event, as a reader's scrolling is: otherwise ChatGPT keeps following the bottom and takes the
-  // chat back there whenever a turn grows or loads. Never a jump: jumping makes ChatGPT lay every turn
-  // out at a guessed height and lose its place, so the middle is never seen (2026-11-26). ChatGPT
-  // draws nothing new in a background tab, so there only what is on the page is copied.
+  // toward the animations missing (by their places in the chat; up to the top, which loads the older
+  // turns, when not known), then the other way, each animation copied as it comes into view, and the
+  // reader is put back where they were. Each step is announced with a wheel event, as a reader's
+  // scrolling is: otherwise ChatGPT keeps following the bottom and takes the chat back there whenever
+  // a turn grows or loads. No blind jump: jumping into turns not on the page makes ChatGPT lay every
+  // turn out at a guessed height and lose its place, so the middle is never seen (2026-11-26). Only
+  // to a turn on the page (its place is real), and to the end on the way back (11-28). ChatGPT draws
+  // nothing new in a background tab, so there only what is on the page is copied.
   // Gives, for each message, its animations in page order: {kind, blob} (blob null if not drawn).
-  async function shootLearning(messages){
+  async function shootLearning(messages){shotSkipped=false;quietStatus='';
+    // 原生演示截图 不要: nothing is searched for; only the names and links go in.
+    if(cfg().learningShot==='off'){shotGap=0;searched();return new Map();}
     const want=new Map(messages.map(m=>[String(m.id),learningCount(m)]).filter(([,n])=>n)),shots=new Map();
     const total=[...want.values()].reduce((a,n)=>a+n,0),count=()=>[...shots.values()].reduce((a,l)=>a+l.filter(s=>s?.blob).length,0);
-    // view: only the animations inside it, which ChatGPT has drawn.
-    const take=async view=>{for(const id of want.keys()){const list=shots.get(id)||[];
-      for(const [i,b] of learningBlocks(id).entries()){if(list[i]?.blob)continue;const r=b.getBoundingClientRect();if(view&&!(r.bottom>view.top&&r.top<view.bottom))continue;
-        let blob=null;try{blob=await learningShot(b);}catch{}list[i]={kind:b.getAttribute('data-conversation-learning-type'),blob};}
-      shots.set(id,list);}};
-    shotGap=0;if(!total)return shots;await take(null);
+    // ChatGPT shows each animation first as a preview, its formula only, marked
+    // data-learning-block-pending, and the animation itself about half a second later (seen 11-28,
+    // every one). A preview is not taken: a picture of it looked broken (some exports had one).
+    const pending=b=>!!b.querySelector('[data-learning-block-pending="true"]')||b.getAttribute('data-learning-block-pending')==='true';
+    const within=(b,view)=>{if(!view)return true;const r=b.getBoundingClientRect();return r.bottom>view.top&&r.top<view.bottom;};
+    // view: only the animations inside it, which ChatGPT has drawn. One picture at a time: skipped,
+    // stopped or another chat opened, the next is not started (the one under way ends); the card counts
+    // each picture as it comes (several on one screen went 0/2 → 2/2, and 跳过 took them all).
+    const take=async view=>{for(const id of want.keys()){const list=shots.get(id)||[];shots.set(id,list);
+      for(const [i,b] of learningBlocks(id).entries()){if(skipped||moved()||controller.signal.aborted)return;if(list[i]?.blob||!within(b,view))continue;
+        let blob=null;if(!pending(b))try{blob=await learningShot(b);}catch{}list[i]={kind:b.getAttribute('data-conversation-learning-type'),blob};if(blob)told();}}};
+    // Until the animations still wanted inside view are past their preview: 3 seconds at most for each
+    // animation in all (one that never is, is not taken), however often it is in view and whatever
+    // element ChatGPT shows it in: kept by message and place, not by element (ChatGPT can put a
+    // preview in a new element every 2 s, which was otherwise waited for without end). On a slow
+    // network a placeholder comes rather than a long wait. The skip is offered
+    // meanwhile; the export's stop ends the wait.
+    const until=new Map(),stopped=controller.signal;
+    const ready=async view=>{for(;;){if(skipped||moved()||stopped.aborted)return;
+      const now=performance.now(),waiting=[...want.keys()].flatMap(id=>learningBlocks(id).flatMap((b,i)=>!shots.get(id)?.[i]?.blob&&within(b,view)&&pending(b)?[`${id}:${i}`]:[]));
+      for(const k of waiting)if(!until.has(k))until.set(k,now+3000);
+      if(!waiting.some(k=>until.get(k)>now))return;offer();await pause(100);}};
+    // The search card: from the start of the search in front, a small card above the one that asks says
+    // how many pictures are taken (正在找原生演示截图 n/总数, with a bar), after every picture, the last
+    // one too, so it reaches n/n. It takes the place of the status line above the buttons, which said the
+    // same: quietStatus keeps that line out of the toast (the line still shows in the sidebar), also
+    // when the toast mirror runs after the card has gone (it runs later). 跳过 comes on the card once the
+    // search has taken 2 seconds; the rest then go as 截图失败时 says, and the file warns of none.
+    // Once the search is over (over), 跳过 goes from the card at once and does nothing: a picture not
+    // found would otherwise be counted as skipped, and the file would not say why it is missing.
+    // 跳过 comes 2 seconds in on its own timer too: a picture that takes long to copy would otherwise hold it
+    // back until the count moves. The timer does nothing once the search is over or its card has gone.
+    let skipped=false,since=null,over=false,skipTimer=0;const onSkip=()=>{if(!over)skipped=shotSkipped=true;};
+    const told=()=>{const text=t('status.learningScroll',count(),total);
+      if(!skipped&&!moved()&&document.visibilityState==='visible'){if(since==null){since=performance.now();skipTimer=setTimeout(()=>{if(!over&&notice.skipping())told();},2050);}quietStatus=text;notice.skip(count(),total,onSkip,performance.now()-since>=2000);}
+      else if(notice.skipping())quietStatus=text;
+      if($('status').textContent!==text)$('status').textContent=text;};
+    const offer=told;
+    // Another chat opened meanwhile: the search stops at once, its card goes, and the
+    // chat now open is neither scrolled nor put back anywhere; the export is stopped by its own check.
+    // The chat is the one read for the export (state.url), not the one open when the search starts:
+    // attachments are downloaded first, and another chat opened meanwhile was taken for it.
+    const chatAt=state?.url||route(),moved=()=>route()!==chatAt;
+    shotGap=0;if(!total||moved()){searched();return shots;}told();
+    // Only those on the screen are waited for (the others may wait to be scrolled to); in a background
+    // tab nothing is drawn, so none.
+    if(document.visibilityState==='visible')await ready({top:0,bottom:innerHeight});await take(null);told();
     // In a background tab (then or meanwhile) the animations not on the page cannot be drawn: their
     // number is kept for the warning after the export (shotGap).
     const hidden=()=>document.visibilityState!=='visible';let away=hidden();
-    const box=count()<total&&!away?chatScroller():null;if(!box){if(away)shotGap=total-count();return shots;}
+    const box=count()<total&&!away?chatScroller():null;if(!box){over=true;clearTimeout(skipTimer);notice.skip(null);if(away)shotGap=total-count();searched();return shots;}
     const place=chatPlace(box),signal=controller.signal;
-    try{sweep:for(const dir of [-1,1])for(let i=0;i<400&&!signal.aborted;i++){$('status').textContent=t('status.learningScroll',count(),total);await take(box.getBoundingClientRect());if(count()>=total)return shots;
-        if(hidden()){away=true;break sweep;}
-        const before=box.scrollTop,height=box.scrollHeight;wheelBy(box,dir*Math.round(box.clientHeight*.8));await pause(450);
+    // The places, in the chat, of the messages whose pictures are still missing.
+    const short=([id,n])=>(shots.get(id)||[]).filter(s=>s?.blob).length<n;
+    const missing=()=>[...want].filter(short).map(([id])=>messageOrder().get(id)??-1);
+    // The next message this way, in the chat's order, still short of pictures, when its turn is on the
+    // page beyond a step: the scroll that puts it near the top of the screen. Only the next one: the
+    // turns between may not be on the page yet, and one sought among them would be passed (seen 11-28,
+    // from the bottom: a jump to the first message, then the whole chat again for the middle ones).
+    const ahead=dir=>{const here=screenRange(box),at=[...want].filter(short).map(([id])=>[id,messageOrder().get(id)??-1]);
+      if(!here||at.some(([,i])=>i<0||(i>=here[0]&&i<=here[1])))return null;
+      const next=at.filter(([,i])=>dir<0?i<here[0]:i>here[1]).sort((a,b)=>dir*(a[1]-b[1]))[0];
+      const el=next&&onScreen(`[data-chatgpt-search-message-ids~="${CSS.escape(next[0])}"]`)[0]?.closest('[data-turn-key]');if(!el)return null;
+      const dy=Math.round(el.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight*.1);
+      return Math.sign(dy)===dir&&Math.abs(dy)>box.clientHeight*.8?{id:next[0],dy}:null;};
+    // A message sought on the page (or one whose place is not known): its pictures need the time to be
+    // drawn. With none, only the next turns need to come, which is quicker (11-28: a long answer
+    // crossed a screen every 0.45 s, 13 screens, for nothing).
+    // Not knowing which messages are on the screen counts as near, and a message is found as the pictures
+    // find it too (without the search attribute it went fast and missed a picture); so does a message
+    // sought being on the screen before its animations are.
+    const near=()=>{const here=screenRange(box);return !here||missing().some(i=>i<0||(i>=here[0]&&i<=here[1]))||[...want].filter(short).some(([id])=>learningBlocks(id).length>0||onScreen(`[data-chatgpt-search-message-ids~="${CSS.escape(id)}"]`).length>0);};
+    // A message's animations drawn on the screen.
+    const drawn=id=>{const r=box.getBoundingClientRect();return learningBlocks(id).some(b=>{const q=b.getBoundingClientRect();return q.height>0&&q.bottom>r.top&&q.top<r.bottom;});};
+    try{const ways=[...firstWay(box,missing())];let again=false;
+      sweep:for(let w=0;w<ways.length;w++){const dir=ways[w];for(let i=0;i<400&&!signal.aborted&&!skipped&&!moved();i++){told();if(!hidden())await ready(box.getBoundingClientRect());if(skipped||moved()||signal.aborted)break sweep;await take(box.getBoundingClientRect());told();if(count()>=total)return shots;
+        // Checked again here, right before scrolling: taking a picture takes a moment, and 跳过 or the
+        // export's stop may come meanwhile (then not one more step).
+        if(hidden()){away=true;break sweep;}if(skipped||moved()||signal.aborted)break sweep;offer();
+        // A message sought that is on the page already, more than a step away this way: straight to it
+        // (it is laid out, so its place is real), then only until its pictures are drawn.
+        const go=ahead(dir),before=box.scrollTop,height=box.scrollHeight;wheelBy(box,go?go.dy:dir*Math.round(box.clientHeight*.8));
+        if(go){for(let w=0;w<12&&!drawn(go.id)&&!skipped;w++)await pause(150);await pause(200);}else await pause(near()?450:250);
+        if(skipped||moved())break sweep;
         if(box.scrollTop===before&&box.scrollHeight===height){
           // At the top of what ChatGPT has loaded, before the chat's first message: the older turns
           // come in a moment later (seen: a few seconds). Going down before they do misses them.
-          if(dir<0&&!atStart())for(let w=0;w<20&&box.scrollHeight===height&&!atStart();w++)await pause(200);
+          if(dir<0&&!atStart())for(let k=0;k<20&&box.scrollHeight===height&&!atStart();k++)await pause(200);
           if(box.scrollHeight===height)break;}}
-      await take(box.getBoundingClientRect());}
-    // Back to the reader's place: by steps in front; at once in the background, where steps crawl.
-    finally{if(hidden())box.scrollTop=place.scrollTop;else await restorePlace(box,place);}
+        // Both ways gone and pictures still missing whose places are known: one more way, toward them.
+        // ChatGPT can lay the chat out again just as the search goes straight to a turn, and the jump then
+        // lands past the animation; going on the same way only met the end (seen 11-29: from the middle,
+        // the last one missed three times in a row). The last way ended at its end of the chat, so the
+        // pictures are the other way (not asked of the screen: at the top its turns may not be known yet).
+        if(w===ways.length-1&&!again&&count()<total&&!skipped&&!moved()&&!hidden()&&!signal.aborted&&missing().every(i=>i>=0)){again=true;ways.push(-dir);}}
+      if(!skipped&&!moved()){if(!hidden())await ready(box.getBoundingClientRect());await take(box.getBoundingClientRect());told();}}
+    // Back to the reader's place: as restorePlace says in front; at once in the background, where
+    // steps crawl; not at all in another chat. The card offering to skip goes first.
+    // In front the card stays while the chat goes back, saying so 0.4 s in (the count it ended at, n/n,
+    // is read first), without 跳过 (there is nothing left to skip); the status line says it too, kept
+    // out of the toast like the count.
+    finally{over=true;clearTimeout(skipTimer);notice.noSkip();if(moved()||hidden())notice.skip(null);if(moved()){}else if(hidden())box.scrollTop=place.scrollTop;
+      else{const text=t('side.skip.back'),later=setTimeout(()=>{quietStatus=text;notice.back(text);$('status').textContent=text;},400);
+        try{await restorePlace(box,place);}finally{clearTimeout(later);notice.skip(null);}}}
     if(away&&count()<total)shotGap=total-count();
-    return shots;}
-  let shotGap=0;
+    searched();return shots;}
+  // shotGap: pictures missed because the tab was in the background. shotSkipped: the reader skipped the
+  // search (跳过). searched(): the search is over (the card that asks starts counting then).
+  let shotGap=0,shotSkipped=false,quietStatus='',searched=()=>{};
   // Where the reader is: at the bottom, or which turn is at the top of the screen and how far down.
   const chatTurns=box=>[...box.querySelectorAll('[data-turn-key]')].filter(rendered);
   function chatPlace(box){const top=box.getBoundingClientRect().top,n=chatTurns(box).find(n=>n.getBoundingClientRect().bottom>top);
-    return {bottom:box.scrollHeight-box.scrollTop-box.clientHeight<8,scrollTop:box.scrollTop,key:n?.getAttribute('data-turn-key'),offset:n?n.getBoundingClientRect().top-top:0};}
+    return {bottom:box.scrollHeight-box.scrollTop-box.clientHeight<8,scrollTop:box.scrollTop,key:n?.getAttribute('data-turn-key'),offset:n?n.getBoundingClientRect().top-top:0,index:n?turnIndex(n):-1,route:route()};}
+  // A message's place in the chat as read (oldest first); a turn's is its last message's (its
+  // message ids are on elements inside it), -1 when none is known.
+  let orderOf=null;
+  const messageOrder=()=>{if(orderOf?.state!==state)orderOf={state,map:new Map((state?.messages||[]).map((m,i)=>[String(m.id),i]))};return orderOf.map;};
+  const turnIndex=n=>{let at=-1;for(const e of [n,...n.querySelectorAll('[data-chatgpt-search-message-ids],[data-message-id]')])
+    for(const id of `${e.getAttribute('data-chatgpt-search-message-ids')||''} ${e.getAttribute('data-message-id')||''}`.split(/\s+/))if(messageOrder().has(id))at=Math.max(at,messageOrder().get(id));return at;};
+  // The places of the turns on the screen: [first, last], or null when none is known.
+  const screenRange=box=>{const r=box.getBoundingClientRect(),at=chatTurns(box).filter(n=>{const q=n.getBoundingClientRect();return q.bottom>r.top&&q.top<r.bottom;}).map(turnIndex).filter(i=>i>=0);
+    return at.length?[Math.min(...at),Math.max(...at)]:null;};
+  // Which way to scroll first, by the places of the messages sought: only down when all are below the
+  // screen, the nearer side first when they are on both, up first when it is not known (then the
+  // other way after, as before, in case one was missed). Saves running to the top and back for
+  // pictures below (11-28).
+  const firstWay=(box,places)=>{const here=screenRange(box);if(!here||!places.length||places.some(i=>i<0))return [-1,1];
+    const up=places.filter(i=>i<here[0]),down=places.filter(i=>i>here[1]);
+    if(!down.length)return [-1,1];if(!up.length)return [1,-1];
+    return Math.min(...down)-here[1]<here[0]-Math.max(...up)?[1,-1]:[-1,1];};
   // Whether the chat's first message is on the page: then everything above has been loaded.
   const atStart=(id=state?.messages?.[0]?.id)=>{if(!id)return true;const q=CSS.escape(id);return onScreen(`[data-chatgpt-search-message-ids~="${q}"],[data-message-id="${q}"]`).length>0;};
   // One step of scrolling, told to ChatGPT with a wheel event as a reader's is.
   const wheelBy=(box,dy)=>{box.dispatchEvent(new WheelEvent('wheel',{deltaY:dy,deltaMode:0,bubbles:true,cancelable:true}));box.scrollBy(0,dy);};
-  // Back where the reader was, by steps as in the sweep (a jump lands at the top): down to the end, or
-  // down until their turn shows and then up if it did not. Older turns loaded meanwhile move every
-  // position, so the turn is found by its key, not by where it was.
+  // Back where the reader was. To the end at once: ChatGPT lays the last turns out again and keeps to
+  // the end (seen 11-28: settled in about a second, against 7 s by steps from the top), done when the
+  // end and the height hold for a moment. Otherwise by steps as in the sweep (a jump lands at the
+  // top), toward their turn (up when it is above the screen by its place in the chat, otherwise down)
+  // and the other way if it did not show; also to the end, if the jump did not hold there. Older
+  // turns loaded meanwhile move every position, so the turn is found by its key, not by where it was.
+  // Another chat opened meanwhile: it stops, that chat is not scrolled.
   async function restorePlace(box,place){
+    const end=()=>box.scrollHeight-box.scrollTop-box.clientHeight<8,gone=()=>route()!==place.route;
+    // Each check comes after its wait, so the last one is the state it ends in (the page could grow
+    // during a wait after the last check).
+    if(place.bottom){let held=0;
+      for(let i=0;i<30;i++){if(gone())return;if(!end())wheelBy(box,box.scrollHeight);const height=box.scrollHeight;await pause(150);
+        if(end()&&box.scrollHeight===height){if(++held>=4)return;}else held=0;}}
     const mine=()=>!place.bottom&&place.key&&chatTurns(box).find(n=>n.getAttribute('data-turn-key')===place.key);
-    for(const dir of place.bottom?[1]:[1,-1])for(let i=0;i<400;i++){const n=mine();
+    const here=screenRange(box),ways=place.bottom?[1]:here&&place.index>=0&&place.index<here[0]?[-1,1]:[1,-1];
+    for(const dir of ways)for(let i=0;i<400;i++){if(gone())return;const n=mine();
       if(n){box.scrollTop+=n.getBoundingClientRect().top-box.getBoundingClientRect().top-place.offset;return;}
       const before=box.scrollTop,height=box.scrollHeight;wheelBy(box,dir*Math.round(box.clientHeight*.8));await pause(place.bottom?300:450);
       if(box.scrollTop===before&&box.scrollHeight===height)break;}}
@@ -205,10 +321,36 @@
       let j=list.findIndex((s,i)=>s&&!used.has(i)&&s.kind===kind);if(j<0)j=list.findIndex((s,i)=>s&&!used.has(i)&&!s.kind);
       const shot=j>=0?list[j]:null;if(shot)used.add(j);
       if(shot?.blob){const path=`assets/learning-${safeName(m.id)}-${++n}.png`;assets.push({path,blob:shot.blob,messageId:m.id,kind:'learning-image'});paths.set(index,path);}
-      else warnings.push(`${m.id}: ${t('warn.learningNotCaptured',kind||'?',shot?t('warn.learningNotDrawn'):t('warn.learningNotFound'))}`);}
-    // A picture not taken leaves no line: the breaks around it close up, and only those.
+      // 跳过 (the reader skipped the search): no warning, the reader chose it.
+      else if(cfg().learningShot!=='off'){if(!shotSkipped)warnings.push(`${m.id}: ${t('warn.learningNotCaptured',kind||'?',shot?t('warn.learningNotDrawn'):t('warn.learningNotFound'))}`);
+        // 截不到图时 放占位图: a picture with the animation's name (as in the Markdown, 「ChatGPT 原生演示：…」).
+        if(cfg().learningMiss==='placeholder'){const name=m.md.split(`](learning:${index})`)[0].match(/!\[([^\]]*)$/)?.[1]||'';
+          const path=`assets/learning-${safeName(m.id)}-${++n}.svg`;
+          const svg=placeholderSvg(name);
+          assets.push({path,blob:new Blob([svg],{type:'image/svg+xml'}),messageId:m.id,kind:'learning-placeholder'});paths.set(index,path);}}}
+    // A picture not taken (and no placeholder) leaves no line: the breaks around it close up, and only those.
     m.md=m.md.replace(learningLink,(x,index)=>paths.has(index)?x.replace(`learning:${index}`,paths.get(index)):'\u0001');
     if(m.md.includes('\u0001'))m.md=m.md.replace(/\n*(?:\u0001\n*)+/g,'\n\n').replace(/^\n+|\n+$/g,'');}
+  // The placeholder for an animation not copied: only its name, in the middle (its description and
+  // link follow it as text; why there is no picture is said at the end of the file).
+  // SVG text does not wrap: a long name is broken here, by an estimate of its width (a CJK character a
+  // full em, others a little over half), at spaces where the language has them.
+  function placeholderSvg(name){const x=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+    const font="system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans',sans-serif",W=720,inner=W-64;
+    const em=ch=>/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/.test(ch)?1:.52;
+    const wrap=(text,size)=>{const lines=[];let line='',width=0;
+      for(const part of String(text).match(/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]|\S+\s*|\s+/g)||[]){
+        const w=[...part].reduce((a,ch)=>a+em(ch),0)*size;
+        if(width+w>inner&&line.trim()){lines.push(line.trimEnd());line='';width=0;if(!part.trim())continue;}
+        line+=part;width+=w;}
+      if(line.trim())lines.push(line.trimEnd());return lines;};
+    // On sparse graph paper, the name in the middle.
+    const size=20,step=Math.round(size*1.4),lines=wrap(name,size),H=Math.max(260,lines.length*step+80),top=Math.round((H-lines.length*step)/2+size*.85);
+    const body=lines.map((l,i)=>`<text x="${W/2}" y="${top+i*step}" text-anchor="middle" font-size="${size}" font-weight="600" fill="#4A4E48">${x(l)}</text>`).join('');
+    let grid='';for(let gx=8;gx<=W;gx+=32)grid+=`<path d="M${gx} 0V${H}"/>`;for(let gy=2;gy<=H;gy+=32)grid+=`<path d="M0 ${gy}H${W}"/>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><clipPath id="paper"><rect width="${W}" height="${H}" rx="14"/></clipPath></defs>`
+      +`<g clip-path="url(#paper)"><rect width="${W}" height="${H}" fill="#FAFAF7"/><g stroke="#E8E8E2" stroke-width="1">${grid}</g></g>`
+      +`<rect x="1" y="1" width="${W-2}" height="${H-2}" rx="14" fill="none" stroke="#E2E2DD" stroke-width="1.5"/><g font-family="${x(font)}">${body}</g></svg>`;}
   const SHOT_PROPS=['display','position','top','right','bottom','left','width','height','min-width','min-height','max-width','max-height','margin-top','margin-right','margin-bottom','margin-left','padding-top','padding-right','padding-bottom','padding-left','box-sizing','border-top','border-right','border-bottom','border-left','border-radius','background-color','background-image','color','font-family','font-size','font-weight','font-style','line-height','letter-spacing','text-align','text-transform','white-space','opacity','transform','transform-origin','visibility','overflow','z-index','flex-direction','flex-wrap','flex-grow','flex-shrink','flex-basis','align-items','justify-content','align-self','gap','row-gap','column-gap','grid-template-columns','grid-template-rows','vertical-align','fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','fill-opacity','stroke-opacity','stop-color','stop-opacity','text-anchor','dominant-baseline','box-shadow'];
   async function learningShot(block){
     const r=block.getBoundingClientRect();if(!(r.width>0&&r.height>0))return null;
@@ -253,15 +395,20 @@
     return items;}
   // Started before the pictures are copied and awaited after them: {how, links}.
   let sharing=null;
-  async function learningLinks(messages,mode){
-    const items=learningItems(messages);let how=state.conversationId&&!target().share?cfg().learningLink:'none';
+  // search: settles once the pictures have been searched for (the card that asks counts from then).
+  async function learningLinks(messages,mode,search=Promise.resolve()){
+    const v=cfg(),own=state.conversationId&&!target().share,items=learningItems(messages);let how=own?v.learningLink:'none';
     // 预览 only shows the text: it never makes a shared link (nor asks); the animations link to their place.
     const preview=mode==='preview';if(preview&&how==='share')how='locate';
+    // 导出原生演示时 每次先问: the card asks whether to make shared links, whatever the link setting; 不生成
+    // (or nobody answering in time) gives the link setting, or the place in the chat instead of shared links.
+    const asking=!!(items.length&&own&&!preview&&v.learningAsk),instead=how==='share'?'locate':how;
     // Links to their place (chosen in the settings, or remembered from the card): said in one line,
     // with the way back to the setting.
-    if(items.length&&how==='locate'&&!preview)notice.note(t('side.share.locateNote',items.length));
-    if(!items.length||how!=='share')return {how,links:new Map()};
-    if(cfg().learningAsk&&!await notice.ask(items.length))return {how:'locate',links:new Map()};
+    if(items.length&&how==='locate'&&!preview&&!asking)notice.note(t('side.share.locateNote',items.length));
+    if(!items.length)return {how,links:new Map()};
+    if(asking){if(await notice.ask(items.length,{search,wait:v.learningWait,instead})!==true)return {how:instead,links:new Map()};how='share';}
+    else if(how!=='share')return {how,links:new Map()};
     // The chat may have changed while the card waited (another chat, a new message): then nothing is
     // made and the export stops, so no shared link is left out of a file.
     try{assertCurrent();}catch{throw Error(t('err.shareChanged'));}
@@ -312,10 +459,17 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
 .quiet{width:300px;padding:10px 12px 11px;border-radius:12px}.quiet .badge{width:22px;height:22px}.quiet .ttl{font-weight:600;font-size:13px}
 .bar{height:4px;border-radius:4px;overflow:hidden;margin-top:8px;background:color-mix(in srgb,#7D8F80 18%,#fff)}.bar i{display:block;height:100%;background:#7D8F80;transition:width .35s ease}
 .say .ttl{font-weight:500}
-.nt.warn{background:#FFF8E6;border-color:#F0C66B}.warn .badge{background:#FBE3A8;color:#A86A00}.nt.warn.dark{background:#3a3222;border-color:#8a6a2a;color:#f3e6c8}.dark.warn .badge{background:#5a4620;color:#F0C66B}
-.nt.dark{background:#2f2f2f;color:#ececec;border-color:#4a4a4a}.dark ul,.dark .foot{color:#b4b4b4}.dark .badge{background:#3d463f;color:#c9d6cb}.dark .no{background:transparent;color:#ececec}.dark .bar{background:#444}`;
+.cnt{height:3px;border-radius:3px;overflow:hidden;margin-top:10px;background:color-mix(in srgb,#7D8F80 18%,#fff)}.cnt i{display:block;height:100%;width:100%;background:#7D8F80;transition:width .1s linear}.dark .cnt{background:#444}
+.nt.flash{animation:flash .5s ease-in-out infinite alternate}@keyframes flash{from{box-shadow:0 8px 24px rgba(0,0,0,.14),0 0 0 0 rgba(240,198,107,0)}to{box-shadow:0 8px 24px rgba(0,0,0,.14),0 0 0 4px #F0C66B}}
+@media (prefers-reduced-motion:reduce){.nt.flash{animation:none;box-shadow:0 0 0 3px #F0C66B}}
+.as{font-size:12.5px;margin-top:4px;display:flex;align-items:center;gap:6px}.dark .as{color:#d6d6d6}
+.qi{width:15px;height:15px;border-radius:50%;border:1px solid #7D8F80;color:#4E5F52;font:italic 600 10px/13px Georgia,serif;text-align:center;cursor:help;flex:none}.dark .qi{color:#c9d6cb}
+.qt{position:absolute;right:0;bottom:calc(100% + 8px);width:260px;box-shadow:0 6px 18px rgba(0,0,0,.18);white-space:pre-line;background:#2E302D;color:#fff;font-size:12px;line-height:1.5;border-radius:8px;padding:8px 10px;opacity:0;pointer-events:none;transition:opacity .15s}
+.qi:hover+.qt,.qi:focus+.qt{opacity:1}
+.nt.dark{background:#2f2f2f;color:#ececec;border-color:#4a4a4a}.dark ul,.dark .foot{color:#b4b4b4}.dark .badge{background:#3d463f;color:#c9d6cb}.dark .no{background:transparent;color:#ececec}.dark .bar{background:#444}
+.skip{border:0;background:none;padding:2px 6px;border-radius:6px;font:inherit;font-size:12.5px;font-weight:600;color:#7D8F80;white-space:nowrap;cursor:pointer}.skip:hover{background:color-mix(in srgb,#7D8F80 14%,transparent)}.skip:disabled{opacity:.5;cursor:default}.dark .skip{color:#c9d6cb}`;
     const mark=()=>`<span class="badge">${icon('link')}</span>`,shut=()=>`<button class="x" data-a="x" title="${esc(t('side.share.close'))}" aria-label="${esc(t('side.share.close'))}">${icon('x')}</button>`;
-    // The gear on the small cards: the setting 「ChatGPT 动画链接」, opened in the sidebar.
+    // The gear on the small cards: the setting 「ChatGPT 原生演示链接」, opened in the sidebar.
     const gear=()=>`<button class="x" data-a="set" title="${esc(t('side.share.change'))}" aria-label="${esc(t('side.share.change'))}">${icon('gear')}</button>`;
     const small=nt=>{nt.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='x')close();else if(a==='set')showSetting('learningLink');};};
     function show(html,kind){clearTimeout(hideTimer);shown++;
@@ -324,29 +478,68 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       frame(()=>nt.classList.add('on'));return nt;}
     // Above the buttons once they are placed (placeDock calls this too), else near the corner; above
     // the exporter's own message (「已导出 …」) while that shows there (toast calls this too).
-    function place(){const nt=host?.isConnected&&root.querySelector('.nt');if(!nt)return;
+    // The card offering to skip the search (skip below) goes above this one.
+    function place(){const nt=host?.isConnected&&root.querySelector('.nt'),sk=skipHost?.isConnected&&skipHost.shadowRoot.querySelector('.nt');if(!nt&&!sk)return;
       const dock=D('dock').getBoundingClientRect(),h=document.documentElement,beside=!dockHost.hidden&&dock.width>0;
       const msg=D('toast'),over=msg.classList.contains('show')?msg.getBoundingClientRect():null,top=over&&over.height?over.top:dock.top;
-      nt.style.right=`${beside?Math.max(8,innerWidth-dock.right):20}px`;nt.style.bottom=`${beside?Math.max(8,innerHeight-top+10):24}px`;
-      nt.classList.toggle('dark',h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);}
+      const dark=h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;
+      let bottom=beside?Math.max(8,innerHeight-top+10):24;
+      for(const el of [nt,sk]){if(!el)continue;el.style.right=`${beside?Math.max(8,innerWidth-dock.right):20}px`;el.style.bottom=`${bottom}px`;el.classList.toggle('dark',dark);if(el===nt)bottom+=el.offsetHeight+8;}}
+    // 找图: its own small card above the one that asks (or alone): done/total pictures taken, with a bar,
+    // and 「跳过」 once canSkip (then it stays), which calls onSkip once. done null: it goes. It takes the
+    // place of the status line above the buttons, which said the same: that line is put away when the
+    // card comes (shootLearning keeps it away with quietStatus).
+    let skipHost=null;
+    function skip(done,total,onSkip,canSkip){
+      if(done==null){if(!skipHost)return;const gone=skipHost;skipHost=null;gone.shadowRoot.querySelector('.nt')?.classList.remove('on');setTimeout(()=>gone.remove(),320);return;}
+      if(!skipHost?.isConnected){D('toast').classList.remove('show');skipHost=document.createElement('div');skipHost.dataset.archiveOwned='fast-text-skip';const r=skipHost.attachShadow({mode:'open'});
+        r.innerHTML=`<style>${css}</style><div class="nt quiet" role="status" aria-live="polite" lang="${I18n.tag}"><div class="row"><span class="badge">${icon('camera')}</span><span class="ttl"></span><button class="skip" data-a="skip" hidden title="${esc(t('side.skip.tip',t('set.learningMiss')))}">${esc(t('side.skip.button'))}</button></div><div class="bar"><i style="width:0"></i></div></div>`;
+        document.documentElement.append(skipHost);const nt=r.querySelector('.nt');
+        nt.onclick=e=>{const b=e.target.closest('[data-a="skip"]');if(!b||b.disabled)return;b.disabled=true;onSkip();};frame(()=>nt.classList.add('on'));}
+      const nt=skipHost.shadowRoot.querySelector('.nt'),button=nt.querySelector('[data-a="skip"]');nt.querySelector('.ttl').textContent=t('side.skip.title',done,total);
+      if(canSkip&&button.hidden)button.hidden=false;
+      frame(()=>{nt.querySelector('.bar i').style.width=`${Math.round(done/total*100)}%`;});place();}
+    // The search over, the same card while the chat goes back to the reader's place: text instead of
+    // the count, the bar as it was, no 跳过.
+    // The search over: 跳过 goes from the card at once (the count stays until back says more).
+    function noSkip(){const b=skipHost?.shadowRoot.querySelector('[data-a="skip"]');if(b){b.hidden=true;b.disabled=true;}}
+    function back(text){if(!skipHost)return;const nt=skipHost.shadowRoot.querySelector('.nt');nt.querySelector('.ttl').textContent=text;nt.querySelector('[data-a="skip"]').hidden=true;place();}
     function close(){clearTimeout(hideTimer);const f=answer;answer=null;f?.(false);if(!host)return;const gone=host;host=null;gone.shadowRoot.querySelector('.nt')?.classList.remove('on');setTimeout(()=>gone.remove(),320);}
     // Goes once read: it stays while the pointer is on it.
     const later=(nt,ms)=>{hideTimer=setTimeout(function again(){if(nt.matches(':hover'))hideTimer=setTimeout(again,800);else close();},ms);};
-    function ask(n){return new Promise((resolve,reject)=>{
-      const signal=controller.signal,stop=why=>{clearInterval(watch);answer=null;close();reject(why);};
+    // Gives true (生成链接), false (不生成, closed) or 'timeout'. wait (没人回答时): the seconds it waits,
+    // or 'never'; counted once search settles (the pictures found), not while the pointer is on it. The
+    // bar under it shortens; in the last 3 seconds the card flashes. Then it says what the export goes
+    // with (instead: 'locate' or 'none'), the place link explained under ⓘ, and goes.
+    function ask(n,{search=Promise.resolve(),wait='never',instead='locate'}={}){return new Promise((resolve,reject)=>{
+      const signal=controller.signal,stop=why=>{clearInterval(watch);clearInterval(clock);answer=null;close();reject(why);};
       const onAbort=()=>stop(signal.reason);signal.addEventListener('abort',onAbort,{once:true});
       // Another chat opened while it waits: the card goes and the export stops, nothing is made.
       const watch=setInterval(()=>{if(state&&state.url!==route())stop(Error(t('err.shareChanged')));},700);
-      answer=yes=>{clearInterval(watch);signal.removeEventListener('abort',onAbort);resolve(yes);};
-      const nt=show(`<div class="row">${mark()}<span class="ttl">${esc(t('side.share.title',n))}</span>${shut()}</div><ul>${['side.share.what','side.share.public'].map(k=>`<li>${esc(t(k))}</li>`).join('')}</ul><div class="acts"><button class="yes" data-a="yes">${esc(t('side.share.yes'))}</button><button class="no" data-a="no">${esc(t('side.share.no'))}</button></div><div class="foot"><label><input type="checkbox" data-a="mute">${esc(t('side.share.mute'))}</label><span class="sp"></span><button class="lnk" data-a="settings">${esc(t('side.share.settings'))}</button></div>`,'asking');
+      let clock=0;
+      answer=yes=>{clearInterval(watch);clearInterval(clock);signal.removeEventListener('abort',onAbort);resolve(yes);};
+      const timed=wait!=='never',total=(+wait||8)*1000;
+      const nt=show(`<div class="row">${mark()}<span class="ttl">${esc(t('side.share.title',n))}</span>${shut()}</div><ul>${['side.share.what','side.share.public'].map(k=>`<li>${esc(t(k))}</li>`).join('')}</ul><div class="acts"><button class="yes" data-a="yes">${esc(t('side.share.yes'))}</button><button class="no" data-a="no">${esc(t('side.share.no'))}</button></div><div class="foot"><label><input type="checkbox" data-a="mute">${esc(t('side.share.mute'))}</label><span class="sp"></span><button class="lnk" data-a="settings">${esc(t('side.share.settings'))}</button></div>${timed?'<div class="cnt"><i></i></div>':''}`,'asking');
       nt.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;
-        if(a==='settings')return showSetting('learningLink');
+        if(a==='settings')return showSetting('learningAsk');
         const yes=a==='yes',f=answer;answer=null;
-        // 记住我的选择, ticked: 生成链接 makes them from now on without asking; 不生成 links every
-        // animation to its place from now on (both can be changed under 设置 → ChatGPT 动画链接).
-        if(nt.querySelector('[data-a="mute"]').checked&&a!=='x')settings.set(yes?{learningAsk:false}:{learningLink:'locate'});
+        // 记住选择, ticked: the same as 导出原生演示时 不问, with this answer kept as the link (生成链接: shared
+        // links; 不生成: the link setting, or the place in the chat instead of shared links).
+        if(nt.querySelector('[data-a="mute"]').checked&&a!=='x')settings.set({learningAsk:false,learningLink:yes?'share':instead});
         if(!yes)close();f?.(yes);};
-      nt.onkeydown=e=>{if(e.key!=='Escape')return;e.stopPropagation();const f=answer;answer=null;close();f?.(false);};});}
+      nt.onkeydown=e=>{if(e.key!=='Escape')return;e.stopPropagation();const f=answer;answer=null;close();f?.(false);};
+      if(!timed)return;
+      let left=total,last=0,over=false;
+      search.then(()=>{if(!answer)return;last=performance.now();
+        clock=setInterval(()=>{const now=performance.now();if(!nt.matches(':hover')&&!over)left-=now-last;last=now;
+          const bar=nt.querySelector('.cnt i');if(bar)bar.style.width=`${Math.max(0,left/total*100)}%`;
+          nt.classList.toggle('flash',left<=3000&&left>0&&!nt.matches(':hover'));
+          if(left>0||over)return;over=true;clearInterval(clock);const f=answer;answer=null;
+          // Nobody answered: it says so, and what the export goes with; it goes once read.
+          nt.classList.remove('flash','asking');nt.classList.add('quiet','say');
+          const as=instead==='none'?t('side.share.timeoutNone'):t('side.share.timeoutLocate');
+          nt.innerHTML=`<div class="row">${mark()}<span class="ttl">${esc(t('side.share.timeout'))}</span>${shut()}</div><div class="as">${esc(as)}${instead==='none'?'':`<span class="qi" tabindex="0" role="img" aria-label="${esc(t('side.share.locateInfo'))}">i</span><span class="qt" role="tooltip">${esc(t('side.share.locateInfo'))}</span>`}</div>`;
+          nt.onclick=e=>{if(e.target.closest('[data-a="x"]'))close();};nt.onkeydown=null;later(nt,4000);f?.('timeout');},100);},()=>{});});}
     function progress(done,total,finished,made=total){
       let nt=root?.querySelector('.nt.quiet:not(.say)');
       const title=finished?t('status.learningShareDone',made):t('status.learningShare',done,total);
@@ -356,11 +549,9 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       if(finished)later(nt,2000);}
     // One line about finding an animation; busy: it stays until the next one.
     function say(text,busy){const nt=show(`<div class="row">${mark()}<span class="ttl">${esc(text)}</span>${shut()}</div>`,'quiet say');nt.onclick=e=>{if(e.target.closest('[data-a="x"]'))close();};if(!busy)later(nt,6000);}
-    // A warning in amber: stays until closed, as the reader may be away (the tab in the background).
-    function warn(text){const nt=show(`<div class="row"><span class="badge">${icon('alert')}</span><span class="ttl">${esc(text)}</span>${shut()}</div>`,'quiet say warn');small(nt);}
     // One line about the links made, with the gear; goes after a few seconds.
     function note(text){const nt=show(`<div class="row">${mark()}<span class="ttl">${esc(text)}</span>${gear()}${shut()}</div>`,'quiet say');small(nt);later(nt,4000);}
-    return {ask,progress,say,note,warn,close,place,asking:()=>!!answer,card:()=>host?shown:0,warned:()=>!!(host?.isConnected&&root.querySelector('.nt.warn'))};})();
+    return {ask,progress,say,note,close,place,skip,noSkip,back,skipping:()=>!!skipHost,asking:()=>!!answer,card:()=>host?shown:0};})();
   async function mapShots(canvases){
     const copy=c=>{try{const out=new OffscreenCanvas(c.width,c.height),g=out.getContext('2d');g.drawImage(c,0,0);
       // A map that has not been drawn reads back as transparent.
@@ -520,15 +711,14 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       if(original.unknownComponents?.length)warnings.push(`${original.id}: ${t('warn.unknownComponents',original.unknownComponents.join(', '))}`);
       if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,'')});
     }
-    // The shared links are made while the pictures are copied.
-    shotGap=0;const linking=learningLinks(messages,mode);linking.catch(()=>{});
+    // The shared links are made while the pictures are copied; the card that asks counts once they are found.
+    shotGap=0;const search=new Promise(r=>{searched=r;});const linking=learningLinks(messages,mode,search);linking.catch(()=>{});
     try{if(zip)await attachData(messages,assets,warnings,html);
     // Only the text: what the ZIP would hold is named where it was.
     else for(const m of messages)m.md=m.md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(m).find(b=>b.invocationId===id)?.title||id));
-      if(notice.asking())$('status').textContent=t('status.learningShareAsk');
-      putLearningLinks(messages,warnings,await linking);assertCurrent();
-      // The file is made either way (links too); the pictures missing for a background tab are said here.
-      if(shotGap)notice.warn(t('side.shot.background',shotGap));}
+      searched();if(notice.asking())$('status').textContent=t('status.learningShareAsk');
+      putLearningLinks(messages,warnings,await linking);assertCurrent();}
+      // Pictures missed (a tab in the background) are said in the file, by placeholders; no card here.
     catch(e){sharing?.abort();notice.close();throw e;}
     const data={...state,messages,warnings:[...new Set([...state.warnings.filter(w=>selected.some(id=>w.startsWith(`${id}:`))),...warnings])]};
     // The PDF reads its sections by the plain source line and role headings, so the Markdown settings stay out of it.
@@ -584,7 +774,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     for(const f of files)if(f.blob)assets.push({path:f.path,blob:f.blob,messageId:messages.find(m=>(m.images||[]).some(i=>i.fileId===f.fileId))?.id,kind:'original-image'});
     for(const m of messages)m.md=m.md.replace(/!\[([^\]]*)\]\(asset:([\w-]+)\)/g,(_,alt,id)=>{const f=byId.get(id);if(f?.blob)return `![${alt}](${f.path})`;warnings.push(`${m.id}: ${t('warn.imageFailed',id,f?.error||t('err.unknown'))}`);return t('md.imageFailed',id);});
     // A plain reply can hold a ChatGPT animation too (a chat opened from its shared link starts with one).
-    const learningShots=await shootLearning(messages);
+    const learningShots=await shootLearning(messages);searched();
     for(const m of messages)if(!m.dil)await captureLearning(m,assets,warnings,learningShots);
     for(const {m,images} of uiData){
       const path=`ui/msg-${safe(m.id)}.json`,localAssets={};
@@ -778,7 +968,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   UI.attachTips(ui,$('sb'));
   // Status lines that end an export with problems are marked; with the sidebar closed they show above the buttons.
   let lastError='',lastWarn='';function fail(message){lastError=message;$('status').textContent=message;}
-  new MutationObserver(()=>{const text=$('status').textContent;$('stx').className='stx'+(text&&text===lastError?' err':text&&(text===lastWarn||text.includes('⚠'))?' warn':'');if(host.hidden&&resident&&text)toast(text,busyFlag);}).observe($('status'),{childList:true,characterData:true,subtree:true});
+  new MutationObserver(()=>{const text=$('status').textContent;$('stx').className='stx'+(text&&text===lastError?' err':text&&(text===lastWarn||text.includes('⚠'))?' warn':'');if(host.hidden&&resident&&text&&text!==quietStatus)toast(text,busyFlag);}).observe($('status'),{childList:true,characterData:true,subtree:true});
 
   // The two split buttons beside ChatGPT's input box. Fixed to the window (not inside ChatGPT's
   // input box, which changes with its redesigns): to the right of the input box, or the corner.
@@ -886,7 +1076,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   addEventListener('resize',placeDock);
   $('stop').onclick=()=>controller?.abort();document.addEventListener('keydown',e=>{if(e.key==='Escape'&&busyFlag&&host.isConnected)controller?.abort();});
 
-  // A link from an export, 「回到 ChatGPT 原对话看这个动画」: the chat's address with
+  // A link from an export, 「回到 ChatGPT 原对话看这个原生演示」: the chat's address with
   // #cx-anim=<message id>~<kind>, and ~<n> for the n-th (from 0) animation of that kind in the message
   // when it is not the first (what follows # never reaches ChatGPT). The animation is found by its
   // message, not by where it was, so turns added since do not matter. The chat is read first: if the
@@ -945,12 +1135,8 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     while((busyFlag||notice.asking())&&route()===from)await pause(250);
     if(route()!==from){locating=false;nextLink();return;}
     const later=animHash();if(later){want=later;history.replaceState(history.state,'',location.pathname+location.search);}
-    // The amber card about pictures missed in the background stays until the reader closes it: then
-    // the animation is found without a card of its own (closing that card does not stop it). Not found
-    // once that card is closed, that is said.
-    const quiet=notice.warned();if(!quiet)notice.say(t('side.locate.finding'),true);
-    const own=notice.card(),mine=()=>{const c=notice.card();return c===own||quiet&&c===0;};
-    const done=()=>{if(!quiet&&mine())notice.close();},tell=key=>{if(mine()&&!notice.warned())notice.say(t(key));};
+    notice.say(t('side.locate.finding'),true);const own=notice.card(),mine=()=>notice.card()===own;
+    const done=()=>{if(mine())notice.close();},tell=key=>{if(mine())notice.say(t(key));};
     // A click on the cards (closing one) is not the reader taking over the page.
     const byReader=e=>{if(e.isTrusted&&!e.composedPath?.().some(n=>n?.dataset?.archiveOwned==='fast-text-ask'))reader=true;},kinds=['wheel','touchstart','keydown','mousedown'];
     const left=()=>reader||route()!==from||!mine(),quit=()=>left()||(until>0&&Date.now()>until);

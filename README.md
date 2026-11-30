@@ -148,7 +148,7 @@ Open them from the gear in the sidebar, the toolbar panel, or the extension's op
 | **File name** | Title, title and date, date and title, or a prefix of your own. |
 | **Markdown content** | Obsidian properties (title, source, time, model), message times, role names. |
 | **Picture cards as HTML** (Beta) | Writes image-and-text list cards as HTML side by side instead of a table. |
-| **ChatGPT animation links**: Shared / In the chat / None | ChatGPT's ready-made animations are exported as a picture; this picks the link under it: a shared link made in your ChatGPT (asks first by default), the place in your own chat (only you can open it), or none. [More](docs/export-formats.md#markdown-package) |
+| **ChatGPT native demos**: ask each time or export directly; link (Shared / In the chat / None); pictures; placeholder or name only | ChatGPT's native demos (ready-made interactive visualizations by OpenAI) run only in ChatGPT, so they are exported as a picture with a link under it: a shared link made in your ChatGPT, the place in your own chat (only you can open it), or none. By default a card asks each time; with no answer within 8 seconds no shared link is made. A picture that can't be taken becomes a placeholder with the native demo's name. [More](docs/export-formats.md#markdown-package) |
 | **Choose where to save** | Asks for a folder on every export instead of using Downloads. |
 | **Language** | Follows your browser, or pick one of 10 languages. |
 

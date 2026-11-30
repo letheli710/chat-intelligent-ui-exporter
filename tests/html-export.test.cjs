@@ -158,6 +158,9 @@ test('script URLs hidden by tabs, line breaks or control characters are removed 
   // Ordinary links, local files and inline pictures are kept as they were.
   const kept = sanitize('<a href="https://e.x/a">a</a><a href="files/a.csv">b</a><a href="#n">c</a><img src="data:image/png;base64,AA=="><svg><a href="https://e.x/b"><text>d</text></a></svg>', doc, 'real');
   assert.match(kept, /href="https:\/\/e\.x\/a"/);assert.match(kept, /href="files\/a\.csv"/);assert.match(kept, /href="#n"/);assert.match(kept, /src="data:image\/png;base64,AA=="/);assert.match(kept, /href="https:\/\/e\.x\/b"/);
+  // An SVG is kept as a picture (a native demo's placeholder in the single file), never as a link.
+  const svg = sanitize('<img src="data:image/svg+xml;base64,PHN2Zy8+"><a href="data:image/svg+xml;base64,PHN2Zy8+">e</a>', doc, 'real');
+  assert.match(svg, /<img src="data:image\/svg\+xml;base64,PHN2Zy8\+">/);assert.doesNotMatch(svg, /href="data:/);
 });
 test('toHtml without options is unchanged by the live mode; live controls carry handler numbers', () => {
   const dil = {code:'const [v,setV]=DIL.useState(3,{key:"v"});DIL.render(__dil.jsx("card",null,__dil.jsx("slider",{"min":0,"max":10,"value":v,"onChange":setV}),__dil.jsx("link",{"href":"https://a.example/?utm_source=chatgpt.com"},"链接")))'};

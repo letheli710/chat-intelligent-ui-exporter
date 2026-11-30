@@ -45,7 +45,7 @@ test('HTML export: a form runs its onSubmit from its submit button or Enter, and
   assert.deepEqual(items(), ['a', '买牛奶', '写报告']);
   w.close();
 });
-// 1.2.0 sixth review (GPT): typed into with the input focused, as a reader does.
+// typed into with the input focused, as a reader does.
 test('HTML export: Enter in a focused input adds the item and empties the input; the next item typed is only itself', async () => {
   const {JSDOM} = require('../scripts/i18n-env.cjs');
   const dom = new JSDOM('<!doctype html><body><div id="root"></div>', {runScripts:'outside-only'}), w = dom.window;
@@ -63,7 +63,7 @@ test('HTML export: Enter in a focused input adds the item and empties the input;
   assert.deepEqual(items(), ['a', 'milk', 'eggs']);assert.equal(input().value, '');
   w.close();
 });
-// 1.2.0 seventh review (GPT): a card that shows what is typed formatted (two decimals) leaves the
+// a card that shows what is typed formatted (two decimals) leaves the
 // input alone while the reader types in it; only a value the card sets for another reason is shown.
 test('HTML export: typing 12 into an amount shown with two decimals gives 12, not 1.002', async () => {
   const {JSDOM} = require('../scripts/i18n-env.cjs');
@@ -81,7 +81,7 @@ DIL.render(__dil.jsx("card",null,__dil.jsx("input",{"value":amt.toFixed(2),"onCh
   assert.match(root.textContent, /金额=12(?!\.)/, root.textContent);
   w.close();
 });
-// 1.2.0 eighth review (GPT): typing that leaves the value as it was (1. is still 1) draws nothing; a
+// typing that leaves the value as it was (1. is still 1) draws nothing; a
 // change the card makes after that (reset by Enter, set by a button) is shown in the focused input.
 const AMOUNT = `const [amt,setAmt]=DIL.useState(1,{key:"amt"});
 DIL.render(__dil.jsx("card",null,__dil.jsx("form",{"onSubmit":()=>setAmt(0)},__dil.jsx("input",{"value":String(amt),"onChange":v=>setAmt(Number(v)||0)}),__dil.jsx("button",{"submit":true},"重置")),

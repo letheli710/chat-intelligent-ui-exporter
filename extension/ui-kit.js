@@ -16,6 +16,7 @@
     gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     refresh:'<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
     x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
     ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     check:'<path d="M20 6 9 17l-5-5"/>',
@@ -31,7 +32,7 @@
   const kindIcon={md:'file',zip:'archive',html:'code',pdf:'printer',obsidian:'gem'};
   // The words are looked up when the settings are drawn, in the language picked then.
   const TIPS={};
-  for(const k of ['saveAs','profile','prose','cards','htmlForm','map','share','fver','yaml','pending','ui','htmlManifest','shortcut','obs','ver','language'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
+  for(const k of ['saveAs','profile','prose','cards','htmlForm','map','share','fver','yaml','pending','ui','htmlManifest','shortcut','obs','ver','language','animAsk','animShot','animMiss','animWait'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
   // An ⓘ with help also opens the explanation page (help.html#<help>) on click or Enter.
   const info=(key,help)=>`<span class="info" tabindex="0" role="${help?'button':'img'}" aria-label="${esc(TIPS[key])}${help?esc(t('set.helpHint')):''}" data-tip="${esc(TIPS[key])}"${help?` data-help="${help}"`:''}>${icon('info')}</span>`;
   const onOff=(on,off)=>(v,ctx,own)=>own?t(on):t(off||'set.off');
@@ -47,11 +48,18 @@
       {key:'profile',label:t('set.profile'),tip:'profile',value:profileName,control:'seg',options:[['generic',t('set.profile.genericShort')],['obsidian','Obsidian']]},
       {key:'htmlForm',label:t('set.htmlForm'),tip:'htmlForm',help:'html-form',value:v=>v.htmlForm==='single'?t('set.htmlForm.single'):t('set.htmlForm.folder'),control:'seg',options:[['single',t('set.htmlForm.singleShort')],['folder','ZIP']]},
       {key:'htmlMap',label:t('set.htmlMap'),tip:'map',value:onOff('set.on','set.htmlMap.off'),control:'switch'},
-      {key:'learningLink',label:t('set.learningLink'),tip:'share',help:'learning-link',value:v=>({share:t('set.learningLink.share'),locate:t('set.learningLink.locate'),none:t('set.learningLink.none')})[v.learningLink],control:'seg',options:[['share',t('set.learningLink.shareShort')],['locate',t('set.learningLink.locateShort')],['none',t('set.learningLink.noneShort')]]},
-      {key:'learningAsk',label:t('set.learningAsk'),dep:true,dim:v=>v.learningLink!=='share',value:onOff('set.learningAsk.on','set.learningAsk.off'),control:'switch'},
       {key:'autoClose',label:t('set.autoClose'),value:onOff('set.on'),control:'switch'},
       // In each language with "Language" after it, so a page in a language one cannot read still shows where to change it.
       {key:'language',label:t('set.language')==='Language'?'Language':`${t('set.language')} · Language`,tip:'language',value:languageName,control:'select',options:[['auto',t('set.language.autoShort')],...I18n.LOCALES.map(l=>[l,I18n.NAMES[l]])]},
+    ]},
+    // ChatGPT animations: 导出原生演示时 is a title bar over the three it governs (indented, a line on the
+    // left); 没人回答时 is a title bar of its own (it only counts while the card asks).
+    {key:'anim',title:t('set.anim'),summary:v=>`${v.learningAsk?t('set.learningAsk.ask'):t('set.learningAsk.goShort')} · ${t(`set.learningLink.${v.learningLink}Short`)}`,rows:[
+      {key:'learningAsk',label:t('set.learningAsk'),tip:'animAsk',head:true,bool:true,control:'seg',options:[['on',t('set.learningAsk.ask')],['off',t('set.learningAsk.go')]]},
+      {key:'learningLink',label:t('set.learningLinkShort'),tip:'share',help:'learning-link',tree:true,control:'seg',options:[['share',t('set.learningLink.shareShort')],['locate',t('set.learningLink.locateShort')],['none',t('set.learningLink.noneShort')]]},
+      {key:'learningShot',label:t('set.learningShot'),tip:'animShot',tree:true,control:'seg',options:[['on',t('set.learningShot.on')],['off',t('set.learningShot.off')]]},
+      {key:'learningMiss',label:t('set.learningMiss'),tip:'animMiss',tree:true,dim:v=>v.learningShot==='off',control:'seg',options:[['placeholder',t('set.learningMiss.placeholder')],['name',t('set.learningMiss.name')]]},
+      {key:'learningWait',label:t('set.learningWait'),tip:'animWait',head:true,dim:v=>!v.learningAsk,control:'seg',options:[['8',t('set.learningWait.seconds',8)],['15',t('set.learningWait.seconds',15)],['never',t('set.learningWait.never')]]},
     ]},
     {key:'name',title:t('set.name'),summary:v=>`${S.fileNames[v.fileName]}${v.fileVersion?t('set.name.withVersion'):''}`,rows:[
       {key:'fileName',label:t('set.fileName'),value:(v,ctx)=>t('set.fileName.example',ctx.example(v)),mono:true,wrap:true,control:'select',options:Object.entries(S.fileNames)},
@@ -106,7 +114,7 @@
     const el=doc.createElement('button');el.type='button';el.className='xlink';el.id=row.key;el.textContent=row.text;return el;
   }
   function rowElement(doc,row,ctx){
-    const el=doc.createElement('div');el.className=`xrow${row.dep?' dep':''}`;el.dataset.row=row.key;
+    const el=doc.createElement('div');el.className=`xrow${row.dep?' dep':''}${row.head?' head':''}${row.tree?' tree':''}`;el.dataset.row=row.key;
     el.innerHTML=`<div class="lab"><b>${esc(row.label)}${row.beta?' <span class="beta">Beta</span>':''}${row.tip?info(row.tip,row.help):''}</b>${row.value?`<span class="val${row.mono?' mono':''}${row.wrap?' wrap':''}"></span>`:''}</div>`;
     el.append(control(doc,row,ctx));return el;
   }
@@ -144,12 +152,13 @@
       const head=e.target.closest?.('.acch');if(head&&(e.key==='Enter'||e.key===' ')){e.preventDefault();head.click();}});
     wrap.addEventListener('change',e=>{const el=e.target;if(!el.id)return;
       if(el.classList.contains('tg'))store.set({[el.id]:el.checked});
+      else if(rows.get(el.id)?.row.bool)store.set({[el.id]:el.value==='on'});
       else if(el.id in S.defaults)store.set({[el.id]:el.id==='roleUser'||el.id==='roleAssistant'||el.id==='filePrefix'?el.value.trim()||S.defaults[el.id]:el.value});},true);
     function refresh(v=store.values){
       for(const {row,el} of rows.values()){
         const input=el.querySelector(`#${row.key}`);
         if(row.control==='switch'){input.checked=!!v[row.key];input.setAttribute('aria-checked',String(!!v[row.key]));}
-        else if(row.control==='seg'||row.control==='select')input.value=v[row.key];
+        else if(row.control==='seg'||row.control==='select')input.value=row.bool?(v[row.key]?'on':'off'):v[row.key];
         else if(row.control==='text'){if(doc.activeElement!==input&&container.getRootNode().activeElement!==input)input.value=v[row.key];}
         else if(row.control==='roles')for(const k of ['roleUser','roleAssistant']){const i=el.querySelector('#'+k);if(container.getRootNode().activeElement!==i)i.value=v[k];}
         const val=el.querySelector('.val');if(val&&row.value){val.textContent=row.value(v,c,v[row.key]);if(row.chip)val.classList.toggle('chip',!!row.chip(v));}
@@ -231,6 +240,12 @@
 .cx .xrow .go{width:16px;height:16px;color:var(--muted);transform:rotate(-90deg);transition:transform .18s;flex:none}
 .cx .xrow.dep{padding-left:30px}
 .cx .xrow.dim{opacity:.45}
+/* A title bar over the settings it governs (ChatGPT 原生演示), and those settings, indented with a line on the left. */
+.cx .xrow.head{background:color-mix(in srgb,var(--text) 6%,transparent);border-radius:10px;min-height:42px;margin:6px 0 2px}
+.cx .xrow.head .lab b{font-weight:600}
+.cx .xrow.tree{margin-left:18px;border-left:2px solid var(--line);padding-left:14px;min-height:40px}
+.cx .acc.open .accb .xrow.head{padding-left:10px;padding-right:8px}
+.cx .acc.open .accb .xrow.tree{margin-left:16px;padding-left:12px;min-height:38px}
 .cx .xrow>.tg,.cx .xrow>select,.cx .xrow>input,.cx .xrow>.seg2,.cx .xrow>.roles,.cx .xrow>.xlink{flex:none}
 .cx .acc.open{background:var(--bg);margin:2px 8px;border-radius:14px}
 .cx .acc.open>.acch{padding-left:8px;padding-right:8px;background:transparent}

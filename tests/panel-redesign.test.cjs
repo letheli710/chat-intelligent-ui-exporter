@@ -14,7 +14,7 @@ test('settings move from the page\'s localStorage to chrome.storage.local once, 
   const store=Settings.create({area:s.area,events:s.events,page:old});await store.ready;
   assert.equal(store.values.profile,'obsidian');assert.equal(store.values.proseHtml,'keep','the profile\'s default applies');
   assert.equal(store.values.htmlCards,true);assert.equal(store.values.htmlMap,false);assert.equal(store.values.htmlForm,'single');
-  assert.deepEqual(s.data,{profile:'obsidian',htmlCards:true,htmlMap:false,htmlForm:'single'});
+  assert.deepEqual(s.data,{profile:'obsidian',htmlCards:true,htmlMap:false,htmlForm:'single',learningFlow:'2'});
   assert.ok(!old.has('chatExportProfile')&&!old.has('chatExportHtmlCards'),'moved, so a reset does not bring them back');
   // Another ChatGPT origin still holding an old value does not override what is stored.
   const other=Settings.create({area:s.area,events:s.events,page:page({chatExportProfile:'generic'})});await other.ready;
@@ -31,6 +31,17 @@ test('settings move from the page\'s localStorage to chrome.storage.local once, 
   assert.equal(Settings.role(store.values,'user'),'我');assert.equal(Settings.role(store.values,'assistant'),'ChatGPT');
 });
 
+// 1.3: 导出原生演示时 asks whatever the link; who had picked the place link or none (not asked before) is set to not ask, once.
+test('the animation settings from 1.2 move over once: a link to the place or none stops asking; later choices stay', async()=>{
+  for (const [stored, ask] of [[{learningLink:'locate'}, false], [{learningLink:'none', learningAsk:true}, false], [{learningLink:'share'}, true], [{}, true], [{learningLink:'locate', learningAsk:false}, false]]) {
+    const s=fakeStorage(stored),store=Settings.create({area:s.area,events:s.events});await store.ready;
+    assert.equal(store.values.learningAsk, ask, JSON.stringify(stored));assert.equal(s.data.learningFlow, '2');}
+  // Moved once: asking again with the place link, chosen after the move, is kept.
+  const s=fakeStorage({learningFlow:'2', learningLink:'locate', learningAsk:true}),store=Settings.create({area:s.area,events:s.events});await store.ready;
+  assert.equal(store.values.learningAsk, true);
+  assert.deepEqual([store.values.learningShot, store.values.learningMiss, store.values.learningWait], ['on', 'placeholder', '8']);
+});
+
 test('one change reaches every place at once; a reset goes back to the defaults',async()=>{
   const s=fakeStorage(),a=Settings.create({area:s.area,events:s.events}),b=Settings.create({area:s.area,events:s.events});await a.ready;await b.ready;
   const seen=[];b.onChange((v,changed,source)=>seen.push([changed.join(),source]));
@@ -42,7 +53,15 @@ test('one change reaches every place at once; a reset goes back to the defaults'
   // Values of the wrong kind are ignored.
   await a.set({exportKind:'docx',roleUser:42});assert.equal(b.values.exportKind,'zip');assert.equal(b.values.roleUser,'');
   await a.set({language:'xx'});assert.equal(b.values.language,'auto');await a.set({language:'ja'});assert.equal(b.values.language,'ja');
-  await b.reset();assert.deepEqual(a.values,Settings.defaults);assert.deepEqual(s.data,{});
+  // The mark that the 1.2 settings were moved over is not a choice: it stays.
+  await b.reset();assert.deepEqual(a.values,{...Settings.defaults,learningFlow:'2'});assert.deepEqual(s.data,{learningFlow:'2'});
+});
+
+test('after a reset, a link to the place chosen with 每次询问 still asks when the extension starts again',async()=>{
+  const s=fakeStorage({learningFlow:'2',learningLink:'share',learningAsk:true}),a=Settings.create({area:s.area,events:s.events});await a.ready;
+  await a.reset();await a.set({learningLink:'locate'});assert.equal(a.values.learningAsk,true);
+  const again=Settings.create({area:s.area,events:s.events});await again.ready;
+  assert.equal(again.values.learningAsk,true);assert.equal(again.values.learningLink,'locate');
 });
 
 test('file names: title and date in the chosen order, a prefix, the version only when asked',()=>{

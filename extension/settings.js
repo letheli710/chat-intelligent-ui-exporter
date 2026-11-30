@@ -5,13 +5,18 @@
 // localStorage holds them, the five older options under the keys they always had.
 (root => {
   const I18n=root.ChatExportI18n||(typeof module!=='undefined'?require('./i18n.js'):null),t=I18n.t;
-  const version='1.2.0';
+  const version='1.3.7';
   const defaults={
     saveAs:false,
     exportKind:'zip', profile:'generic', htmlForm:'single', htmlMap:true, autoClose:false,
-    // The link under each exported ChatGPT animation: its own shared link (share), the conversation
-    // with the place of the animation (locate), or none. learningAsk: ask before making shared links.
-    learningLink:'share', learningAsk:true,
+    // ChatGPT animations. learningAsk (导出原生演示时): ask on each export whether to make shared links, or
+    // not ask and go by the three below. learningLink: the link under each animation, its own shared
+    // link (share), the conversation with the place of the animation (locate), or none. learningShot:
+    // copy a picture of each (scrolling the chat to find it), or not. learningMiss: for a picture not
+    // copied, a placeholder that says why, or only the name. learningWait (没人回答时): how long the card
+    // that asks waits, counted once the pictures are found; then it goes as 不生成.
+    // learningFlow: set once the settings above were moved over from 1.2 (see create).
+    learningAsk:true, learningLink:'share', learningShot:'on', learningMiss:'placeholder', learningWait:'8', learningFlow:'',
     fileName:'title-date', filePrefix:'ChatGPT', fileVersion:false,
     yaml:true, model:true, proseHtml:'escape', htmlCards:false, timestamps:false, sources:false, roleUser:'', roleAssistant:'ChatGPT',
     dockShow:true, dockPos:'input',
@@ -21,7 +26,7 @@
     obsidianFolder:'',
     language:'auto',
   };
-  const choices={exportKind:['md','zip','html','pdf','obsidian'],learningLink:['share','locate','none'],profile:['generic','obsidian'],htmlForm:['folder','single'],fileName:['title','title-date','date-title','prefix'],proseHtml:['escape','keep'],dockPos:['input','corner'],language:['auto',...I18n.LOCALES]};
+  const choices={exportKind:['md','zip','html','pdf','obsidian'],learningLink:['share','locate','none'],learningShot:['on','off'],learningMiss:['placeholder','name'],learningWait:['8','15','never'],profile:['generic','obsidian'],htmlForm:['folder','single'],fileName:['title','title-date','date-title','prefix'],proseHtml:['escape','keep'],dockPos:['input','corner'],language:['auto',...I18n.LOCALES]};
   // The profile only sets the defaults of these options; each can still be changed by hand.
   // Picture cards as HTML stay off in both until that output is checked before it is written.
   const profiles={generic:{htmlCards:false,proseHtml:'escape'},obsidian:{htmlCards:false,proseHtml:'keep'}};
@@ -76,6 +81,11 @@
         for(const [key,value] of Object.entries(old))if(!(key in stored)&&clean(key,value)!==undefined)moved[key]=value;
         if(Object.keys(moved).length)await area.set(moved);
         if(page)for(const l of Object.values(legacy))safe(()=>page.removeItem(l.key));
+        // Before 1.3 the card asked only for shared links: whoever had picked the link to their place or
+        // none was not asked. 导出原生演示时 now asks whatever the link, so they are set to not ask. Once.
+        if(!stored.learningFlow){const all={...stored,...moved},fix={learningFlow:'2'};
+          if((all.learningLink==='locate'||all.learningLink==='none')&&all.learningAsk!==false)fix.learningAsk=false;
+          await area.set(fix);Object.assign(moved,fix);}
         values=withDefaults({...stored,...moved});emit(Object.keys(defaults),'load');return values;
       })();
       events?.addListener((changes,name)=>{if(name!=='local')return;const patch={};
@@ -97,11 +107,14 @@
       }else if(page)for(const [k,v] of Object.entries(out)){const l=legacy[k];safe(()=>page.setItem(l?l.key:pageKey(k),l?l.write(v):JSON.stringify(v)));}
       return values;
     }
+    // learningFlow is not a choice but a mark that the 1.2 settings were moved over: it stays, or the
+    // next start would move the defaults just chosen as if they were 1.2's.
     async function reset(){
-      const patch=Object.fromEntries(Object.keys(defaults).map(k=>[k,undefined]));apply(patch,'local');
+      const keys=Object.keys(defaults).filter(k=>k!=='learningFlow');
+      const patch=Object.fromEntries(keys.map(k=>[k,undefined]));apply(patch,'local');
       if(memory)return values;
-      if(area)await area.remove(Object.keys(defaults));
-      else if(page)for(const k of Object.keys(defaults))safe(()=>page.removeItem(legacy[k]?.key||pageKey(k)));
+      if(area)await area.remove(keys);
+      else if(page)for(const k of keys)safe(()=>page.removeItem(legacy[k]?.key||pageKey(k)));
       return values;
     }
     return {get values(){return values;},ready,set,reset,onChange:fn=>{listeners.add(fn);return ()=>listeners.delete(fn);}};
