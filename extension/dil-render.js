@@ -726,7 +726,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     if (p.tabularNums) c.push('tnum');
     return c.filter(Boolean).join(' ');
   };
-  const textStyle = p => {const s = [];if (p.color && !/^[a-z-]+$/.test(p.color) && safeCss(p.color)) s.push(`color:${p.color}`);if (p.textAlign && ['left','right','center','start','end'].includes(p.textAlign)) s.push(`text-align:${p.textAlign}`);if (p.preserveWhitespace) s.push('white-space:pre-wrap');if (p.lineThrough) s.push('text-decoration:line-through');return s.length ? ` style="${s.join(';')}"` : '';};
+  const textStyle = p => {const s = [];for (const [prop, css] of [['width','width'], ['minWidth','min-width'], ['maxWidth','max-width']]) {const v = p[prop] != null && (typeof p[prop] === 'number' ? `${p[prop]}px` : safeCss(p[prop]));if (v) s.push(`${css}:${v}`);}if (p.color && !/^[a-z-]+$/.test(p.color) && safeCss(p.color)) s.push(`color:${p.color}`);if (p.textAlign && ['left','right','center','start','end'].includes(p.textAlign)) s.push(`text-align:${p.textAlign}`);if (p.preserveWhitespace) s.push('white-space:pre-wrap');if (p.lineThrough) s.push('text-decoration:line-through');return s.length ? ` style="${s.join(';')}"` : '';};
   // Common LaTeX as readable text with sup/sub, so card images show formulas, not source.
   const TEX = {alpha:'α', beta:'β', gamma:'γ', delta:'δ', epsilon:'ε', varepsilon:'ε', eta:'η', theta:'θ', lambda:'λ', mu:'μ', pi:'π', rho:'ρ', sigma:'σ', tau:'τ', phi:'φ', varphi:'φ', omega:'ω', Delta:'Δ', Sigma:'Σ', Omega:'Ω', Pi:'Π', Phi:'Φ',
     cdot:'·', times:'×', div:'÷', pm:'±', mp:'∓', le:'≤', leq:'≤', ge:'≥', geq:'≥', neq:'≠', ne:'≠', approx:'≈', equiv:'≡', propto:'∝', infty:'∞', to:'→', rightarrow:'→', leftarrow:'←', Rightarrow:'⇒', sum:'∑', prod:'∏', int:'∫', partial:'∂', nabla:'∇', circ:'°', degree:'°', ldots:'…', cdots:'⋯', dots:'…', quad:' ', qquad:'  ', ',':' ', ';':' ', ':':' ', ' ':' ', '%':'%', '{':'{', '}':'}', '\\':' ', '_':'_', '$':'$'};
@@ -859,7 +859,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'flow': return `<div class="grid flow"${boxStyle({columns:2, ...p})}>${kids({...ctx, inline:false})}</div>`;
         case 'flow-item': return `<div class="grid-item"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         case 'spacer': return '<div style="flex:1 1 auto"></div>';
-        case 'col': return `<div class="box"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'col': return `<div class="box"${live && p.gap == null ? ' data-auto-spacing="1"' : ''}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         // A form with direction:"row" keeps its input and submit button on one line.
         case 'form': return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         // A clickable panel (a folding section's header) is a box; direction:"row" keeps its title and chevron on one line.
@@ -880,7 +880,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'box': case 'row': case 'grid': case 'grid-item': {
           // An empty box is a bar segment or swatch: fill the row's height.
           const fill = !(node.children || []).some(c => c != null && c !== false && c !== '') && p.height == null && p.size == null ? ' data-fill="1"' : '';
-          return `<div class="${node.type}"${fill}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+          return `<div class="${node.type}"${node.type === 'box' && live && p.gap == null ? ' data-auto-spacing="1"' : ''}${fill}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         }
         case 'table': return `<table class="tbl"><tbody>${kids({...ctx, table:'rows'})}</tbody></table>`;
         case 'table-row': return `<tr>${kids({...ctx, table:'cells'})}</tr>`;
@@ -1000,7 +1000,11 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   }
   const cardCss = () => CARD_CSS.replace('__CJK__', fonts());
   // Styles for the live components above, added to the card styles in the HTML export.
-  const LIVE_CSS = `.dil-root.live{width:auto;padding:0;background:transparent}
+  const LIVE_CSS = `.dil-root.live{width:auto;padding:0;background:transparent;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,__CJK__,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji"}
+.dil-root.live .card{padding:16px}
+/* DIL boxes without an explicit gap space successive component elements automatically;
+   bare text is a separate flex item and does not acquire this margin. */
+.dil-root.live .box[data-auto-spacing]>:not(:first-child){margin-top:8px}
 .slider-input{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;width:100%;height:24px;margin:0;padding:2px;border-radius:9999px;background:rgba(0,0,0,.04);cursor:pointer;outline:none}
 .slider-input::-webkit-slider-runnable-track{height:20px;background:transparent}.slider-input::-moz-range-track{height:20px;background:transparent}
 .slider-input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.1);box-shadow:0 1px 2px rgba(0,0,0,.12)}
@@ -1259,12 +1263,12 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         openUrl:url => {if (safeUrl(url)) win.open(safeUrl(url), '_blank', 'noopener');}
       }, {get:(target, key) => key in target ? target[key] : (...args) => typeof args[0] === 'string' ? toast(t('dil.wouldRun', String(key))) : undefined})};
     const toast = text => {const t = doc.createElement('div');t.className = 'dil-toast';t.setAttribute('role', 'status');t.textContent = text;doc.querySelectorAll('.dil-toast').forEach(n => n.remove());doc.body.append(t);win.setTimeout(() => t.remove(), 3000);};
-    const style = doc.createElement('style');style.textContent = `${cardCss()}\n${LIVE_CSS}`;doc.head.append(style);
+    const style = doc.createElement('style');style.textContent = `${init.mathCss || ''}\n${cardCss()}\n${LIVE_CSS.replace('__CJK__', fonts())}`;doc.head.append(style);
     const root = doc.getElementById('root') || doc.body.appendChild(doc.createElement('div'));
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
-    const opts = {live:true, image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id);}};
+    const opts = {live:true, image:src => init.images?.[src] || null, math:(tex, display) => init.math?.[JSON.stringify([tex, display])] || mathml(tex, display), widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id);}};
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function postBindings(only) {
       for (const f of only ? [only] : appFrames()) {
@@ -1742,7 +1746,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
   const api = {evaluate, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
-    LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
+    get LIVE_CSS() {return LIVE_CSS.replace('__CJK__', fonts());}, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
   root.ChatExportDilRender = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

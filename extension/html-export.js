@@ -80,12 +80,22 @@
   // Markdown contain: formulas ($…$, $$…$$, \(…\), \[…\]), Obsidian callouts (folded notes),
   // "|200" thumbnail widths, and slots for cards, maps and AppBlocks (filled in afterwards,
   // outside the sanitizer).
+  function katexMath(tex, display) {
+    try {return root.katex && root.ChatExportKatexCss ? root.katex.renderToString(String(tex).trim(), {displayMode:display, output:'htmlAndMathml', throwOnError:true, trust:false, maxExpand:1000, maxSize:50}) : null;} catch {return null;}
+  }
   function markdownRenderer(ctx) {
     const lib = root.marked, R = root.ChatExportDilRender;
     if (!lib?.Marked) throw Error(t('err.marked'));
     const md = new lib.Marked({gfm:true, breaks:true, async:false});
     const slot = attrs => `<x-slot data-k="${ctx.nonce}" ${Object.entries(attrs).map(([k, v]) => `data-${k}="${escapeHtml(v)}"`).join(' ')}></x-slot>`;
-    const math = (tex, display) => {const out = R.mathml(tex.trim(), display);return out ? (display ? `<div class="math-block">${out}</div>` : out) : `<code class="tex">${escapeHtml(display ? `$$${tex}$$` : `$${tex}$`)}</code>`;};
+    // KaTeX output is inserted only after sanitizing the surrounding Markdown. Raw HTML can
+    // never create a trusted math slot, and KaTeX's potentially privileged commands stay off.
+    const math = (tex, display) => {
+      let out = katexMath(tex, display);
+      if (!out) {const native = R.mathml(tex.trim(), display);out = native || `<code class="tex">${escapeHtml(display ? `$$${tex}$$` : `$${tex}$`)}</code>`;}
+      const index = ctx.math.length;ctx.math.push(display ? `<div class="math-block">${out}</div>` : out);
+      return slot({math:index});
+    };
     md.use({extensions:[
       {name:'blockMath', level:'block', start:src => src.match(/^(?:\$\$|\\\[)/m)?.index,
         tokenizer(src) {const m = /^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n+|$)/.exec(src);if (m) return {type:'blockMath', raw:m[0], text:m[1] ?? m[2]};},
@@ -167,6 +177,7 @@
   function pageController() {
     const data = JSON.parse(document.getElementById('export-data').textContent);
     const runtime = JSON.parse(document.getElementById('dil-runtime').textContent);
+    const mathCss = document.getElementById('katex-style')?.textContent || '';
     const frames = [];
     const resize = (frame, height) => {
       const n = Number(frame.dataset.resizes || 0), next = Math.min(1600, Math.round(Number(height)));
@@ -186,7 +197,7 @@
         return;
       }
       const message = data.messages[f.msg] || {};
-      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, blocks:message.blocks, text:data.dilText}, '*');
+      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, blocks:message.blocks, math:message.math, mathCss:message.math && Object.keys(message.math).length ? mathCss : '', text:data.dilText}, '*');
       else if (d.type === 'dil:ready') f.ready = true;
       else if (d.type === 'dil:size' && d.height > 0) {f.frame.style.height = Math.ceil(d.height) + 'px';if (f.ready) f.host.classList.add('live');}
       else if (d.type === 'dil:error') {f.host.dataset.error = String(d.message || '');f.frame.remove();}
@@ -287,8 +298,8 @@
 
   const pageCss = () => `:root{color-scheme:light;--text:#0d0d0d;--muted:#5d5d5d;--faint:#8f8f8f;--border:rgba(13,13,13,.1);--bubble:#f3f3f3;--code:#f9f9f9;--link:#2964aa}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:#fff;color:var(--text);font:16px/1.75 -apple-system,"Segoe UI",${I18n.cjkFonts()},system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-.page{max-width:800px;margin:0 auto;padding:32px 20px 96px}
+body{margin:0;background:#fff;color:var(--text);font:16px/26px -apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,${I18n.cjkFonts()},"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji";-webkit-font-smoothing:antialiased}
+.page{max-width:808px;margin:0 auto;padding:32px 20px 96px}
 header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:8px}header.top h1{font-size:26px;line-height:1.3;margin:0 0 8px;font-weight:600}
 .meta{margin:0;color:var(--muted);font-size:13px;line-height:1.7;overflow-wrap:anywhere}.meta a{color:inherit}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
@@ -299,7 +310,9 @@ header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bott
 .user-images img{max-width:260px;max-height:260px;border-radius:12px;object-fit:cover;cursor:zoom-in}
 .md{overflow-wrap:break-word}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:0 0 16px}.md p:empty{display:none}
-.md h3,.md h4,.md h5,.md h6{margin:28px 0 10px;line-height:1.4;font-weight:600}.md h3{font-size:20px}.md h4{font-size:18px}.md h5{font-size:16px}.md h6{font-size:15px;color:var(--muted)}
+.md h3,.md h4,.md h5,.md h6{margin:24px 0 16px;line-height:28px;font-weight:600}.md h3{font-size:20px}.md h4{font-size:18px}.md h5{font-size:16px}.md h6{font-size:15px;color:var(--muted)}
+/* Prose rules must not override paragraphs inside the static copy of a card. */
+.md .dil-root p{margin:0}
 .md ul,.md ol{margin:0 0 16px;padding-left:26px}.md li{margin:4px 0}.md li>p{margin:0 0 6px}.md li>ul,.md li>ol{margin:4px 0}
 .md a{color:var(--link)}.md strong{font-weight:600}
 .cx-info{position:relative;display:inline-block;width:16px;height:16px;margin-left:5px;border:1.5px solid var(--faint);border-radius:50%;color:var(--faint);font:600 10px/13px Georgia,serif;text-align:center;vertical-align:1px;cursor:help}
@@ -315,8 +328,12 @@ header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bott
 .code-head button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}.code-head button:hover{color:var(--text)}
 .codeblock pre{margin:0;padding:12px 16px;overflow-x:auto;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}
 .md .codeblock code{background:none;padding:0;border-radius:0;font-size:inherit;white-space:pre}
-.table-wrap{overflow-x:auto;margin:0 0 16px}.md table{border-collapse:collapse;font-size:14px;line-height:1.6}
+.table-wrap{overflow-x:auto;margin:0 0 16px}.md table{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
 .md th,.md td{border-bottom:1px solid var(--border);padding:8px 16px 8px 0;text-align:left;vertical-align:top}.md th{font-weight:600;border-bottom-color:rgba(13,13,13,.2)}.md tr:last-child td{border-bottom:0}
+/* Markdown tables span the message; their columns size automatically and wide tables scroll. */
+.md .table-wrap th,.md .table-wrap td{padding:8px;border-bottom-color:rgba(0,0,0,.05)}
+.md .table-wrap :is(th,td):first-child{padding-left:0}.md .table-wrap :is(th,td):last-child{padding-right:0}
+.md .table-wrap :is(th,td)[align="right"]{text-align:right}.md .table-wrap :is(th,td)[align="center"]{text-align:center}
 .md img{max-width:100%;height:auto;border-radius:12px;cursor:zoom-in;vertical-align:middle}.md img.thumb{height:150px;width:auto;object-fit:cover}
 .gallery{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.gallery img{height:150px;width:auto;max-width:100%;object-fit:cover}
 .math-block{margin:0 0 16px;padding:4px 0;overflow-x:auto;overflow-y:hidden;text-align:center}math{font-size:1.08em}
@@ -347,6 +364,7 @@ details.info{display:inline}details.info>summary{display:inline;list-style:none;
 .md a.fx-inline{text-decoration:none;border-bottom:1px dashed #c9b98d;color:#7a6a3c;cursor:help}
 footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px;color:var(--muted);font-size:14px}footer.notes h2{font-size:15px;margin:0 0 8px;color:var(--text)}footer.notes ul{padding-left:22px;margin:0 0 12px}
 .lightbox{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);cursor:zoom-out}.lightbox img{max-width:96vw;max-height:96vh;border-radius:6px;background:#fff}
+@media screen and (max-width:600px){.page{padding-left:4px;padding-right:4px}}
 @media print{.card-frame,.ab-frame,.map-live,.map-load,.code-head button,.ab-open{display:none!important}figure.map .map-shot,figure.map .map-missing{display:block!important}.card-host.live .card-static{display:block!important}.ab-poster{display:block;max-width:100%}.page{max-width:none}}`;
 
   // input: {title, url, version, exportedAt, form:'folder'|'single', maps:boolean,
@@ -375,25 +393,31 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
       const blockOf = new Map(blocks.map(b => [`ui/appblock-${safeName(item.id)}-${safeName(b.id)}.html`, b]));
       const images = {};
       for (const [url, blob] of item.smallImages instanceof Map ? item.smallImages : []) try {images[url] = await dataUrlOf('x.jpg', blob);} catch {}
-      for (const i of item.uiImages || []) if (i.blob && !images[i.url]) try {images[i.url] = await dataUrlOf(i.path, i.blob);} catch {}
+      for (const i of item.uiImages || []) if (i.blob && (!images[i.url] || i.preferred)) try {images[i.url] = await dataUrlOf(i.path, i.blob);} catch {}
       for (const f of item.cardFiles || []) if (f.blob && !images[`sandbox:${f.path}`]) try {images[`sandbox:${f.path}`] = await dataUrlOf(f.path, f.blob);} catch {}
       const cardTrees = (item.segments || []).map((s, i) => ({...s, index:i})).filter(s => s.kind === 'card' && s.tree);
       // AppBlocks inside a card run in the card's frame; the page's static copy shows their preview.
       const inCardIds = new Set();(function walk(n) {if (!n || typeof n !== 'object') return;if (Array.isArray(n)) return n.forEach(walk);if (n.type === '__chatgptClientDefinedWidget') inCardIds.add(n.props?.invocationId);walk(n.children);})(cardTrees.map(s => s.tree));
       const preview = b => {const p = `ui/appblock-${safeName(item.id)}-${safeName(b.id)}.html`.replace(/^ui\//, 'assets/').replace(/\.html$/, '.png');return resolve(p);};
       const inCard = new Set([...blockOf].filter(([, b]) => inCardIds.has(b.invocationId)).map(([p]) => p));
-      const ctx = {nonce, resolve, blockPaths:new Set(blockOf.keys()), inCard};
+      const ctx = {nonce, resolve, blockPaths:new Set(blockOf.keys()), inCard, math:[]};
       const toHtml = markdownRenderer(ctx);
       let md = String(item.md || '').replace(/\u0000CARD:(\d+)\u0000/g, (x, i) => `\n\n<x-slot data-k="${nonce}" data-card="${i}"></x-slot>\n\n`);
       let html = sanitize(toHtml(md), doc, nonce);
       // The code block's copy button goes in after the filter, which drops every button.
       html = html.replace(new RegExp(`<x-slot data-k="${nonce}" data-copy="1"></x-slot>`, 'g'), `<button type="button" class="copy">${escapeHtml(t('html.copy'))}</button>`);
-      const staticOpts = {live:true, image:src => images[src] || null, math:R.mathml,
+      const cardMath = Object.create(null);
+      const staticOpts = {live:true, image:src => images[src] || null, math:(tex, display) => {
+        const key = JSON.stringify([tex, display]), rendered = katexMath(tex, display);
+        if (rendered) cardMath[key] = rendered;
+        return rendered || R.mathml(tex, display);
+      },
         widget:id => {const b = blocks.find(x => x.invocationId === id);if (!b) return null;const shot = preview(b);return `<div class="ab-static">${shot ? `<img src="${escapeHtml(shot)}" alt="">` : ''}<span>🧩 ${escapeHtml(t('html.appInCard', b.title))}</span></div>`;}};
       // A slot alone in a paragraph takes the paragraph's place (a figure cannot sit inside <p>).
       html = html.replace(new RegExp(`<p>(<x-slot data-k="${nonce}" [^>]*></x-slot>)</p>`, 'g'), '$1');
       html = html.replace(new RegExp(`<x-slot data-k="${nonce}" ([^>]*)></x-slot>`, 'g'), (x, attrs) => {
-        const card = /data-card="(\d+)"/.exec(attrs), map = /data-map="(\d+)"/.exec(attrs), app = /data-app="([^"]+)"/.exec(attrs);
+        const math = /^data-math="(\d+)"$/.exec(attrs), card = /data-card="(\d+)"/.exec(attrs), map = /data-map="(\d+)"/.exec(attrs), app = /data-app="([^"]+)"/.exec(attrs);
+        if (math) return ctx.math[Number(math[1])] || '';
         if (card) {
           const seg = cardTrees.find(s => s.index === Number(card[1]));if (!seg) return '';
           const n = cardTrees.indexOf(seg);cards++;
@@ -413,7 +437,7 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
         return '';
       });
       turn.parts.push(`<div class="md" data-message-id="${escapeHtml(item.id)}">${html}</div>`);
-      messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, contentReferences:item.contentReferences}, images, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
+      messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, contentReferences:item.contentReferences}, images, math:cardMath, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
     }
     // Messages without cards still take a slot so data-msg indexes stay simple.
     const title = String(input.title || 'ChatGPT').replace(/\s+/g, ' ').trim() || 'ChatGPT';
@@ -431,7 +455,8 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="generator" content="Chat &amp; Intelligent UI Exporter for ChatGPT ${escapeHtml(input.version || '')}">
 <title>${escapeHtml(title)}</title>
-<style>${R.CARD_CSS}\n${R.LIVE_CSS}\n${pageCss()}</style>
+<style id="katex-style">${root.ChatExportKatexCss || ''}</style>
+<style>${R.CARD_CSS}\n${R.LIVE_CSS}\n${pageCss()}\n.md .katex-display{margin:0}</style>
 </head>
 <body>
 <div class="page">

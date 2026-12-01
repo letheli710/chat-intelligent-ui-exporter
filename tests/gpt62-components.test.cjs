@@ -30,6 +30,18 @@ test('box size draws the legend dot as a square',()=>{
   assert.match(html(card('__dil.jsx("box",{"size":12,"background":"#000"})')),/width:12px;height:12px/);
   assert.doesNotMatch(html(card('__dil.jsx("card",{"size":"md"},C["0"])',{0:'x'})),/width/);
 });
+test('HTML box auto-spacing applies only when no gap is specified',()=>{
+  const body='__dil.jsx("box",null,__dil.jsx("row",null,"Heading"),__dil.jsx("row",null,"Graphic"),"Body text")';
+  const auto=render.toHtml(tree(card(body)),{live:true});
+  assert.match(auto,/^<div class="box" data-auto-spacing="1">/);
+  const explicit=render.toHtml(tree(card(body.replace('"box",null','"box",{gap:0}'))),{live:true});
+  assert.doesNotMatch(explicit,/data-auto-spacing/);
+  const {JSDOM}=require('../scripts/i18n-env.cjs');
+  const doc=new JSDOM(`<!doctype html><style>${render.CARD_CSS}\n${render.LIVE_CSS}</style><div class="dil-root live">${auto}${explicit}</div>`).window.document;
+  const boxes=doc.querySelectorAll('.box'), style=e=>doc.defaultView.getComputedStyle(e);
+  assert.equal(style(boxes[0].children[1]).marginTop,'8px');
+  assert.notEqual(style(boxes[1].children[1]).marginTop,'8px');
+});
 test('carousel shows its items side by side at their width, not stacked',()=>{
   const item=n=>`__dil.jsx("carousel-item",{"width":"200px","gap":2},__dil.jsx("text",null,__dil.jsx("bold",null,C["${n}"])))`;
   const out=html(card(`__dil.jsx("carousel",{"activeIndex":0,"showArrows":true,"visibleItems":2},${item(0)},${item(1)},${item(2)})`,{0:'Architecture',1:'Technology',2:'Nature'}));

@@ -1,0 +1,51 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {JSDOM} = require('../scripts/i18n-env.cjs');
+const {runExport} = require('../scripts/edge-harness.cjs');
+
+function conversation(text) {
+  return {conversation_id:'math',title:'Math',current_node:'b',mapping:{
+    a:{parent:null,children:['b'],message:{id:'a',author:{role:'user'},content:{content_type:'text',parts:['Explain']}}},
+    b:{parent:'a',children:[],message:{id:'b',author:{role:'assistant'},content:{content_type:'text',parts:[text]}}}
+  }};
+}
+
+test('HTML uses native MathML for inline and display math without KaTeX', async () => {
+  const source = String.raw`Inline $x^2$ and $\href{javascript:alert(1)}{x}$.
+
+$$\frac{a}{b}$$
+
+Broken $a}b$.`;
+  for (const form of ['single','folder']) {
+    const result = await runExport(conversation(source), {html:form});
+    assert.deepEqual(result.errors, []);
+    const doc = new JSDOM(result.html).window.document;
+    assert.equal(doc.querySelectorAll('.md .katex').length, 0);
+    assert.ok(doc.querySelector('.math-block math[display="block"]'));
+    assert.equal(doc.querySelector('.md math annotation').textContent, 'x^2');
+    assert.ok(doc.querySelector('code.tex'));
+    assert.equal(doc.querySelector('.md a[href^="javascript:"]'), null);
+    const style = doc.querySelector('head style').textContent;
+    assert.equal(style, '');
+    assert.doesNotMatch(style, /url\(fonts\//);
+    assert.match(doc.querySelectorAll('head style')[1].textContent, /@media screen and \(max-width:600px\)\{\.page\{padding-left:4px;padding-right:4px\}\}/);
+  }
+});
+
+test('card text widths and native MathML survive live hydration', async () => {
+  const raw = conversation('example');
+  raw.mapping.b.message.metadata = {model_dil_v2:{constants:{},code:String.raw`DIL.render(__dil.jsx("card",{gap:2},__dil.jsx("row",null,__dil.jsx("text",{width:"45px"},"ε = 1"),__dil.jsx("box",{flex:1}),__dil.jsx("text",{width:"85px",textAlign:"end"},"2.72×")),__dil.jsx("math",{value:"\\Delta f=\\frac{1}{n}"})))`}};
+  const result = await runExport(raw,{html:'single'}), doc = new JSDOM(result.html).window.document;
+  const card = doc.querySelector('.card-static .card');
+  assert.equal(card.querySelectorAll('p')[0].style.width, '45px');
+  assert.equal(card.querySelectorAll('p')[1].style.width, '85px');
+  assert.ok(card.querySelector('math annotation'));
+  const data=JSON.parse(doc.getElementById('export-data').textContent), host=doc.querySelector('.card-host'), m=data.messages[host.dataset.msg];
+  const dom=new JSDOM('<!doctype html><div id="root"></div>',{runScripts:'outside-only'});
+  dom.window.eval(JSON.parse(doc.getElementById('dil-runtime').textContent));
+  dom.window.ChatExportDilRender.mountLive({frame:0,card:0,...m,mathCss:doc.getElementById('katex-style').textContent},dom.window.document,{postMessage(){}});
+  assert.ok(dom.window.document.querySelector('#root math annotation'));
+  assert.equal(dom.window.document.querySelector('#root p').style.width,'45px');
+  assert.doesNotMatch(dom.window.document.head.textContent,/data:font\/woff2;base64,/);
+  dom.window.close();
+});
