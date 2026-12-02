@@ -17,9 +17,14 @@ DIL.render(__dil.jsx("card",null,__dil.jsx("box",{background:"surface",padding:3
   __dil.jsx("segmented-control",{value:tab,onChange:setTab,options:[{value:"a",label:"Tab A"},{value:"b",label:"Tab B"}]}),
   __dil.jsx("code-block",{value:"const x = 1;"}),
   __dil.jsx("button",{onClick:()=>setCount(count+1)},"Increment"))))`;
-const raw = {conversation_id:'theme-test', title:'Theme test', current_node:'a', mapping:{
+const raw = {conversation_id:'theme-test', title:'Theme test', current_node:'b', mapping:{
   u:{parent:null,children:['a'],message:{id:'u',author:{role:'user'},content:{content_type:'text',parts:['Explain the card']}}},
-  a:{parent:'u',children:[],message:{id:'a',author:{role:'assistant'},content:{content_type:'text',parts:['A readable conversation.']},metadata:{model_dil_v2:{code,constants:{}}}}}
+  a:{parent:'u',children:['b'],message:{id:'a',author:{role:'assistant'},content:{content_type:'text',parts:['A readable conversation.']},metadata:{model_dil_v2:{code,constants:{}}}}},
+  b:{parent:'a',children:[],message:{id:'b',author:{role:'assistant'},content:{content_type:'text',parts:[String.raw`Therefore,
+
+$$\boxed{E(M_1)E(M_2) \bmod N = E(M_1M_2)}$$
+
+However, textbook RSA is deterministic.`]}}}
 }};
 
 // Resolve transparent ancestors, then compute WCAG luminance and contrast in Node.
@@ -92,6 +97,14 @@ for (const form of ['single', 'folder']) {
             assert.equal(card1.bg, 'rgb(48, 48, 48)');
           }
           readable(body1, `${initial} body`); readable(card1, `${initial} card`);
+          const mathBox = await page.evaluate(() => {
+            const md = document.querySelector('[data-message-id="b"]'), p = [...md.querySelectorAll(':scope > p')], box = md.querySelector('.math-block mrow[style]'), mod = md.querySelector('.math-block mo[lspace]'), prev = md.querySelectorAll('.math-block mo')[3], next = md.querySelectorAll('.math-block mi')[4];
+            return {gapAbove:box.getBoundingClientRect().top - p[0].getBoundingClientRect().bottom, gapBelow:p[1].getBoundingClientRect().top - box.getBoundingClientRect().bottom, boxH:box.getBoundingClientRect().height, left:mod.getBoundingClientRect().left - prev.getBoundingClientRect().right, right:next.getBoundingClientRect().left - mod.getBoundingClientRect().right, text:box.textContent};
+          });
+          assert.doesNotMatch(mathBox.text, /bmod/);
+          assert.ok(mathBox.gapAbove >= 30 && mathBox.gapBelow >= 30, JSON.stringify(mathBox));
+          assert.ok(mathBox.boxH >= 30, JSON.stringify(mathBox));
+          assert.ok(mathBox.left >= 3 && mathBox.right >= 3, JSON.stringify(mathBox));
           await frame.click('button:not(.seg-opt)');
           await frame.waitForFunction(() => document.body.textContent.includes('Count: 1'));
           await scheme(page, initial === 'light' ? 'dark' : 'light');

@@ -61,3 +61,31 @@ test('surface panels and connected steps are preserved in static and live cards'
   dom.window.ChatExportDilRender.mountLive({frame:0,card:0,theme:true,...data.messages[host.dataset.msg]},dom.window.document,{postMessage(){}});
   check(dom.window.document.getElementById('root'));dom.window.close();
 });
+
+test('boxed formulas and mod operators keep proper text, spacing, and block rhythm', async () => {
+  const render = require('../extension/dil-render');
+  const text = String.raw`Therefore,
+
+$$\boxed{E(M_1)E(M_2) \bmod N = E(M_1M_2)}$$
+
+However, textbook RSA is deterministic.`;
+  const result = await runExport(conversation(text), {html:'single'});
+  assert.deepEqual(result.errors, []);
+  const dom = new JSDOM(result.html), doc = dom.window.document;
+  const block = doc.querySelector('.md .math-block'), mrow = block.querySelector('mrow[style]'), mod = block.querySelector('mo[lspace]');
+  assert.equal(block.querySelector('semantics > mrow').textContent, 'E(M1)E(M2)modN=E(M1M2)');
+  assert.doesNotMatch(block.querySelector('semantics > mrow').textContent, /bmod/);
+  assert.equal(mod.textContent, 'mod');
+  assert.equal(mod.getAttribute('lspace'), '0.2222em');
+  assert.equal(mod.getAttribute('rspace'), '0.2222em');
+  assert.equal(mrow.getAttribute('style'), 'border:1px solid;padding:0.3em 0.4em');
+  const cs = dom.window.getComputedStyle(block);
+  assert.equal(cs.paddingTop, '16px');
+  assert.equal(cs.paddingBottom, '16px');
+  assert.match(doc.querySelector('head style').textContent, /math\{font-size:1\.21em\}/);
+  dom.window.close();
+  assert.match(render.mathml(String.raw`a \mod N`, true), /<mo lspace="1em" rspace="0.3333em">mod<\/mo>/);
+  assert.match(render.mathml(String.raw`a \pmod N`, true), /<mspace width="1em"><\/mspace><mo>\(<\/mo><mi mathvariant="normal">mod<\/mi><mspace width="0.3333em"><\/mspace>/);
+  assert.match(render.mathml(String.raw`a \pod N`), /<mspace width="0.4444em"><\/mspace><mo>\(<\/mo><mi>N<\/mi><mo>\)<\/mo>/);
+  assert.equal(render.texHtml(String.raw`a\bmod N`), 'a mod  N');
+});

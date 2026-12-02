@@ -325,7 +325,7 @@ header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bott
 .md .table-wrap :is(th,td)[align="right"]{text-align:right}.md .table-wrap :is(th,td)[align="center"]{text-align:center}
 .md img{max-width:100%;height:auto;border-radius:12px;cursor:zoom-in;vertical-align:middle}.md img.thumb{height:150px;width:auto;object-fit:cover}
 .gallery{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.gallery img{height:150px;width:auto;max-width:100%;object-fit:cover}
-.math-block{margin:0 0 16px;padding:4px 0;overflow-x:auto;overflow-y:hidden;text-align:center}math{font-size:1.08em}
+.math-block{margin:0 0 16px;padding:16px 0;overflow-x:auto;overflow-y:hidden;text-align:center}math{font-size:1.21em}
 .callout{margin:0 0 16px;border:1px solid var(--border);border-radius:12px;padding:10px 14px;background:var(--callout)}
 .callout>summary,.callout-title{cursor:pointer;color:var(--muted);font-size:14px}.callout-title{cursor:default;margin-bottom:6px}.callout[open]>summary{margin-bottom:8px}
 .callout-body{font-size:15px}.callout-body>:last-child{margin-bottom:0}

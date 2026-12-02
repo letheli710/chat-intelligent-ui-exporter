@@ -736,7 +736,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   const textStyle = p => {const s = [];for (const [prop, css] of [['width','width'], ['minWidth','min-width'], ['maxWidth','max-width']]) {const v = p[prop] != null && (typeof p[prop] === 'number' ? `${p[prop]}px` : safeCss(p[prop]));if (v) s.push(`${css}:${v}`);}if (p.color && !/^[a-z-]+$/.test(p.color) && safeCss(p.color)) s.push(`color:${p.color}`);if (p.textAlign && ['left','right','center','start','end'].includes(p.textAlign)) s.push(`text-align:${p.textAlign}`);if (p.preserveWhitespace) s.push('white-space:pre-wrap');if (p.lineThrough) s.push('text-decoration:line-through');return s.length ? ` style="${s.join(';')}"` : '';};
   // Common LaTeX as readable text with sup/sub, so card images show formulas, not source.
   const TEX = {alpha:'α', beta:'β', gamma:'γ', delta:'δ', epsilon:'ε', varepsilon:'ε', eta:'η', theta:'θ', lambda:'λ', mu:'μ', pi:'π', rho:'ρ', sigma:'σ', tau:'τ', phi:'φ', varphi:'φ', omega:'ω', Delta:'Δ', Sigma:'Σ', Omega:'Ω', Pi:'Π', Phi:'Φ',
-    cdot:'·', times:'×', div:'÷', pm:'±', mp:'∓', le:'≤', leq:'≤', ge:'≥', geq:'≥', neq:'≠', ne:'≠', approx:'≈', equiv:'≡', propto:'∝', infty:'∞', to:'→', rightarrow:'→', leftarrow:'←', Rightarrow:'⇒', sum:'∑', prod:'∏', int:'∫', partial:'∂', nabla:'∇', circ:'°', degree:'°', ldots:'…', cdots:'⋯', dots:'…', quad:' ', qquad:'  ', ',':' ', ';':' ', ':':' ', ' ':' ', '%':'%', '{':'{', '}':'}', '\\':' ', '_':'_', '$':'$'};
+    cdot:'·', times:'×', div:'÷', pm:'±', mp:'∓', le:'≤', leq:'≤', ge:'≥', geq:'≥', neq:'≠', ne:'≠', approx:'≈', equiv:'≡', propto:'∝', infty:'∞', to:'→', rightarrow:'→', leftarrow:'←', Rightarrow:'⇒', sum:'∑', prod:'∏', int:'∫', partial:'∂', nabla:'∇', circ:'°', degree:'°', bmod:' mod ', mod:' mod ', ldots:'…', cdots:'⋯', dots:'…', quad:' ', qquad:'  ', ',':' ', ';':' ', ':':' ', ' ':' ', '%':'%', '{':'{', '}':'}', '\\':' ', '_':'_', '$':'$'};
   const TEX_TEXT = new Set(['mathrm','text','mathbf','mathit','mathsf','textbf','textit','operatorname','boldsymbol']);
   const TEX_DROP = new Set(['left','right','big','Big','bigl','bigr','Bigl','Bigr','displaystyle','textstyle']);
   function texHtml(source) {
@@ -1070,7 +1070,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     in:'∈', notin:'∉', ni:'∋', subset:'⊂', subseteq:'⊆', supset:'⊃', supseteq:'⊇', cup:'∪', cap:'∩', setminus:'∖', wedge:'∧', land:'∧', vee:'∨', lor:'∨', neg:'¬', lnot:'¬', forall:'∀', exists:'∃', nexists:'∄', circ:'∘', bullet:'∙', star:'⋆', ast:'∗', oplus:'⊕', otimes:'⊗', odot:'⊙', perp:'⊥', parallel:'∥', mid:'∣', nmid:'∤', ll:'≪', gg:'≫', prec:'≺', succ:'≻',
     ldots:'…', cdots:'⋯', vdots:'⋮', ddots:'⋱', dots:'…', prime:'′', degree:'°', angle:'∠', triangle:'△', square:'□', therefore:'∴', because:'∵', langle:'⟨', rangle:'⟩', lceil:'⌈', rceil:'⌉', lfloor:'⌊', rfloor:'⌋', vert:'|', Vert:'‖', '|':'‖', lbrace:'{', rbrace:'}', '{':'{', '}':'}', backslash:'∖', colon:':', '%':'%', '$':'$', '&':'&', '#':'#', '_':'_'};
   const MATH_BIG = {sum:['∑', true], prod:['∏', true], coprod:['∐', true], bigcup:['⋃', true], bigcap:['⋂', true], bigoplus:['⨁', true], bigotimes:['⨂', true], int:['∫', false], iint:['∬', false], iiint:['∭', false], oint:['∮', false]};
-  const MATH_FN = new Set(['sin','cos','tan','cot','sec','csc','arcsin','arccos','arctan','sinh','cosh','tanh','coth','log','ln','lg','exp','det','dim','ker','deg','gcd','lcm','arg','max','min','sup','inf','lim','liminf','limsup','Pr','sgn','tr','rank','mod']);
+  const MATH_FN = new Set(['sin','cos','tan','cot','sec','csc','arcsin','arccos','arctan','sinh','cosh','tanh','coth','log','ln','lg','exp','det','dim','ker','deg','gcd','lcm','arg','max','min','sup','inf','lim','liminf','limsup','Pr','sgn','tr','rank']);
   const MATH_LIMITS = new Set(['lim','max','min','sup','inf','liminf','limsup']);
   const MATH_SPACE = {',':'0.1667em', ':':'0.2222em', '>':'0.2222em', ';':'0.2778em', ' ':'0.25em', quad:'1em', qquad:'2em', '!':'-0.1667em', enspace:'0.5em', thinspace:'0.1667em', medspace:'0.2222em', thickspace:'0.2778em'};
   const MATH_ACCENT = {hat:'^', widehat:'^', bar:'¯', overline:'¯', vec:'→', overrightarrow:'→', tilde:'~', widetilde:'~', dot:'˙', ddot:'¨', check:'ˇ', breve:'˘', acute:'´', grave:'`', overbrace:'⏞'};
@@ -1166,8 +1166,11 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         if (n in MATH_SPACE) return {html:`<mspace width="${MATH_SPACE[n]}"></mspace>`};
         if (n === 'hspace' || n === 'kern') {raw();return {html:'<mspace width="0.5em"></mspace>'};}
         if (n === 'color' || n === 'textcolor') {raw();return n === 'textcolor' ? {html:arg()} : null;}
-        if (n === 'boxed' || n === 'fbox') return {html:`<mrow style="border:1px solid;padding:2px 4px">${arg()}</mrow>`};
-        if (n === 'pmod') return {html:`<mrow>${mo('(')}<mi mathvariant="normal">mod</mi><mspace width="0.25em"></mspace>${arg()}${mo(')')}</mrow>`};
+        if (n === 'boxed' || n === 'fbox') return {html:`<mrow style="border:1px solid;padding:0.3em 0.4em">${arg()}</mrow>`};
+        if (n === 'bmod') return {html:mo('mod', ' lspace="0.2222em" rspace="0.2222em"')};
+        if (n === 'mod') return {html:mo('mod', ` lspace="${display ? '1em' : '0.6667em'}" rspace="0.3333em"`)};
+        if (n === 'pmod') return {html:`<mrow><mspace width="${display ? '1em' : '0.4444em'}"></mspace>${mo('(')}<mi mathvariant="normal">mod</mi><mspace width="0.3333em"></mspace>${arg()}${mo(')')}</mrow>`};
+        if (n === 'pod') return {html:`<mrow><mspace width="${display ? '1em' : '0.4444em'}"></mspace>${mo('(')}${arg()}${mo(')')}</mrow>`};
         if (n === 'not') {const a = atom();return a ? {html:`<mrow>${a.html}${mo('̸')}</mrow>`} : null;}
         if (MATH_BIG[n]) return {html:mo(MATH_BIG[n][0], ' largeop="true"'), limits:MATH_BIG[n][1]};
         if (MATH_FN.has(n)) return {html:`<mi>${esc(n)}</mi>`, limits:MATH_LIMITS.has(n), always:n === 'lim'};
