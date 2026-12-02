@@ -312,7 +312,7 @@ header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bott
 .md p{margin:0 0 16px}.md p:empty{display:none}
 .md h3,.md h4,.md h5,.md h6{margin:24px 0 16px;line-height:28px;font-weight:600}.md h3{font-size:20px}.md h4{font-size:18px}.md h5{font-size:16px}.md h6{font-size:15px;color:var(--muted)}
 /* Prose rules must not override paragraphs inside the static copy of a card. */
-.md .dil-root p{margin:0}
+.md .dil-root p{margin:0}.md .dil-root hr.hr{margin:4px 0}
 .md ul,.md ol{margin:0 0 16px;padding-left:26px}.md li{margin:4px 0}.md li>p{margin:0 0 6px}.md li>ul,.md li>ol{margin:4px 0}
 .md a{color:var(--link)}.md strong{font-weight:600}
 .cx-info{position:relative;display:inline-block;width:16px;height:16px;margin-left:5px;border:1.5px solid var(--faint);border-radius:50%;color:var(--faint);font:600 10px/13px Georgia,serif;text-align:center;vertical-align:1px;cursor:help}

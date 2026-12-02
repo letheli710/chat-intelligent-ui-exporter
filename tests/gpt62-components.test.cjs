@@ -42,6 +42,38 @@ test('HTML box auto-spacing applies only when no gap is specified',()=>{
   assert.equal(style(boxes[0].children[1]).marginTop,'8px');
   assert.notEqual(style(boxes[1].children[1]).marginTop,'8px');
 });
+test('connected numbered lists render as steppers without changing regular lists',()=>{
+  const item='__dil.jsx("list-item",null,__dil.jsx("text",null,"Step"),__dil.jsx("math",{block:true,value:"x=1"}))';
+  const steps=tree(card(`__dil.jsx("list",{marker:"number",connector:"solid",gap:2},${item},${item})`));
+  const normal=tree(card(`__dil.jsx("list",{marker:"number"},${item},${item})`));
+  const {JSDOM}=require('../scripts/i18n-env.cjs');
+  const markup=render.toHtml(steps,{live:true,math:render.mathml}),plain=render.toHtml(normal,{live:true,math:render.mathml});
+  assert.match(markup,/^<ol class="lst lst-connector" style="gap:8px">/);
+  assert.match(plain,/^<ol class="lst">/);assert.doesNotMatch(plain,/lst-connector/);
+  assert.match(render.toHtml(steps),/^<ol class="lst">/, 'non-HTML card snapshots stay unchanged');
+  const doc=new JSDOM(`<!doctype html><style>${render.CARD_CSS}\n${render.LIVE_CSS}</style><div class="dil-root live">${markup}</div>`).window.document;
+  const list=doc.querySelector('.lst-connector');assert.equal(list.children.length,2);
+  assert.equal(doc.defaultView.getComputedStyle(list.querySelector('.math-block')).paddingTop,'28px');
+  assert.match(render.LIVE_CSS,/lst-connector>li:not\(:last-child\)::after/);
+});
+test('security icons use bundled vectors in HTML, snapshots, and the exported runtime',()=>{
+  const names=['shield-alert','lock-keyhole','message-square-warning','file-warning','database-zap','server-crash','lock-open'];
+  const {JSDOM}=require('../scripts/i18n-env.cjs'),dom=new JSDOM('<!doctype html>',{runScripts:'outside-only'});
+  dom.window.eval(render.source());
+  for(const name of names){
+    const node={type:'icon',props:{name,size:'xl',color:'secondary'},children:[]};
+    for(const out of [render.toHtml(node),render.toHtml(node,{live:true}),dom.window.ChatExportDilRender.toHtml(node,{live:true})]){
+      assert.match(out,/<svg\b/);assert.doesNotMatch(out,/<circle cx="12" cy="12" r="3" fill="currentColor"\s*\/>/,name);
+    }
+  }
+  dom.window.close();
+});
+test('surface and custom borders keep DIL token styling',()=>{
+  const out=html(card('__dil.jsx("box",{background:"surface",border:{size:1,color:"#64748b55"},padding:3},"x")'));
+  assert.match(out,/border:1px solid #64748b55/);assert.match(out,/background:#f3f3f3/);
+  const unsafe=html(card('__dil.jsx("box",{border:{size:1,color:"red;display:none"}},"x")'));
+  assert.doesNotMatch(unsafe,/display:none/);assert.match(unsafe,/border:1px solid rgba\(13,13,13,\.1\)/);
+});
 test('carousel shows its items side by side at their width, not stacked',()=>{
   const item=n=>`__dil.jsx("carousel-item",{"width":"200px","gap":2},__dil.jsx("text",null,__dil.jsx("bold",null,C["${n}"])))`;
   const out=html(card(`__dil.jsx("carousel",{"activeIndex":0,"showArrows":true,"visibleItems":2},${item(0)},${item(1)},${item(2)})`,{0:'Architecture',1:'Technology',2:'Nature'}));
