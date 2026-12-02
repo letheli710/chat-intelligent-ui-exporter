@@ -1,11 +1,13 @@
 // Loads this checkout's extension into a real Chrome (a fresh, temporary profile) and goes through
 // the new interface on a stand-in chatgpt.com: the page and the conversation API are answered from a
 // saved conversation, so no ChatGPT login is needed. It checks the buttons beside the input box, the
-// sidebar, the toolbar panel and the settings tab, exports once from each, and saves screenshots:
+// editor workbench (live preview, undo/redo, draft recovery and edited HTML/Markdown/ZIP exports),
+// the sidebar, toolbar panel and settings tab, and saves screenshots:
 //   node scripts/panel-check.cjs [raw.json] [outDir]
 // Exit code 1 if a check fails. A real, logged-in chatgpt.com still needs a look by hand.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const puppeteer = require('puppeteer-core');
+const JSZip = require('../extension/jszip.min.js');
 const root = path.join(__dirname, '..');
 const rawPath = process.argv[2] || path.join(root, 'tests/fixtures/edge-2026-10/EDGE-01.raw.json');
 const out = path.resolve(process.argv[3] || path.join(root, 'tmp/panel-check'));
@@ -29,6 +31,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
 <form data-chatgpt-composer=""><div data-composer-body=""><div contenteditable="true" role="textbox" data-composer-markdown="" aria-label="Ask ChatGPT">询问任何问题</div></div></form></body></html>`;
 
 (async () => {
+  if (!fs.existsSync(rawPath)) {console.log(`SKIP panel-check: private conversation fixture is not included (${rawPath})`);return;}
   if (!executablePath) throw Error('Chrome not found; set CHROME_PATH');
   const raw = JSON.parse(fs.readFileSync(rawPath, 'utf8')), id = raw.conversation_id || 'demo-chat', title = raw.title || 'ChatGPT';
   // A second chat with 11 generated pictures, for the note that one HTML file may be large.
@@ -115,14 +118,92 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await sleep(300);
     check(!(await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text"]').hidden)), '选择 opens the sidebar');
     await page.screenshot({path:path.join(out, '4-sidebar.png')});
+    const editButton = await inShadow('fast-text', '#edit');
+    check(!!editButton, 'the sidebar exposes the pre-export editor');
+    await editButton.click();
+    await page.waitForSelector('[data-archive-owned="editor-workbench"]', {timeout:15000});
+    await page.waitForFunction(() => !!document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.getElementById('frame')?.srcdoc?.includes('</html>'), {timeout:20000});
+    const editorState = await page.evaluate(() => {
+      const host = document.querySelector('[data-archive-owned="editor-workbench"]'), s = host?.shadowRoot;
+      const frame = s?.getElementById('frame'), areas = s?.querySelectorAll('textarea');
+      return {visible:!!host, messages:s?.querySelectorAll('.message').length||0, blocks:s?.querySelectorAll('.block').length||0, textareas:areas?.length||0, preview:!!frame?.srcdoc, columns:getComputedStyle(s.querySelector('.body')).gridTemplateColumns};
+    });
+    check(editorState.visible && editorState.messages===2 && editorState.textareas>0 && editorState.preview, 'editor opens with message list, editable blocks and live preview ('+JSON.stringify(editorState)+')');
+    await page.screenshot({path:path.join(out, '4b-editor-workbench.png')});
+    const edited = await page.evaluate(() => {
+      const s = document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot, area = s.querySelector('textarea');
+      if (!area) return false;
+      area.value += '\n\nEdited in workbench';
+      area.dispatchEvent(new Event('input',{bubbles:true}));
+      return true;
+    });
+    const previewUpdated = edited && await page.waitForFunction(() => {
+      const frame = document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.getElementById('frame');
+      return !!frame?.srcdoc?.includes('Edited in workbench');
+    }, {timeout:20000}).then(()=>true,()=>false);
+    check(previewUpdated, 'editing a block refreshes the live HTML preview');
+    await sleep(700);
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="undo"]').click());
+    const undoWorked = await page.waitForFunction(() => !document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('textarea')?.value.includes('Edited in workbench'), {timeout:5000}).then(()=>true,()=>false);
+    check(undoWorked, 'Undo restores the previous block text');
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="redo"]').click());
+    const redoWorked = await page.waitForFunction(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('textarea')?.value.includes('Edited in workbench'), {timeout:5000}).then(()=>true,()=>false);
+    check(redoWorked, 'Redo reapplies the edited block text');
+    await page.screenshot({path:path.join(out, '4c-editor-live-preview.png')});
+    await page.waitForFunction(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.getElementById('save')?.textContent === '已保存到本地', {timeout:15000});
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="close"]').click());
+    await page.waitForFunction(() => !document.querySelector('[data-archive-owned="editor-workbench"]'), {timeout:10000});
+    await sleep(700);
+    await (await inShadow('fast-text', '#edit')).click();
+    await page.waitForSelector('[data-archive-owned="editor-workbench"]', {timeout:15000});
+    await page.waitForFunction(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.getElementById('recovery')?.classList.contains('show'), {timeout:15000});
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="recovery-restore"]').click());
+    const draftRecovered = await page.waitForFunction(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('textarea')?.value.includes('Edited in workbench'), {timeout:15000}).then(()=>true,()=>false);
+    check(draftRecovered, 'closing and reopening the editor restores the local draft');
+    await page.screenshot({path:path.join(out, '4d-editor-draft-recovery.png')});
+    await (await worker.worker()).evaluate(() => chrome.storage.local.set({autoClose:false,htmlForm:'single'}));
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-toggle"]').click());
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-kind"][data-kind="html"]').click());
+    files = await waitDownload(2);
+    const editedHtmlPath = path.join(downloads, title + ' - ' + today + '.html');
+    check(files.includes(path.basename(editedHtmlPath)), 'the editor exports the edited conversation as interactive HTML');
+    const editedHtml = fs.readFileSync(editedHtmlPath, 'utf8');
+    check(editedHtml.includes('Edited in workbench'), 'the HTML export uses the edited draft, not the original message');
+    check(editedHtml.includes('role="radio"') && editedHtml.includes('B. 2 倍'), 'the interactive DIL card and its controls survive the edited HTML export');
+    check(editedHtml.includes('ab-frame') && editedHtml.includes('化学渗透动态模拟'), 'the embedded AppBlock survives the edited HTML export');
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-toggle"]').click());
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-kind"][data-kind="md"]').click());
+    files = await waitDownload(3);
+    const editedMdPath = path.join(downloads, title + ' - ' + today + '.md');
+    check(files.includes(path.basename(editedMdPath)), 'the editor exports the edited Markdown');
+    const editedMd = fs.readFileSync(editedMdPath, 'utf8');
+    check(editedMd.includes('Edited in workbench') && !editedMd.includes('APPBLOCK:'), 'the Markdown export uses edited text and contains no internal AppBlock token');
+    check(editedMd.includes('B. 2 倍'), 'the Markdown export retains the card fallback content');
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-toggle"]').click());
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-kind"][data-kind="zip"]').click());
+    files = await waitDownload(4);
+    const editedZipPath = path.join(downloads, title + ' - ' + today + ' (1).zip');
+    check(files.includes(path.basename(editedZipPath)), 'the editor exports the edited Markdown ZIP');
+    const editedZip = await JSZip.loadAsync(fs.readFileSync(editedZipPath));
+    const zipNames = Object.keys(editedZip.files);
+    const zipMarkdownFile = zipNames.find(name => name.endsWith('.md'));
+    const zipMarkdown = zipMarkdownFile ? await editedZip.file(zipMarkdownFile).async('string') : '';
+    check(zipMarkdown.includes('Edited in workbench') && zipMarkdown.includes('B. 2 倍'), 'the edited ZIP contains the revised text and card fallback');
+    check(zipNames.some(name => name.toLowerCase().includes('card') && name.toLowerCase().endsWith('.png')), 'the edited ZIP retains the DIL card snapshot');
+    const appBlockFile = zipNames.find(name => name.toLowerCase().includes('appblock') && name.toLowerCase().endsWith('.html'));
+    check(!!appBlockFile, 'the edited ZIP retains the embedded AppBlock source');
+    const appBlockHtml = appBlockFile ? await editedZip.file(appBlockFile).async('string') : '';
+    check(appBlockHtml.includes('canvas id="c"'), 'the AppBlock source is preserved byte-for-byte in the edited ZIP');
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('[data-action="close"]')?.click());
+    await page.waitForFunction(() => !document.querySelector('[data-archive-owned="editor-workbench"]'), {timeout:10000});
     await (await inShadow('fast-text', '#mine')).click();
     check(/^已选 \d+ \/ \d+$/.test(await shadowText('fast-text', '#count')), `filters update the count (${await shadowText('fast-text', '#count')})`);
     await (await inShadow('fast-text', '#all')).click();
     await page.evaluate(() => {const s = document.querySelector('[data-archive-owned="fast-text"]').shadowRoot;s.getElementById('kind').value = 'md';s.getElementById('kind').dispatchEvent(new Event('change'));});
     await (await inShadow('fast-text', '#export')).click();
-    files = await waitDownload(2);
-    check(files.includes(`${title} - ${today}.md`), `the sidebar's 导出 downloads the Markdown (${files.join(', ')})`);
-    const md = fs.readFileSync(path.join(downloads, `${title} - ${today}.md`), 'utf8');
+    files = await waitDownload(5);
+    check(files.includes(`${title} - ${today} (1).md`), `the sidebar's 导出 downloads the Markdown (${files.join(', ')})`);
+    const md = fs.readFileSync(path.join(downloads, `${title} - ${today} (1).md`), 'utf8');
     check(md.startsWith('---\ntitle: '), 'the Markdown starts with the Obsidian properties');
     // ⚙: the settings in the sidebar. A switch flips in place: no jump, focus kept.
     await (await inShadow('fast-text', '#gear2')).click();await sleep(200);
@@ -176,9 +257,9 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     const head = await popup.$('[data-group="def"] .acch');await head.click();await sleep(150);
     await popup.screenshot({path:path.join(out, '10-popup-open-group.png'), fullPage:true});
     await popup.click('#export');
-    files = await waitDownload(3);
+    files = await waitDownload(6);
     // The sidebar made Markdown 纯文字 the default, which the toolbar panel's button follows.
-    check(files.length === 3 && files.includes(`${title} - ${today} (1).md`), `导出 in the toolbar panel downloads in the default format (${files.join(', ')})`);
+    check(files.length === 6 && files.includes(`${title} - ${today} (2).md`), `导出 in the toolbar panel downloads in the default format (${files.join(', ')})`);
     await popup.close().catch(() => {});
     // Obsidian as the export kind: 导出 becomes the pill 保存到 Obsidian | 打开 beside the input box, in
     // the sidebar and in the toolbar panel. 打开 stays off until this chat has a saved note.

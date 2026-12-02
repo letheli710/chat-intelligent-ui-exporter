@@ -4,13 +4,15 @@
 
 <h1 align="center">Chat &amp; Intelligent UI Exporter for ChatGPT</h1>
 
+<p align="center">由 <a href="https://github.com/rizetngan">Rizet Ngan</a> 维护 · 基于 <a href="https://github.com/letheli710">letheli710</a> 的 MIT 开源项目</p>
+
 <p align="center">
   把 ChatGPT 对话连同其中可交互的 <b>Intelligent UI</b> 卡片，<br>
   保存为 Markdown、HTML、PDF，或直接存进 Obsidian。全程在你的电脑上完成。
 </p>
 
 <p align="center">
-  <img alt="版本" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fletheli710%2Fchat-intelligent-ui-exporter%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=version&color=6f8f7f">
+  <img alt="版本" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Frizetngan%2Fchat-intelligent-ui-exporter%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=version&color=6f8f7f">
   <img alt="Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white">
   <img alt="10 种语言" src="https://img.shields.io/badge/UI-10%20languages-8a7f72">
   <img alt="数据留在本地" src="https://img.shields.io/badge/data-stays%20local-3f8f5f">
@@ -67,6 +69,12 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 
 可以导出整段对话，也可以只导出勾选的消息；已保存的对话（`/c/…`）和分享链接（`/share/…`）都行。长对话通常一秒左右导完，标签页在后台也可以。
 
+## 导出前编辑
+
+在导出侧栏中点击**编辑**，即可先整理选中的消息：直接修改 Markdown、代码、表格和图片引用；新增、删除或调整区块顺序；调整消息顺序或移除消息；并在右侧实时预览最终结果。支持撤销、重做和恢复原文，草稿会保存在本地，之后可以继续编辑。
+
+交互式 Intelligent UI 卡片和嵌入式 AppBlock 会作为完整区块保留。卡片在 HTML 导出中仍可交互，AppBlock 内部代码不会被改写。
+
 ### Intelligent UI 卡片，两种方式保存
 
 <table>
@@ -97,7 +105,7 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 > [!NOTE]
 > Chrome 应用商店版本即将上架。在那之前，请从这个仓库加载。
 
-1. 下载本仓库（[**Code → Download ZIP**](https://github.com/letheli710/chat-intelligent-ui-exporter/archive/refs/heads/main.zip)）并解压，或用 `git clone`。
+1. 下载本仓库（[**Code → Download ZIP**](https://github.com/rizetngan/chat-intelligent-ui-exporter/archive/refs/heads/main.zip)）并解压，或用 `git clone`。
 2. 打开 `chrome://extensions`，打开右上角的**开发者模式**。
 3. 点**加载已解压的扩展程序**，选择 `extension` 文件夹。
 4. 在 [chatgpt.com](https://chatgpt.com) 打开一段对话，输入框旁会出现两个按钮。
@@ -224,7 +232,7 @@ Chrome 只在第一次安装扩展时分配建议的 <kbd>Alt</kbd>+<kbd>Shift</
 ## 反馈
 
 - 遇到问题或有建议？点工具栏面板底部的**问题反馈**，会打开一个[简短的表单](https://docs.google.com/forms/d/e/1FAIpQLSemj8AaDckqB2NJ_tsb3VW2jG1AxM-NIrmKJMom8IXtjUYgaQ/viewform)，并自动填好你的版本和浏览器。
-- 习惯用 GitHub？[提一个 issue](https://github.com/letheli710/chat-intelligent-ui-exporter/issues)。请不要附上真实对话、HAR 文件或 cookie。
+- 习惯用 GitHub？[提一个 issue](https://github.com/rizetngan/chat-intelligent-ui-exporter/issues)。请不要附上真实对话、HAR 文件或 cookie。
 - 欢迎提 Pull Request，先看看[开发指南](../DEVELOPMENT.md)。
 
 ## 致谢

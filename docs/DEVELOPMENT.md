@@ -20,6 +20,7 @@ Load `extension/` with **Load unpacked** in `chrome://extensions`. After changin
 | `extension/fast-content.js` | The sidebar, the buttons beside the input box, and the exports. |
 | `extension/dil-render.js` | Runs and draws Intelligent UI cards; `mountLive` makes them interactive in the HTML export. |
 | `extension/html-export.js` | The whole-conversation HTML page: structure, styles, scripts, and the filter for HTML written in answers. |
+| `extension/editor-workbench.js` | Pre-export editing UI, message/block ordering, local draft recovery, and live HTML preview. |
 | `extension/pdf-export.js`, `print.html` | The PDF layout, printed from a hidden frame on the ChatGPT page. |
 | `extension/obsidian-send.js`, `obsidian.html` | Saving into an Obsidian notes folder. |
 | `extension/settings.js`, `ui-kit.js`, `panel-page.js` | Settings shared by the sidebar, the toolbar panel and the options page. |
@@ -42,9 +43,10 @@ Most regression tests read real test conversations captured on chatgpt.com (`tes
 | Command | What it checks |
 | --- | --- |
 | `npm test` | All unit and integration tests. |
+| `node --test tests/editor-workbench.test.cjs` | Markdown block parsing, card-token preservation, ordering, source immutability and stale-preview protection. |
 | `node scripts/html-check.cjs [--out dir] [name]` | HTML export of every fixture, both forms: every Markdown line is on the page, every referenced file exists, every card runs and changes when used, every embedded app has a frame, both forms match. |
 | `npm run pdf-check` | Exports every fixture as PDF in headless Chrome and reads it back with pdf.js: text, images, uncut cards, links, embedded fonts, page count, no blank pages. `--shots` saves page images. |
-| `npm run panel-check` | Loads the extension into a real Chrome on a stand-in chatgpt.com and goes through the buttons, sidebar, toolbar panel, settings, Obsidian saving and the large-file suggestion. |
+| `npm run panel-check` | Loads the extension in Chrome on a stand-in chatgpt.com; checks the pre-export editor, live preview, undo/redo, local draft recovery, edited HTML/Markdown/ZIP exports, DIL cards, AppBlocks, sidebar, settings and Obsidian saving. |
 | `node scripts/markdown-same.cjs [ref]` | Markdown export of every fixture compared with `main` (or another branch or tag). Needs `tests/fixtures/`. |
 
 `pdf-check`, `panel-check` and the screenshots need a local Chrome (or set `CHROME_PATH`).

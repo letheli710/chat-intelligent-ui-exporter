@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.3.7';
+  const version='1.4.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -27,10 +27,10 @@
 <div id="list"></div>
 <div class="sbfoot"><div class="stx" id="stx"><div id="status" role="status" aria-live="polite"></div><button id="stop" disabled title="${esc(t('side.stopTip'))}">${icon('stop')}${esc(t('side.stop'))}</button></div><textarea id="output" hidden readonly aria-label="${esc(t('side.previewLabel'))}"></textarea>
 <div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><select id="kind" aria-label="${esc(t('side.kind'))}">${kindSelect}</select><span class="opill" id="exportPill"><button id="export">${esc(t('side.export'))}</button><button class="oopen" id="obsOpen" hidden title="${esc(t('side.obsOpenTip'))}" aria-label="${esc(t('side.obsOpen'))}">${icon('ext')}<span>${esc(t('side.obsOpen'))}</span></button></span><button class="ib" id="gear2" title="${esc(t('side.settings'))}">${icon('gear')}</button></div>
-<div class="ftl"><button class="lnk" id="preview">${icon('eye')}<span>${esc(t('side.preview'))}</span></button><span class="fname" id="fname"></span><button class="lnk" id="useFolder" hidden>${esc(t('side.htmlBig'))}</button></div></div></div>
+<div class="ftl"><button class="lnk" id="edit">${icon('edit')}<span>${esc(t('editor.open'))}</span></button><button class="lnk" id="preview">${icon('eye')}<span>${esc(t('side.preview'))}</span></button><span class="fname" id="fname"></span><button class="lnk" id="useFolder" hidden>${esc(t('side.htmlBig'))}</button></div></div></div>
 <div class="view setview" id="setView" hidden></div></div>`;
   const $=id=>ui.getElementById(id),route=()=>location.origin+location.pathname,seconds=ms=>(ms/1000).toFixed(2);
-  let state=null,busyFlag=false,generation=0,controller,readRoute=null;
+  let state=null,busyFlag=false,generation=0,controller,readRoute=null,editorInstance=null;
   const htmlCards=()=>cfg().htmlCards,escapeProseHtml=()=>cfg().proseHtml==='escape';
   // A saved chat (/c/id) or a shared link (/share/id), which has its own read endpoint.
   const target=()=>{const share=location.pathname.match(/\/share\/([^/]+)/)?.[1];return share?{id:share,share:true}:{id:location.pathname.match(/\/c\/([^/]+)/)?.[1],share:false};};
@@ -43,7 +43,7 @@
   const lastMessage=()=>{const n=onScreen('[data-message-id],[data-chatgpt-search-message-ids]').filter(n=>!n.closest('[hidden],[aria-hidden="true"]')).at(-1);return n?.getAttribute('data-message-id')||n?.getAttribute('data-chatgpt-search-message-ids')?.trim().split(/\s+/).at(-1);};
   // The stop button is now a plain aria-label="Stop" in the composer; a turn being written is data-talvt-turn-state="in_progress" in every language.
   const streaming=()=>onScreen('[data-testid="stop-button"],button[aria-label="Stop streaming"],button[aria-label="Stop generating"],button[aria-label="停止生成"],form[data-chatgpt-composer] button[aria-label="Stop"],[data-talvt-turn-state="in_progress"]')[0];
-  function busy(value){busyFlag=value;for(const id of ['reload','all','mine','answers','invert','none','preview','export','kind','raw','gear','gear2'])$(id).disabled=value;placeDock();if(!value&&host.hidden&&resident&&$('status').textContent)toast($('status').textContent);$('stop').disabled=!value;ui.querySelectorAll('#list input').forEach(n=>n.disabled=value);if(!value)relocalize();}
+  function busy(value){busyFlag=value;for(const id of ['reload','all','mine','answers','invert','none','preview','edit','export','kind','raw','gear','gear2'])$(id).disabled=value;placeDock();if(!value&&host.hidden&&resident&&$('status').textContent)toast($('status').textContent);$('stop').disabled=!value;ui.querySelectorAll('#list input').forEach(n=>n.disabled=value);if(!value)relocalize();}
   function assertCurrent(){if(!state)throw Error(t('err.notRead'));if(state.url!==route())throw Error(t('err.switched'));if(streaming())throw Error(t('err.streaming'));const leaf=lastMessage();if(leaf&&state.leaf&&leaf!==state.leaf&&!state.messages.some(m=>m.id===leaf))throw Object.assign(Error(t('err.branchChanged')),{reread:true});controller?.signal.throwIfAborted();}
   function ids(){return [...ui.querySelectorAll('#list input:checked')].map(n=>n.dataset.messageId);}
   async function load(){controller?.abort();controller=new AbortController();const current=++generation,url=route(),leaf=lastMessage(),where=target();readRoute=url;state=null;obsidianState();busy(true);$('list').replaceChildren();$('output').hidden=true;$('status').textContent=t('status.reading');const start=performance.now(),sandbox=startSandbox();try{
@@ -659,7 +659,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // Pictures already drawn in the card are left out of the folded text.
   // Every card's outcome (table, png or text, and why a table fell back) goes into manifest.json.
   // Cards without a picture are reported once per message: how many, and the first reason.
-  async function cardMarkdown(m,assets,warnings,cards,pdf){let n=0;const parts=[],failed=[];for(const s of m.segments)parts.push(await (async()=>{
+  async function cardMarkdown(m,assets,warnings,cards,pdf,options={}){let n=0;const parts=[],failed=[];for(const s of m.segments)parts.push(await (async()=>{
     let fallback;
     const html=htmlCards()&&!pdf,list=s.kind==='card'?(s.list||(html?s.looseList:null)):null;
     if(list){try{const out=await pictureTable(m,{...s,list},n+1,assets,html);cards.push({messageId:m.id,card:++n,layout:out.layout,pictures:list.length,...(out.fallback?{fallback:out.fallback}:{})});return out.md;}catch(e){fallback=e?.message||String(e);}}
@@ -672,7 +672,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     return `![${t('md.card')}](${path})${text}`;
   })());
   if(failed.length)warnings.push(`${m.id}: ${failed.length>1?t('warn.cardImagesFailed',failed.length,failed[0]):t('warn.cardImageFailed',failed[0])}`);
-  return parts.filter(Boolean).join('\n\n');}
+  return options.asParts?parts:parts.filter(Boolean).join('\n\n');}
   const blocksOf=m=>dilRender&&m.dil?dilRender.appBlocks(m.dil,m.contentReferences):[];
   // Text the cards show only in another state, folded under the answer (card images show the default state).
   function withVariants(m,md){if(!m.variants?.length)return md;const titles=new Map(blocksOf(m).map(b=>[b.invocationId,b.title]));
@@ -694,7 +694,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   async function send(message){const response=await chrome.runtime.sendMessage(message);if(response?.error)throw Error(response.error);return response;}
   // Recorded in the manifest so an export shows whether the tab went to the background.
   let hiddenDuringExport=false;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')hiddenDuringExport=true;});
-  async function build(zip,mode){const html=mode==='html',pdf=mode==='pdf';assertCurrent();const selected=ids();if(!selected.length)throw Error(t('err.selectOne'));
+  async function build(zip,mode,options={}){const html=mode==='html',pdf=mode==='pdf';assertCurrent();const selected=ids();if(!selected.length)throw Error(t('err.selectOne'));
     // Card pictures that failed while the tab was in the background are drawn again first.
     if(zip&&!html){const n=state.messages.filter(m=>selected.includes(m.id)&&m.dil?.code&&failedCards(m)).length;if(n&&document.visibilityState==='visible'){$('status').textContent=t('status.rendering',n);await redrawCards(selected);assertCurrent();}}
     hiddenDuringExport=document.visibilityState==='hidden';const started=performance.now(),messages=[],assets=[],warnings=[],cards=[];
@@ -712,7 +712,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,'')});
     }
     // The shared links are made while the pictures are copied; the card that asks counts once they are found.
-    shotGap=0;const search=new Promise(r=>{searched=r;});const linking=learningLinks(messages,mode,search);linking.catch(()=>{});
+    shotGap=0;const search=new Promise(r=>{searched=r;});const linking=learningLinks(messages,options.preview?'preview':mode,search);linking.catch(()=>{});
     try{if(zip)await attachData(messages,assets,warnings,html);
     // Only the text: what the ZIP would hold is named where it was.
     else for(const m of messages)m.md=m.md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(m).find(b=>b.invocationId===id)?.title||id));
@@ -803,6 +803,67 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // 整段对话导出为 HTML: the archive pass above, then html-export.js lays out the page. Card
   // segments stay tokens, which the page replaces with working cards.
   const htmlSegments=m=>m.segments.map((s,i)=>s.kind==='card'?`\u0000CARD:${i}\u0000`:s.md).filter(Boolean).join('\n\n');
+  async function buildEdited(draft,mode){
+    const html=mode==='html',pdf=mode==='pdf',staticCards=mode==='zip'||mode==='pdf'||mode==='obsidian';
+    const compose=globalThis.ChatExportEditor?.composeHtmlItems;
+    if(!compose)throw Error(t('err.editorModule'));
+    const htmlItems=compose(draft),baseById=new Map((draft.items||[]).map(item=>[item.id,item]));
+    const assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
+    for(const item of htmlItems){
+      const base=baseById.get(item.id)||item,blocks=draft.blocksByMessage?.[item.id]||[];
+      const retained=blocks.filter(block=>block.kind==='card').map(block=>base.segments?.[block.segmentIndex]).filter(Boolean);
+      const cardParts=staticCards&&retained.length?await cardMarkdown({...item,segments:retained},assets,warnings,cards,pdf,{asParts:true}):[];
+      const parts=[];let cardIndex=0;
+      for(const block of blocks){
+        if(block.kind==='card'){
+          const segment=base.segments?.[block.segmentIndex];if(!segment)continue;
+          if(html)parts.push('\u0000CARD:'+cardIndex+'\u0000');
+          else if(staticCards)parts.push(cardParts[cardIndex]||segment.md||'');
+          else parts.push(segment.md||'');
+          cardIndex++;
+        }else if(block.kind==='appblock'){
+          if(block.token)parts.push(block.token);
+        }else if(String(block.raw||'').trim())parts.push(block.raw);
+      }
+      let md=parts.filter(Boolean).join('\n\n');
+      if(!html&&staticCards){
+        const retainedSource=JSON.stringify(retained)+' '+md;
+        const appBlocks=blocksOf(item).filter(block=>retainedSource.includes(block.invocationId)).map(block=>({...block,path:'ui/appblock-'+safeName(item.id)+'-'+safeName(block.id)+'.html'}));
+        const linked=new Set();
+        md=md.replace(/^([> ]*)(.*?)\u0000APPBLOCK:([^\u0000]*)\u0000/gm,(_,quote,before,invocationId)=>{
+          const block=appBlocks.find(candidate=>candidate.invocationId===invocationId);
+          if(!block)return quote+before+t('md.appMissing',invocationId);
+          linked.add(block.path);
+          const previewPath=block.path.replace(/^ui\//,'assets/').replace(/\.html$/,'.png');
+          const lines=[];
+          if(assets.some(asset=>asset.path===previewPath))lines.push('!['+t('md.appPreview',block.title)+']('+previewPath+')','');
+          lines.push('> [!chatgpt-appblock] '+t('md.appLink',block.title,'['+block.path+']('+block.path+')'));
+          return quote+before+lines.join('\n'+quote);
+        });
+        const hidden=appBlocks.filter(block=>!linked.has(block.path)).map(block=>'\n> - '+t('md.hiddenApp',block.title,'['+block.path+']('+block.path+')')).join('');
+        if(hidden)md+='\n\n> [!chatgpt-appblock]- '+t('md.hiddenApps')+hidden+'\n';
+      }
+      if(mode==='md')md=md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(item).find(block=>block.invocationId===id)?.title||id));
+      items.push({...item,md,segments:retained});
+    }
+    const messageIds=items.map(item=>item.id),references=new Set();
+    for(const item of items)for(const match of String(item.md||'').matchAll(/\]\(([^)\s]+)\)/g))references.add(match[1]);
+    const hasCard=new Set(items.filter(item=>item.segments?.length).map(item=>item.id));
+    const keptAssets=assets.filter(asset=>{
+      if(asset.messageId&&!messageIds.includes(asset.messageId))return false;
+      if(asset.kind==='ui-data')return !!cfg().uiFolder&&hasCard.has(asset.messageId);
+      if(asset.kind==='ui-image')return hasCard.has(asset.messageId);
+      return html||references.has(asset.path);
+    });
+    const warningsOut=[...new Set(warnings)];
+    const data={...state,title:draft.title,url:draft.url,messages:items,warnings:warningsOut};
+    const v=cfg(),md=api.markdown(data,messageIds,draft.url,pdf?{}:{
+      yaml:v.yaml,model:v.model,timestamps:v.timestamps,
+      roles:{user:Settings.role(v,'user'),assistant:Settings.role(v,'assistant')},
+      created:draft.created??state.raw?.create_time??state.messages[0]?.createTime
+    });
+    return {md,assets:keptAssets,warnings:warningsOut,messages:messageIds,cards,items};
+  }
   async function htmlBlob(result){const form=cfg().htmlForm,exporter=globalThis.ChatExportHtml;
     if(!exporter)throw Error(t('err.htmlModule'));
     $('status').textContent=t('status.buildingHtml');
@@ -814,8 +875,8 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     return zip.generateAsync({type:'blob'});}
   // 文件名 settings: title and date in the chosen order, the version at the end only when asked.
   function filename(ext){return `${Settings.fileBase(cfg(),{title:state.title})}.${ext}`;}
-  async function run(mode,deliver){if(busyFlag)return;controller=new AbortController();busy(true);const started=performance.now();let done=false;try{await settings.ready;
-    const result=await build(mode==='zip'||mode==='html'||mode==='pdf'||mode==='obsidian',mode);if(mode!=='html'){$('output').value=result.md;if(mode==='preview')$('output').hidden=false;}
+  async function run(mode,deliver,draft=null){if(busyFlag)return;controller=new AbortController();busy(true);const started=performance.now();let done=false;try{await settings.ready;
+    const result=draft?await buildEdited(draft,mode):await build(mode==='zip'||mode==='html'||mode==='pdf'||mode==='obsidian',mode);if(mode!=='html'){$('output').value=result.md;if(mode==='preview')$('output').hidden=false;}
     if(mode==='pdf'||mode==='obsidian'){assertCurrent();await deliver(result);}
     else if(mode!=='preview'){let blob;if(mode==='html')blob=await htmlBlob(result);else if(mode==='zip'){
       const zip=new JSZip();zip.file('conversation.md',result.md);for(const asset of result.assets)zip.file(asset.path,asset.blob);
@@ -840,7 +901,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // tab is left behind. Once the frame says it is ready, it receives the Markdown and the images
   // (Blobs) of the export; it never reads the ChatGPT page. It says when the dialog has closed and is
   // removed then. Tests and the live bundle supply the frame's window (ChatExportPrintFrame).
-  function runPdf(){if(busyFlag)return;const page=chrome.runtime.getURL('print.html'),origin=chrome.runtime.getURL('').replace(/\/$/,'');
+  function runPdf(draft=null){if(busyFlag)return;const page=chrome.runtime.getURL('print.html'),origin=chrome.runtime.getURL('').replace(/\/$/,'');
     document.querySelectorAll('iframe[data-archive-owned="print"]').forEach(n=>n.remove());
     // Chrome names the PDF after the tab's title, not the print page's: while the print dialog is
     // open the tab is titled as the file name setting says, and gets its own title back afterwards.
@@ -860,7 +921,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     run('pdf',async result=>{if(!result){close();return;}await ready;
       pdfName=Settings.fileBase(cfg(),{title:state.title});pageTitle=document.title;document.title=pdfName;
       tab.postMessage({type:'pdf:document',locale:I18n.locale,md:result.md,documentTitle:pdfName,version,source:state.url,exportedAt:new Date().toISOString(),warnings:result.warnings,
-        assets:result.assets.filter(a=>/\.(?:png|jpe?g|gif|webp|svg)$/i.test(a.path)).map(({path,blob,width,height,kind})=>({path,blob,width,height,kind}))},origin);});}
+        assets:result.assets.filter(a=>/\.(?:png|jpe?g|gif|webp|svg)$/i.test(a.path)).map(({path,blob,width,height,kind})=>({path,blob,width,height,kind}))},origin);},draft);}
   // 保存到 Obsidian: the files of the ZIP go to a relay tab (obsidian.html), which writes them into
   // the 笔记文件夹 the user chose once. The tab connects back to this one by job id and receives them in
   // chunks (obsidian-send.js), so length and image count do not matter; it then names the note's
@@ -893,7 +954,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     $('status').replaceChildren(t('status.obsSaved'),at,'\n'+t('status.obsOpening'));if(!String(m.url).startsWith('obsidian://open?'))return;
     if(key)saveNote(key,m.url);
     obsidianState();location.href=m.url;}
-  function runObsidian(){const key=target().id;return run('obsidian',async result=>{const sender=globalThis.ChatExportObsidian;
+  function runObsidian(draft=null){const key=target().id;return run('obsidian',async result=>{const sender=globalThis.ChatExportObsidian;
     if(!sender)throw Error(t('err.obsNoModule'));
     const id=crypto.randomUUID();
     const sent=new Promise((ok,reject)=>{const timer=setTimeout(()=>{obsidianJob=null;reject(Error(t('err.obsNoResponse')));},30000);
@@ -901,14 +962,55 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
         port.onMessage.addListener(m=>{if(m.type==='received')ok();else if(m.type==='written')opened(m,key);});
         port.onDisconnect.addListener(()=>reject(Error(t('err.obsClosed'))));
         sender.sendJob(port,{meta:{title:Settings.fileBase(cfg(),{title:state.title}),source:state.url,version,exportedAt:new Date().toISOString(),warnings:result.warnings},md:result.md,files:result.assets}).catch(reject);}};});
-    await send({type:'obsidian:open',job:id});await sent;});}
+    await send({type:'obsidian:open',job:id});await sent;},draft);}
   $('obsOpen').onclick=openSaved;
   $('reload').onclick=()=>load();
   // 改用多文件 beside the large-file note: the same setting as HTML 网页的形式 → ZIP.
   $('useFolder').onclick=()=>settings.set({htmlForm:'folder'});
   // Debug: the unmodified API response, to inspect model_dil_v2 and image fields.
   async function rawExport(){if(busyFlag)return;try{assertCurrent();const url=URL.createObjectURL(new Blob([JSON.stringify(state.raw,null,2)],{type:'application/json'}));try{await send({type:'archive:download',url,filename:filename('raw.json'),saveAs:cfg().saveAs});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}$('status').textContent=t('status.rawDone');}catch(e){fail(e.message);}}
-  const exportAs=kind=>kind==='pdf'?runPdf():kind==='obsidian'?runObsidian():run(kind);
+  const exportAs=(kind,draft=null)=>kind==='pdf'?runPdf(draft):kind==='obsidian'?runObsidian(draft):run(kind,null,draft);
+  async function openEditor(){
+    if(busyFlag)return;
+    const original=state;
+    try{
+      assertCurrent();
+      const selected=ids();
+      if(!selected.length)throw Error(t('err.editorNoSelection'));
+      const Editor=globalThis.ChatExportEditor,Html=globalThis.ChatExportHtml;
+      if(!Editor||!Html)throw Error(t('err.editorModule'));
+      const selectedSet=new Set(selected);
+      const working={...original,messages:structuredClone(original.messages.filter(message=>selectedSet.has(message.id))),timings:{...(original.timings||{})}};
+      state=working;controller=new AbortController();busy(true);$('status').textContent=t('editor.preparing');
+      let prepared;
+      try{prepared=await build(true,'html',{preview:true});}
+      finally{state=original;}
+      assertCurrent();
+      const draft=Editor.createDraft({
+        url:original.url,title:original.title,conversationId:original.conversationId,
+        created:original.raw?.create_time??original.messages[0]?.createTime,version,
+        roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},
+        items:prepared.items,assets:prepared.assets,warnings:prepared.warnings
+      });
+      editorInstance?.close();
+      editorInstance=Editor.mount(draft,{
+        renderPreview:async currentDraft=>{
+          const items=Editor.composeHtmlItems(currentDraft);
+          const out=await Html.build({
+            title:currentDraft.title,url:currentDraft.url,version,form:'single',
+            roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},
+            maps:cfg().htmlMap,items,assets:currentDraft.assets,warnings:currentDraft.warnings,
+            exportedAt:new Date().toISOString()
+          });
+          return out.html;
+        },
+        onExport:(kind,currentDraft)=>exportAs(kind,currentDraft),
+        onClose:()=>{editorInstance=null;}
+      });
+    }catch(error){fail(error?.message||String(error));}
+    finally{if(original&&state?.url===original.url){state=original;busy(false);}}
+  }
+  $('edit').onclick=()=>openEditor();
   $('preview').onclick=()=>run('preview');$('export').onclick=()=>exportAs($('kind').value);
   $('kind').onchange=()=>settings.set({exportKind:$('kind').value});
   // Filters: all, my questions, the answers, invert, none.
