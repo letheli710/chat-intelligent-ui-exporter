@@ -128,7 +128,32 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
       const frame = s?.getElementById('frame'), areas = s?.querySelectorAll('textarea');
       return {visible:!!host, messages:s?.querySelectorAll('.message').length||0, blocks:s?.querySelectorAll('.block').length||0, textareas:areas?.length||0, preview:!!frame?.srcdoc, columns:getComputedStyle(s.querySelector('.body')).gridTemplateColumns};
     });
-    check(editorState.visible && editorState.messages===2 && editorState.textareas>0 && editorState.preview, 'editor opens with message list, editable blocks and live preview ('+JSON.stringify(editorState)+')');
+    check(editorState.visible && editorState.messages>=2 && editorState.textareas>0 && editorState.preview, 'editor opens with message list, editable blocks and live preview ('+JSON.stringify(editorState)+')');
+    // Select the long assistant reply: a realistic conversation can contain 100+ Markdown and UI blocks.
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelectorAll('.message .msg-main')[1].click());
+    await page.waitForFunction(() => (document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelectorAll('.block').length||0)>100, {timeout:15000});
+    const stressState = await page.evaluate(() => {
+      const s=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot, list=s.getElementById('blocks');
+      const first=s.querySelector('.block textarea'), last=[...s.querySelectorAll('.block textarea')].at(-1);
+      const firstBlock=first?.closest('.block'), messageList=s.getElementById('messages'), messageRows=[...s.querySelectorAll('.message')];
+      const listRect=list.getBoundingClientRect();
+      list.scrollTop=list.scrollHeight;
+      const lastRect=last?.getBoundingClientRect();
+      return {blocks:s.querySelectorAll('.block').length,textareas:s.querySelectorAll('.block textarea').length,
+        flexShrink:firstBlock?getComputedStyle(firstBlock).flexShrink:null,firstBlockHeight:firstBlock?.getBoundingClientRect().height||0,
+        firstTextareaHeight:first?.getBoundingClientRect().height||0,lastTextareaHeight:last?.getBoundingClientRect().height||0,
+        scrollHeight:list.scrollHeight,clientHeight:list.clientHeight,lastVisible:!!lastRect&&lastRect.top>=listRect.top&&lastRect.bottom<=listRect.bottom,
+        messageCount:messageRows.length,messageFlexShrink:messageRows.every(row=>getComputedStyle(row).flexShrink==='0'),
+        messageScrolls:messageList.scrollHeight>messageList.clientHeight};
+    });
+    check(stressState.blocks>=100 && stressState.textareas>=100 && stressState.flexShrink==='0' &&
+      stressState.firstBlockHeight>=100 && stressState.firstTextareaHeight>=70 &&
+      stressState.lastTextareaHeight>=70 && stressState.scrollHeight>stressState.clientHeight &&
+      stressState.lastVisible && stressState.messageCount>=20 && stressState.messageFlexShrink && stressState.messageScrolls,
+      '100+ blocks remain readable, editable and independently scrollable ('+JSON.stringify(stressState)+')');
+    await page.screenshot({path:path.join(out, '4e-editor-long-message.png')});
+    await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelectorAll('.message .msg-main')[0].click());
+    await page.waitForFunction(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('.message.active .role')?.textContent==='我', {timeout:5000});
     await page.screenshot({path:path.join(out, '4b-editor-workbench.png')});
     const edited = await page.evaluate(() => {
       const s = document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot, area = s.querySelector('textarea');
@@ -171,8 +196,8 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     check(files.includes(path.basename(editedHtmlPath)), 'the editor exports the edited conversation as interactive HTML');
     const editedHtml = fs.readFileSync(editedHtmlPath, 'utf8');
     check(editedHtml.includes('Edited in workbench'), 'the HTML export uses the edited draft, not the original message');
-    check(editedHtml.includes('role="radio"') && editedHtml.includes('B. 2 倍'), 'the interactive DIL card and its controls survive the edited HTML export');
-    check(editedHtml.includes('ab-frame') && editedHtml.includes('化学渗透动态模拟'), 'the embedded AppBlock survives the edited HTML export');
+    check(editedHtml.includes('role="radio"') && (editedHtml.includes('B. 2 倍') || editedHtml.includes('B. 2x')), 'the interactive DIL card and its controls survive the edited HTML export');
+    check(editedHtml.includes('ab-frame') && (editedHtml.includes('化学渗透动态模拟') || editedHtml.includes('Diffusion simulator')), 'the embedded AppBlock survives the edited HTML export');
     await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-toggle"]').click());
     await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-kind"][data-kind="md"]').click());
     files = await waitDownload(3);
@@ -180,7 +205,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     check(files.includes(path.basename(editedMdPath)), 'the editor exports the edited Markdown');
     const editedMd = fs.readFileSync(editedMdPath, 'utf8');
     check(editedMd.includes('Edited in workbench') && !editedMd.includes('APPBLOCK:'), 'the Markdown export uses edited text and contains no internal AppBlock token');
-    check(editedMd.includes('B. 2 倍'), 'the Markdown export retains the card fallback content');
+    check(editedMd.includes('B. 2 倍') || editedMd.includes('B. 2x'), 'the Markdown export retains the card fallback content');
     await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-toggle"]').click());
     await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-kind"][data-kind="zip"]').click());
     files = await waitDownload(4);
@@ -190,7 +215,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     const zipNames = Object.keys(editedZip.files);
     const zipMarkdownFile = zipNames.find(name => name.endsWith('.md'));
     const zipMarkdown = zipMarkdownFile ? await editedZip.file(zipMarkdownFile).async('string') : '';
-    check(zipMarkdown.includes('Edited in workbench') && zipMarkdown.includes('B. 2 倍'), 'the edited ZIP contains the revised text and card fallback');
+    check(zipMarkdown.includes('Edited in workbench') && (zipMarkdown.includes('B. 2 倍') || zipMarkdown.includes('B. 2x')), 'the edited ZIP contains the revised text and card fallback');
     check(zipNames.some(name => name.toLowerCase().includes('card') && name.toLowerCase().endsWith('.png')), 'the edited ZIP retains the DIL card snapshot');
     const appBlockFile = zipNames.find(name => name.toLowerCase().includes('appblock') && name.toLowerCase().endsWith('.html'));
     check(!!appBlockFile, 'the edited ZIP retains the embedded AppBlock source');

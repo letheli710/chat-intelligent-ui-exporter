@@ -10,6 +10,7 @@
 - Localized editor interface across all 10 supported languages.
 
 ### Fixed
+- Prevent long messages with 100+ blocks from collapsing: message rows and editor blocks keep their intrinsic height inside independently scrollable columns.
 - Keep undo/redo availability synchronized with typing and prevent an older asynchronous preview from replacing a newer edit.
 - Strip internal AppBlock control tokens from plain Markdown exports.
 

@@ -102,3 +102,28 @@ test('live preview ignores an older render that finishes after a newer edit', as
     dom.window.close();
   }
 });
+
+test('long conversations keep message cards and editable blocks at usable heights', () => {
+  const {JSDOM} = require('../scripts/i18n-env.cjs');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {url:'https://chatgpt.com/c/editor-stress'});
+  const oldDocument = globalThis.document, oldMatchMedia = globalThis.matchMedia;
+  globalThis.document = dom.window.document;
+  globalThis.matchMedia = () => ({matches:false});
+  let instance;
+  try {
+    const markdown = Array.from({length:120}, (_,i)=>'Paragraph '+(i+1)+' — editable conversation content.').join('\n\n');
+    const draft = Editor.createDraft({url:'https://chatgpt.com/c/editor-stress',items:[{id:'long',role:'assistant',md:markdown}]});
+    instance = Editor.mount(draft,{renderPreview:()=>Promise.resolve('<!doctype html><html></html>')});
+    const host = dom.window.document.querySelector('[data-archive-owned="editor-workbench"]');
+    const style = host.shadowRoot.querySelector('style').textContent;
+    assert.match(style,/\.block\{flex:0 0 auto;/,'content blocks must not shrink inside the scrolling column');
+    assert.match(style,/\.message\{flex:0 0 auto;/,'message rows must keep their intrinsic height');
+    assert.equal(host.shadowRoot.querySelectorAll('.block').length,120);
+    assert.equal(host.shadowRoot.querySelectorAll('.block textarea').length,120);
+  } finally {
+    instance?.close();
+    globalThis.document = oldDocument;
+    globalThis.matchMedia = oldMatchMedia;
+    dom.window.close();
+  }
+});
