@@ -54,10 +54,10 @@ test('surface panels and connected steps are preserved in static and live cards'
   const raw=conversation('example');
   raw.mapping.b.message.metadata={model_dil_v2:{constants:{},code:String.raw`DIL.render(__dil.jsx("card",null,__dil.jsx("box",{background:"surface",border:{size:1,color:"#64748b55"},padding:3},__dil.jsx("math",{block:true,value:"x=1"}),__dil.jsx("caption",null,"Explanation")),__dil.jsx("list",{connector:"solid",marker:"number",gap:2},__dil.jsx("list-item",null,__dil.jsx("text",null,"First"),__dil.jsx("math",{block:true,value:"x=1"})),__dil.jsx("list-item",null,__dil.jsx("text",null,"Second")))))`}};
   const result=await runExport(raw,{html:'single'}),doc=new JSDOM(result.html).window.document,host=doc.querySelector('.card-host');
-  const check=root=>{const panel=root.querySelector('.box'),list=root.querySelector('.lst-connector');assert.equal(panel.style.background,'rgb(243, 243, 243)');assert.match(panel.getAttribute('style'),/border:1px solid #64748b55/);assert.equal(list.children.length,2);assert.equal(list.style.gap,'8px');};
+  const check=root=>{const panel=root.querySelector('.box'),list=root.querySelector('.lst-connector');assert.match(panel.getAttribute('style'),/background:var\(--dil-bg-surface,#f3f3f3\)/);assert.match(panel.getAttribute('style'),/border:1px solid #64748b55/);assert.equal(list.children.length,2);assert.equal(list.style.gap,'8px');};
   check(host.querySelector('.card-static'));
   const data=JSON.parse(doc.getElementById('export-data').textContent),dom=new JSDOM('<!doctype html><div id="root"></div>',{runScripts:'outside-only'});
   dom.window.eval(JSON.parse(doc.getElementById('dil-runtime').textContent));
-  dom.window.ChatExportDilRender.mountLive({frame:0,card:0,...data.messages[host.dataset.msg]},dom.window.document,{postMessage(){}});
+  dom.window.ChatExportDilRender.mountLive({frame:0,card:0,theme:true,...data.messages[host.dataset.msg]},dom.window.document,{postMessage(){}});
   check(dom.window.document.getElementById('root'));dom.window.close();
 });

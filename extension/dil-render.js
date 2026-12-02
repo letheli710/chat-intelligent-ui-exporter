@@ -693,7 +693,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   const ALIGN = {start:'flex-start', end:'flex-end', center:'center', stretch:'stretch', baseline:'baseline'};
   const safeCss = value => typeof value === 'string' && /^[\w#.,()%\s/+-]+$/.test(value) ? value : null;
   const cssLength = value => typeof value === 'number' ? `${value * 4}px` : /^[\d.]+(px|%|rem|em)?$/.test(String(value)) ? String(value) : null;
-  function boxStyle(p) {
+  function boxStyle(p, theme = false) {
     const s = [], length = v => typeof v === 'number' ? `${v * 4}px` : safeCss(v);
     for (const [prop, css] of [['maxWidth','max-width'],['width','width'],['minWidth','min-width'],['height','height'],['maxHeight','max-height'],['minHeight','min-height']]) {const v = p[prop] != null && (typeof p[prop] === 'number' ? `${p[prop]}px` : safeCss(p[prop]));if (v) s.push(`${css}:${v}`);}
     // size="10px" is a square (GPT-6.2 draws legend dots this way). Only a length counts: a
@@ -705,10 +705,13 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     if (p.radius != null) {const v = RADIUS[p.radius] ?? (p.radius === true ? RADIUS.md : cssLength(p.radius));if (v) s.push(`border-radius:${v}`);}
     if (p.border) {
       const border = typeof p.border === 'object' ? p.border : {}, n = Number(border.size);
-      const width = Number.isFinite(n) && n >= 0 && n <= 10 ? n : 1, color = safeCss(border.color) || 'rgba(13,13,13,.1)';
+      const width = Number.isFinite(n) && n >= 0 && n <= 10 ? n : 1, color = safeCss(border.color) || (theme ? 'var(--dil-border,rgba(13,13,13,.1))' : 'rgba(13,13,13,.1)');
       s.push(`border:${width}px solid ${color}`);
     }
-    if (p.background != null) {const v = BACKGROUND[p.background] ?? safeCss(p.background);if (v) s.push(`background:${v}`);}
+    if (p.background != null) {
+      const known = Object.prototype.hasOwnProperty.call(BACKGROUND, p.background), original = known ? BACKGROUND[p.background] : safeCss(p.background);
+      const v = theme && known ? `var(--dil-bg-${p.background},${original})` : original;if (v) s.push(`background:${v}`);
+    }
     if (p.align && ALIGN[p.align]) s.push(`align-items:${ALIGN[p.align]}`);
     if (p.justify && JUSTIFY[p.justify]) s.push(`justify-content:${JUSTIFY[p.justify]}`);
     if (p.clip) s.push('overflow:hidden');
@@ -790,10 +793,12 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     return out.join('');
   }
   const PALETTE = ['#3a83f7','#53b559','#ee7c37','#924ff7','#cf6194','#d2a02b'];
-  function chartSvg(p, pie) {
+  function chartSvg(p, pie, theme = false) {
     const {rows, xKey, series} = chartModel(p, pie), W = 640, H = Math.max(180, Math.min(480, Number(p.height) || 280));
-    const color = (s, i) => safeCss(s?.color) || safeCss(s?.fill) || PALETTE[i % PALETTE.length];
-    const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;height:auto" font-size="12" fill="#5d5d5d">${body}</svg>`;
+    const token = (name, fallback) => theme ? `var(--dil-${name},${fallback})` : fallback;
+    const seriesColor = i => token(`series-${i % PALETTE.length + 1}`, PALETTE[i % PALETTE.length]);
+    const color = (s, i) => safeCss(s?.color) || safeCss(s?.fill) || seriesColor(i);
+    const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;height:auto" font-size="12" fill="${token('chart-muted','#5d5d5d')}">${body}</svg>`;
     if (!rows.length || !series.length) return `<div class="widget">${escapeHtml(t('dil.chartEmptyHtml'))}</div>`;
     if (pie) {
       const s = series[0], values = rows.map(r => Math.max(0, Number(r[s.dataKey]) || 0)), total = values.reduce((a, b) => a + b, 0) || 1;
@@ -801,10 +806,10 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
       values.forEach((v, i) => {
         const next = angle + v / total * Math.PI * 2, large = next - angle > Math.PI ? 1 : 0;
         const [x1, y1, x2, y2] = [cx + r * Math.cos(angle), cy + r * Math.sin(angle), cx + r * Math.cos(next), cy + r * Math.sin(next)];
-        out += v >= total ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PALETTE[i % PALETTE.length]}"/>` : `<path d="M${cx} ${cy} L${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${PALETTE[i % PALETTE.length]}" stroke="#fff" stroke-width="2"/>`;
+        out += v >= total ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${seriesColor(i)}"/>` : `<path d="M${cx} ${cy} L${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${seriesColor(i)}" stroke="${token('chart-separator','#fff')}" stroke-width="2"/>`;
         angle = next;
       });
-      rows.forEach((row, i) => {out += `<rect x="${H + 24}" y="${24 + i * 22}" width="10" height="10" rx="2" fill="${PALETTE[i % PALETTE.length]}"/><text x="${H + 40}" y="${33 + i * 22}" fill="#0d0d0d">${escapeHtml(t('dil.pieItem', row[xKey], formatNumber(values[i]) + (s.valueSuffix || ''), Math.round(values[i] / total * 100)))}</text>`;});
+      rows.forEach((row, i) => {out += `<rect x="${H + 24}" y="${24 + i * 22}" width="10" height="10" rx="2" fill="${seriesColor(i)}"/><text x="${H + 40}" y="${33 + i * 22}" fill="${token('chart-text','#0d0d0d')}">${escapeHtml(t('dil.pieItem', row[xKey], formatNumber(values[i]) + (s.valueSuffix || ''), Math.round(values[i] / total * 100)))}</text>`;});
       return svg(out);
     }
     const line = p.showDots === true || series.some(s => s.type === 'line' || s.chartType === 'line');
@@ -814,7 +819,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     min = Math.floor(min / step) * step;max = Math.ceil(max / step) * step;
     const L = 48, R = 12, T = 30, B = 30, plotW = W - L - R, plotH = H - T - B, y = v => T + (max - v) / (max - min) * plotH, band = plotW / rows.length;
     let out = '';
-    for (let v = min; v <= max + step / 2; v += step) out += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="rgba(13,13,13,${Math.abs(v) < step / 1e6 ? '.25' : '.08'})"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(formatNumber(v))}</text>`;
+    for (let v = min; v <= max + step / 2; v += step) out += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${Math.abs(v) < step / 1e6 ? token('chart-zero','rgba(13,13,13,.25)') : token('chart-grid','rgba(13,13,13,.08)')}"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(formatNumber(v))}</text>`;
     const every = Math.ceil(rows.length / 12);
     rows.forEach((row, i) => {if (i % every === 0) out += `<text x="${(L + band * (i + .5)).toFixed(1)}" y="${H - 10}" text-anchor="middle">${escapeHtml(String(row[xKey] ?? ''))}</text>`;});
     series.forEach((s, si) => {
@@ -826,7 +831,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         const group = band * .7, w = group / series.length;
         rows.forEach((row, i) => {const v = Number(row[s.dataKey]) || 0, top = y(Math.max(v, 0)), bottom = y(Math.min(v, 0));out += `<rect x="${(L + band * i + (band - group) / 2 + w * si).toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(1, w - 2).toFixed(1)}" height="${Math.max(1, bottom - top).toFixed(1)}" rx="2" fill="${color(s, si)}"/>`;});
       }
-      out += `<rect x="${L + si * 120}" y="6" width="10" height="10" rx="2" fill="${color(s, si)}"/><text x="${L + si * 120 + 16}" y="15" fill="#0d0d0d">${escapeHtml(s.label || s.dataKey)}</text>`;
+      out += `<rect x="${L + si * 120}" y="6" width="10" height="10" rx="2" fill="${color(s, si)}"/><text x="${L + si * 120 + 16}" y="15" fill="${token('chart-text','#0d0d0d')}">${escapeHtml(s.label || s.dataKey)}</text>`;
     });
     return svg(out);
   }
@@ -857,17 +862,17 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'input': case 'textarea': return `<span class="input${node.type === 'textarea' ? ' input-area' : ''}">${escapeHtml(p.value || p.placeholder || '')}</span>`;
         case 'date-picker': return `<span class="select date"${p.block ? ' style="display:flex;width:100%"' : ''}><span class="icon c-secondary">${ICON_SVG.calendar ? iconSvg(ICON_SVG.calendar) : ''}</span><span>${escapeHtml(dateText(p.value, p.placeholder))}</span></span>`;
         // A carousel is a strip of items at their own width; the card shows the first ones, as ChatGPT does.
-        case 'carousel': return `<div class="carousel"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
-        case 'carousel-item': return `<div class="carousel-item"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'carousel': return `<div class="carousel"${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
+        case 'carousel-item': return `<div class="carousel-item"${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
         // A flow is a grid (a "bento" of tiles); its items span columns.
-        case 'flow': return `<div class="grid flow"${boxStyle({columns:2, ...p})}>${kids({...ctx, inline:false})}</div>`;
-        case 'flow-item': return `<div class="grid-item"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'flow': return `<div class="grid flow"${boxStyle({columns:2, ...p}, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
+        case 'flow-item': return `<div class="grid-item"${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
         case 'spacer': return '<div style="flex:1 1 auto"></div>';
-        case 'col': return `<div class="box"${live && p.gap == null ? ' data-auto-spacing="1"' : ''}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'col': return `<div class="box"${live && p.gap == null ? ' data-auto-spacing="1"' : ''}${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
         // A form with direction:"row" keeps its input and submit button on one line.
-        case 'form': return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'form': return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
         // A clickable panel (a folding section's header) is a box; direction:"row" keeps its title and chevron on one line.
-        case 'pressable': return `<div class="box${p.direction === 'row' ? ' dir-row' : ''}"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'pressable': return `<div class="box${p.direction === 'row' ? ' dir-row' : ''}"${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
         case 'favicon': return '';
         case 'cite': if (p.file) return `<span class="cite">${escapeHtml(p.file)}</span>`;return (Array.isArray(p.items) ? p.items : []).slice(0, 1).map(i => `<span class="cite">${escapeHtml(i.label)}${p.items.length > 1 ? ` +${p.items.length - 1}` : ''}</span>`).join('');
         case 'writing-block': return `<pre class="codeblk">${escapeHtml(String(p.value ?? '').trim())}</pre>`;
@@ -880,11 +885,11 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'radio': {const on = ctx.radio !== undefined && String(p.value) === ctx.radio;return `<div class="cb"><span class="rb${on ? ' on' : ''}">${on ? '<span class="rb-dot"></span>' : ''}</span><span>${inline()}</span></div>`;}
         case 'divider': return '<hr class="hr"/>';
         case 'code-block': return `<pre class="codeblk"><code>${escapeHtml(String(p.value ?? '').replace(/^\n+|\n+$/g, ''))}</code></pre>`;
-        case 'card': return `<div class="card"${boxStyle(p)}>${kids()}</div>`;
+        case 'card': return `<div class="card"${boxStyle(p, opts.theme)}>${kids()}</div>`;
         case 'box': case 'row': case 'grid': case 'grid-item': {
           // An empty box is a bar segment or swatch: fill the row's height.
           const fill = !(node.children || []).some(c => c != null && c !== false && c !== '') && p.height == null && p.size == null ? ' data-fill="1"' : '';
-          return `<div class="${node.type}"${node.type === 'box' && live && p.gap == null ? ' data-auto-spacing="1"' : ''}${fill}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+          return `<div class="${node.type}"${node.type === 'box' && live && p.gap == null ? ' data-auto-spacing="1"' : ''}${fill}${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
         }
         case 'table': return `<table class="tbl"><tbody>${kids({...ctx, table:'rows'})}</tbody></table>`;
         case 'table-row': return `<tr>${kids({...ctx, table:'cells'})}</tr>`;
@@ -892,7 +897,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'list': {
           const tag = p.marker === 'number' ? 'ol' : 'ul';
           // The connected variant is a stepper, not an ordinary numbered list.
-          if (live && tag === 'ol' && p.connector === 'solid') return `<ol class="lst lst-connector"${boxStyle(p)}>${kids()}</ol>`;
+          if (live && tag === 'ol' && p.connector === 'solid') return `<ol class="lst lst-connector"${boxStyle(p, opts.theme)}>${kids()}</ol>`;
           return `<${tag} class="lst">${kids()}</${tag}>`;
         }
         case 'list-item': return `<li>${kids({...ctx, inline:false})}</li>`;
@@ -909,8 +914,8 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
           return `<div class="slider"><div class="slider-thumb" style="left:calc(2px + (100% - 24px) * ${(pct / 100).toFixed(4)})"></div></div>${marksHtml(p)}`;}
         case 'segmented-control': return `<div class="seg${p.block ? ' seg-block' : ''}">${(Array.isArray(p.options) ? p.options : []).map(o => {const value = o && typeof o === 'object' ? o.value : o;return `<span class="seg-opt${value === p.value ? ' on' : ''}">${escapeHtml(optionLabel([o], value))}</span>`;}).join('')}</div>`;
         case 'select': return `<span class="select"><span>${escapeHtml(optionLabel(p.options, p.value))}</span><span class="c-secondary">▾</span></span>`;
-        case 'chart': return chartSvg(p, false);
-        case 'pie-chart': return chartSvg(p, true);
+        case 'chart': return chartSvg(p, false, opts.theme);
+        case 'pie-chart': return chartSvg(p, true, opts.theme);
         case 'image': {
           // Remote images cannot be loaded offscreen: the panel downloads them first and passes
           // a data URL (props.data); without one, a placeholder of the image's own size keeps the layout.
@@ -992,8 +997,8 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'button': return `<button type="button" class="${btnClass(p)}"${on(p, 'onClick')}${p.submit ? ' data-submit=""' : ''}${p.disabled ? ' disabled=""' : ''}>${inline()}</button>`;
         // Not a <form>: the card frame's sandbox blocks form submission, so its onSubmit is called
         // directly, from a submit button or Enter in one of its inputs.
-        case 'form': {const sub = p.__on && Number.isInteger(p.__on.onSubmit) ? ` data-form="${p.__on.onSubmit}"` : '';return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${sub}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;}
-        case 'pressable': return `<div class="box pressable${p.direction === 'row' ? ' dir-row' : ''}" role="button" tabindex="0"${on(p, 'onClick')}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'form': {const sub = p.__on && Number.isInteger(p.__on.onSubmit) ? ` data-form="${p.__on.onSubmit}"` : '';return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${sub}${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;}
+        case 'pressable': return `<div class="box pressable${p.direction === 'row' ? ' dir-row' : ''}" role="button" tabindex="0"${on(p, 'onClick')}${boxStyle(p, opts.theme)}>${kids({...ctx, inline:false})}</div>`;
         case 'input': return `<input type="text" class="input"${on(p, 'onChange')} value="${escapeHtml(p.value ?? '')}" placeholder="${escapeHtml(p.placeholder ?? '')}"/>`;
         case 'textarea': return `<textarea class="input input-area"${on(p, 'onChange')} placeholder="${escapeHtml(p.placeholder ?? '')}">${escapeHtml(p.value ?? '')}</textarea>`;
         // One day ("2026-11-24") is a date input that works; a range stays as drawn text.
@@ -1005,7 +1010,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'chart': case 'pie-chart': {
           const pie = node.type === 'pie-chart', {rows, xKey, series} = chartModel(p, pie), cells = (tag, values) => `<tr>${values.map(v => `<${tag}>${escapeHtml(v ?? '')}</${tag}>`).join('')}</tr>`;
           const data = rows.length && series.length ? `<details class="chart-data"><summary>${escapeHtml(t('dil.chartData'))}</summary><table class="tbl"><tbody>${cells('th', [xKey, ...series.map(s => s.label || s.dataKey)])}${rows.map(r => cells('td', [r[xKey], ...series.map(s => `${formatNumber(r[s.dataKey])}${s.valueSuffix || ''}`)])).join('')}</tbody></table></details>` : '';
-          return chartSvg(p, pie) + data;
+          return chartSvg(p, pie, opts.theme) + data;
         }
         default: return undefined;
       }
@@ -1041,6 +1046,21 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
 .dil-toast{position:fixed;left:50%;bottom:8px;z-index:5;max-width:92%;transform:translateX(-50%);padding:6px 14px;border-radius:9999px;background:#0d0d0d;color:#fff;font-size:13px;line-height:18px;box-shadow:0 2px 10px rgba(0,0,0,.2)}
 .chart-data{margin-top:4px;font-size:13px;color:#5d5d5d}.chart-data summary{cursor:pointer}.chart-data .tbl{font-size:13px}
 .ab-frame{display:block;width:100%;height:480px;border:0;border-radius:12px;background:#fff}`;
+  // Used only by standalone HTML and its live frames, never by card PNG capture.
+  const HTML_THEME_CSS = `:root{color-scheme:light dark;--dil-border:rgba(13,13,13,.1);--dil-bg-surface:#f3f3f3;--dil-bg-surface-primary:#fff;--dil-bg-surface-secondary:#f9f9f9;--dil-bg-surface-tertiary:#f3f3f3;--dil-bg-surface-elevated:#fff;--dil-bg-success:#def3e5;--dil-bg-danger:#fff0f0;--dil-bg-warning:#fdf5f1;--dil-bg-info:#e8f1fe;--dil-chart-muted:#5d5d5d;--dil-chart-text:#0d0d0d;--dil-chart-grid:rgba(13,13,13,.08);--dil-chart-zero:rgba(13,13,13,.25);--dil-chart-separator:#fff;${PALETTE.map((c,i)=>`--dil-series-${i+1}:${c}`).join(';')}}
+@media screen and (prefers-color-scheme:dark){:root{--dil-border:rgba(255,255,255,.15);--dil-bg-surface:#303030;--dil-bg-surface-primary:#0e0e0e;--dil-bg-surface-secondary:#0e0e0e;--dil-bg-surface-tertiary:#212121;--dil-bg-surface-elevated:#212121;--dil-bg-success:#1d4030;--dil-bg-danger:#4d252b;--dil-bg-warning:#4a351b;--dil-bg-info:#203b59;--dil-chart-muted:#c2c2c2;--dil-chart-text:#ededed;--dil-chart-grid:rgba(255,255,255,.12);--dil-chart-zero:rgba(255,255,255,.34);--dil-chart-separator:#212121;--dil-series-1:#78aaff;--dil-series-2:#70cf84;--dil-series-3:#f7a86c;--dil-series-4:#b89aff;--dil-series-5:#ee9bc0;--dil-series-6:#eac15b}
+.dil-root.live{color:#ededed}.dil-root.live .card{background:#212121;border-color:var(--dil-border)}
+.dil-root.live .c-secondary,.dil-root.live .caption,.dil-root.live .slider-marks,.dil-root.live .chart-data{color:#cdcdcd}.dil-root.live .c-tertiary{color:#afafaf}
+.dil-root.live .c-success{color:#80d895}.dil-root.live .c-danger{color:#ff9299}.dil-root.live .c-warning{color:#f4bd76}.dil-root.live .c-accent,.dil-root.live .c-info,.dil-root.live a.link{color:#90bfff}
+.dil-root.live .badge,.dil-root.live .cite,.dil-root.live .seg-opt.on{background:#414141;color:#ededed}.dil-root.live .b-success{background:#1d4030;color:#a1e4ad}.dil-root.live .b-danger{background:#4d252b;color:#ffb0b5}.dil-root.live .b-warning{background:#4a351b;color:#fbd29c}.dil-root.live .b-info,.dil-root.live .b-accent{background:#203b59;color:#acd2ff}
+.dil-root.live .btn:not(.btn-secondary):not(.btn-outline):not(.btn-ghost){background:#ededed;color:#171717}.dil-root.live .btn-secondary{background:#414141;color:#ededed}.dil-root.live .btn-outline,.dil-root.live .btn-ghost{color:#ededed;border-color:rgba(255,255,255,.22)}.dil-root.live .btn-outline{background:#303030}.dil-root.live .btn-ghost{background:transparent}.dil-root.live .btn-tone-secondary{color:#c6c6c6}
+.dil-root.live .select,.dil-root.live .select-input,.dil-root.live .input{background:#303030;border-color:rgba(255,255,255,.2);color:#ededed}.dil-root.live .input::placeholder{color:#aaa}.dil-root.live .seg-opt{color:#bdbdbd}.dil-root.live .slider,.dil-root.live .slider-input{background:rgba(255,255,255,.12)}
+.dil-root.live .cb-box,.dil-root.live .rb{border-color:#aaa}.dil-root.live .cb-box.on{background:#ededed;border-color:#ededed;color:#171717}.dil-root.live .rb.on{border-color:#ededed}.dil-root.live .rb-dot{background:#ededed}
+.dil-root.live .hr,.dil-root.live .tbl th,.dil-root.live .tbl td{border-color:var(--dil-border)}.dil-root.live .lst-connector>li:not(:last-child)::after{background:#555}.dil-root.live .bq{border-color:#555;color:#bdbdbd}
+.dil-root.live .codeblk,.dil-root.live code,.dil-root.live .img-ph{background:#373737;color:#ededed}.dil-root.live .widget,.dil-root.live .img{border-color:#666;color:#bdbdbd}.dil-root.live .cite-list{background:#303030;border-color:var(--dil-border)}.dil-root.live .pressable:hover{background:rgba(255,255,255,.06)}.dil-root.live .ab-frame{background:#0e0e0e}
+.dil-root.live :focus-visible{outline:2px solid #90bfff;outline-offset:2px}
+}
+@media print{:root{color-scheme:light}}`;
   // LaTeX to MathML Core, which Chrome draws natively. The source stays in an annotation, so
   // copying and searching still find it. Returns null for input it cannot read (the caller
   // shows the source); an unknown command keeps its name.
@@ -1233,11 +1253,11 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     });
     if (parent !== window) parent.postMessage({type:'ab:ready'}, '*');
   });
-  function appBlockFrameHtml(block) {
-    const script = `<script>(${APPBLOCK_BIND})();(${APPBLOCK_SIZE})();</script>`, html = standaloneHtml(block);
+  function appBlockFrameHtml(block, theme = false) {
+    const script = `<script>(${APPBLOCK_BIND})();(${APPBLOCK_SIZE})();</script>`, html = standaloneHtml(block, {theme});
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, m => m + script) : script + html;
   }
-  const appBlockFrame = (block, invocationId) => `<iframe class="ab-frame" title="${escapeHtml(block.title || t('dil.app'))}"${invocationId ? ` data-invocation="${escapeHtml(invocationId)}"` : ''} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="${escapeHtml(appBlockFrameHtml(block))}"></iframe>`;
+  const appBlockFrame = (block, invocationId, theme = false) => `<iframe class="ab-frame" title="${escapeHtml(block.title || t('dil.app'))}"${invocationId ? ` data-invocation="${escapeHtml(invocationId)}"` : ''} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="${escapeHtml(appBlockFrameHtml(block, theme))}"></iframe>`;
   // A card's bind prop, as evaluate keeps it in the HTML export:
   // {name: {__appBlockBindEntry:'value', value:JSON text} | {__appBlockBindEntry:'callback', handler:n}}.
   function bindingsOf(bind, handlers = []) {
@@ -1283,12 +1303,12 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         openUrl:url => {if (safeUrl(url)) win.open(safeUrl(url), '_blank', 'noopener');}
       }, {get:(target, key) => key in target ? target[key] : (...args) => typeof args[0] === 'string' ? toast(t('dil.wouldRun', String(key))) : undefined})};
     const toast = text => {const t = doc.createElement('div');t.className = 'dil-toast';t.setAttribute('role', 'status');t.textContent = text;doc.querySelectorAll('.dil-toast').forEach(n => n.remove());doc.body.append(t);win.setTimeout(() => t.remove(), 3000);};
-    const style = doc.createElement('style');style.textContent = `${init.mathCss || ''}\n${cardCss()}\n${LIVE_CSS.replace('__CJK__', fonts())}`;doc.head.append(style);
+    const style = doc.createElement('style');style.textContent = `${init.mathCss || ''}\n${cardCss()}\n${LIVE_CSS.replace('__CJK__', fonts())}\n${init.theme ? HTML_THEME_CSS : ''}`;doc.head.append(style);
     const root = doc.getElementById('root') || doc.body.appendChild(doc.createElement('div'));
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
-    const opts = {live:true, image:src => init.images?.[src] || null, math:(tex, display) => init.math?.[JSON.stringify([tex, display])] || mathml(tex, display), widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id);}};
+    const opts = {live:true, theme:!!init.theme, image:src => init.images?.[src] || null, math:(tex, display) => init.math?.[JSON.stringify([tex, display])] || mathml(tex, display), widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, !!init.theme);}};
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function postBindings(only) {
       for (const f of only ? [only] : appFrames()) {
@@ -1640,9 +1660,11 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const viz = `--viz-text:#0d0d0d;--viz-sub:#5d5d5d;--viz-muted:#8f8f8f;--viz-border:rgba(13,13,13,.15);--viz-card:#fff;--viz-bg:#fff;--viz-accent:#3a83f7;--viz-accent-bg:#e8f1fe;${PALETTE.map((c, i) => `--viz-series-${i + 1}:${c}`).join(';')}`;
     return `:root{${viz}}*,::before,::after{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#0d0d0d}${out.join('')}`;
   })();
-  function standaloneHtml(block) {
-    const style = `<style data-exporter="tailwind-lite">${TAILWIND_LITE}</style>`;
-    if (/<html[\s>]/i.test(block.content)) return /<head[^>]*>/i.test(block.content) ? block.content.replace(/<head[^>]*>/i, m => m + style) : block.content;
+  // AppBlock defaults are opt-in for HTML export; previews/PDF keep their light capture.
+  const APPBLOCK_THEME_CSS = `:root{color-scheme:light dark}@media screen and (prefers-color-scheme:dark){:root{--viz-text:#ededed;--viz-sub:#cdcdcd;--viz-muted:#afafaf;--viz-border:rgba(255,255,255,.15);--viz-card:#212121;--viz-bg:#0e0e0e;--viz-accent:#90bfff;--viz-accent-bg:#203b59;--viz-series-1:#78aaff;--viz-series-2:#70cf84;--viz-series-3:#f7a86c;--viz-series-4:#b89aff;--viz-series-5:#ee9bc0;--viz-series-6:#eac15b}body{color:#ededed;background:#0e0e0e}}@media print{:root{color-scheme:light}}`;
+  function standaloneHtml(block, {theme = false} = {}) {
+    const style = `<style data-exporter="tailwind-lite">${TAILWIND_LITE}${theme ? APPBLOCK_THEME_CSS : ''}</style>`;
+    if (/<html[\s>]/i.test(block.content)) return /<head[^>]*>/i.test(block.content) ? block.content.replace(/<head[^>]*>/i, m => m + style) : theme ? block.content.replace(/<html[^>]*>/i, m => m + `<head>${style}</head>`) : block.content;
     return `<!doctype html>\n<html lang="zh">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>${escapeHtml(block.title)}</title>\n${style}\n</head>\n<body>\n${block.content}\n</body>\n</html>\n`;
   }
   // AppBlock preview: runs inside the AppBlock's own frame before its scripts.
@@ -1766,7 +1788,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
   const api = {evaluate, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
-    get LIVE_CSS() {return LIVE_CSS.replace('__CJK__', fonts());}, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
+    get LIVE_CSS() {return LIVE_CSS.replace('__CJK__', fonts());}, HTML_THEME_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
   root.ChatExportDilRender = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

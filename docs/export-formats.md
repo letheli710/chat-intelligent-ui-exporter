@@ -59,7 +59,7 @@ What could not be saved in full is listed at the end of `conversation.md`. With 
 
 ## HTML page
 
-A page that looks like ChatGPT (its own styles, no OpenAI CSS, fonts or logo), complete and ready to open.
+A page that looks like ChatGPT (its own styles, no OpenAI CSS, fonts or logo), complete and ready to open. It follows the viewer's system light or dark appearance, including when that preference changes while the page is open; printing stays light. Images, captured previews, map tiles and embedded apps with their own fixed colors are kept as authored and may not change appearance.
 
 - **Text**: headings, lists, tables, code blocks with *Copy*, quotes and images. Formulas use the browser's own MathML, with the LaTeX source kept inside, so copy and search find it. Your questions appear as speech bubbles, attachments as file cards.
 - **Cards run again.** Each card runs its program in a sandboxed frame, starting from its **default state** (ChatGPT does not save what you clicked). Tabs, sliders, menus, date pickers, radio buttons, checkboxes, sections and buttons all work, carousels scroll sideways, and cards in the same answer share their state. *Copy* buttons copy; buttons that would send a new message in ChatGPT show what they would have sent. Charts can show their data as a table. A static copy of each card is kept in the page for printing, or if scripts are off.
