@@ -662,7 +662,7 @@
   const CARD_CSS = `.dil-root{display:block;width:700px;padding:10px;box-sizing:border-box;font:16px/26px -apple-system,"Segoe UI",__CJK__,system-ui,sans-serif;color:#0d0d0d;background:#fff}
 .dil-root *{box-sizing:border-box;overflow-wrap:anywhere}.dil-root p{margin:0}
 .card{display:flex;flex-direction:column;gap:12px;border:1px solid rgba(13,13,13,.1);border-radius:16px;padding:12px;background:#fff}
-.box{display:flex;flex-direction:column;min-width:0}.box.dir-row{flex-direction:row}.box.form-row{flex-direction:row;align-items:center;gap:8px}.box.form-row>.input{flex:1 1 auto;min-width:0}.btn-disabled,.btn[disabled]{opacity:.5;cursor:default}.row{display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0}
+.box{display:flex;flex-direction:column;min-width:0}.box.dir-row{flex-direction:row}.box.form-row{flex-direction:row;align-items:center;gap:8px}.box.form-row>.input{flex:1 1 auto;min-width:0}.btn-disabled,.btn[disabled]{opacity:.5;cursor:default}.row{display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0}.row.dir-col{flex-direction:column;align-items:stretch}
 .carousel{display:flex;flex-direction:row;gap:12px;overflow:hidden;min-width:0}.carousel-item{flex:none;display:flex;flex-direction:column;min-width:0;max-width:100%}mark{background:rgba(2,133,255,.13);color:inherit;border-radius:3px;padding:0 1px}
 .grid{display:grid;gap:8px}.flow{grid-auto-rows:1fr}[data-fill]{align-self:stretch}.grid-item{display:flex;flex-direction:column;min-width:0}.grid-item>*{flex:1 1 auto}
 .fs-2xs{font-size:11px;line-height:14px}.fs-xs{font-size:12px;line-height:16px}.fs-sm{font-size:14px;line-height:20px}.fs-md{font-size:16px;line-height:26px}.fs-lg{font-size:18px;line-height:28px}.fs-xl{font-size:20px;line-height:28px}
@@ -880,7 +880,9 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'box': case 'row': case 'grid': case 'grid-item': {
           // An empty box is a bar segment or swatch: fill the row's height.
           const fill = !(node.children || []).some(c => c != null && c !== false && c !== '') && p.height == null && p.size == null ? ' data-fill="1"' : '';
-          return `<div class="${node.type}"${fill}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+          // direction turns a box sideways (a stacked bar's segments) or a row upright.
+          const dir = String(p.direction ?? '').toLowerCase(), turn = node.type === 'row' ? (/^(col|column|vertical)$/.test(dir) ? ' dir-col' : '') : node.type === 'box' && /^(row|horizontal)$/.test(dir) ? ' dir-row' : '';
+          return `<div class="${node.type}${turn}"${fill}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
         }
         case 'table': return `<table class="tbl"><tbody>${kids({...ctx, table:'rows'})}</tbody></table>`;
         case 'table-row': return `<tr>${kids({...ctx, table:'cells'})}</tr>`;
