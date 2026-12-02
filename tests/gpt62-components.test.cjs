@@ -56,8 +56,17 @@ test('connected numbered lists render as steppers without changing regular lists
   assert.equal(doc.defaultView.getComputedStyle(list.querySelector('.math-block')).paddingTop,'28px');
   assert.match(render.LIVE_CSS,/lst-connector>li:not\(:last-child\)::after/);
 });
-test('security icons use bundled vectors in HTML, snapshots, and the exported runtime',()=>{
-  const names=['shield-alert','lock-keyhole','message-square-warning','file-warning','database-zap','server-crash','lock-open'];
+test('every bundled Lucide icon resolves to its vector',()=>{
+  const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'../node_modules/lucide-static/icons');
+  const files=fs.readdirSync(dir).filter(f=>f.endsWith('.svg'));assert.ok(files.length>2000);
+  for(const file of files){
+    const name=file.slice(0,-4),node={type:'icon',props:{name,size:'xl',color:'secondary'},children:[]};
+    const source=fs.readFileSync(path.join(dir,file),'utf8').replace(/^[\s\S]*?<svg[^>]*>/,'').replace(/<\/svg>[\s\S]*$/,'').replace(/\s*\n\s*/g,'').replace(/\s*\/>/g,'/>');
+    assert.ok(render.toHtml(node,{live:true}).includes(source),name);
+  }
+});
+test('icons render in snapshots and the exported runtime',()=>{
+  const names=['message-square-warning','file-warning','air-vent','accessibility','lock-open'];
   const {JSDOM}=require('../scripts/i18n-env.cjs'),dom=new JSDOM('<!doctype html>',{runScripts:'outside-only'});
   dom.window.eval(render.source());
   for(const name of names){
@@ -65,6 +74,10 @@ test('security icons use bundled vectors in HTML, snapshots, and the exported ru
     for(const out of [render.toHtml(node),render.toHtml(node,{live:true}),dom.window.ChatExportDilRender.toHtml(node,{live:true})]){
       assert.match(out,/<svg\b/);assert.doesNotMatch(out,/<circle cx="12" cy="12" r="3" fill="currentColor"\s*\/>/,name);
     }
+  }
+  for(const name of ['not-a-lucide-icon','constructor','__proto__']){
+    const out=render.toHtml({type:'icon',props:{name},children:[]},{live:true});
+    assert.match(out,/<circle cx="12" cy="12" r="3" fill="currentColor"\s*\/>/,name);
   }
   dom.window.close();
 });
