@@ -25,10 +25,10 @@ Broken $a}b$.`;
     assert.equal(doc.querySelector('.md math annotation').textContent, 'x^2');
     assert.ok(doc.querySelector('code.tex'));
     assert.equal(doc.querySelector('.md a[href^="javascript:"]'), null);
+    assert.equal(doc.getElementById('katex-style'), null);
     const style = doc.querySelector('head style').textContent;
-    assert.equal(style, '');
     assert.doesNotMatch(style, /url\(fonts\//);
-    assert.match(doc.querySelectorAll('head style')[1].textContent, /@media screen and \(max-width:600px\)\{\.page\{padding-left:4px;padding-right:4px\}\}/);
+    assert.match(style, /@media screen and \(max-width:600px\)\{\.page\{padding-left:4px;padding-right:4px\}\}/);
   }
 });
 
@@ -43,7 +43,7 @@ test('card text widths and native MathML survive live hydration', async () => {
   const data=JSON.parse(doc.getElementById('export-data').textContent), host=doc.querySelector('.card-host'), m=data.messages[host.dataset.msg];
   const dom=new JSDOM('<!doctype html><div id="root"></div>',{runScripts:'outside-only'});
   dom.window.eval(JSON.parse(doc.getElementById('dil-runtime').textContent));
-  dom.window.ChatExportDilRender.mountLive({frame:0,card:0,...m,mathCss:doc.getElementById('katex-style').textContent},dom.window.document,{postMessage(){}});
+  dom.window.ChatExportDilRender.mountLive({frame:0,card:0,...m},dom.window.document,{postMessage(){}});
   assert.ok(dom.window.document.querySelector('#root math annotation'));
   assert.equal(dom.window.document.querySelector('#root p').style.width,'45px');
   assert.doesNotMatch(dom.window.document.head.textContent,/data:font\/woff2;base64,/);

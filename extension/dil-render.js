@@ -704,7 +704,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     else if (p.padding && typeof p.padding === 'object') s.push(`padding:${(p.padding.y ?? p.padding.top ?? 0) * 4}px ${(p.padding.x ?? p.padding.right ?? 0) * 4}px`);
     if (p.radius != null) {const v = RADIUS[p.radius] ?? (p.radius === true ? RADIUS.md : cssLength(p.radius));if (v) s.push(`border-radius:${v}`);}
     if (p.border) {
-      const border = typeof p.border === 'object' ? p.border : {}, n = Number(border.size);
+      const border = typeof p.border === 'object' ? p.border : {}, n = border.size != null && border.size !== '' && typeof border.size !== 'boolean' ? Number(border.size) : NaN;
       const width = Number.isFinite(n) && n >= 0 && n <= 10 ? n : 1, color = safeCss(border.color) || (theme ? 'var(--dil-border,rgba(13,13,13,.1))' : 'rgba(13,13,13,.1)');
       s.push(`border:${width}px solid ${color}`);
     }
@@ -1054,7 +1054,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
 .dil-root.live .c-success{color:#80d895}.dil-root.live .c-danger{color:#ff9299}.dil-root.live .c-warning{color:#f4bd76}.dil-root.live .c-accent,.dil-root.live .c-info,.dil-root.live a.link{color:#90bfff}
 .dil-root.live .badge,.dil-root.live .cite,.dil-root.live .seg-opt.on{background:#414141;color:#ededed}.dil-root.live .b-success{background:#1d4030;color:#a1e4ad}.dil-root.live .b-danger{background:#4d252b;color:#ffb0b5}.dil-root.live .b-warning{background:#4a351b;color:#fbd29c}.dil-root.live .b-info,.dil-root.live .b-accent{background:#203b59;color:#acd2ff}
 .dil-root.live .btn:not(.btn-secondary):not(.btn-outline):not(.btn-ghost){background:#ededed;color:#171717}.dil-root.live .btn-secondary{background:#414141;color:#ededed}.dil-root.live .btn-outline,.dil-root.live .btn-ghost{color:#ededed;border-color:rgba(255,255,255,.22)}.dil-root.live .btn-outline{background:#303030}.dil-root.live .btn-ghost{background:transparent}.dil-root.live .btn-tone-secondary{color:#c6c6c6}
-.dil-root.live .select,.dil-root.live .select-input,.dil-root.live .input{background:#303030;border-color:rgba(255,255,255,.2);color:#ededed}.dil-root.live .input::placeholder{color:#aaa}.dil-root.live .seg-opt{color:#bdbdbd}.dil-root.live .slider,.dil-root.live .slider-input{background:rgba(255,255,255,.12)}
+.dil-root.live .select,.dil-root.live .select-input,.dil-root.live .input{background:#303030;border-color:rgba(255,255,255,.2);color:#ededed}.dil-root.live .input::placeholder{color:#aaa}.dil-root.live .seg-opt{color:#bdbdbd}.dil-root.live button.seg-opt:not(.on):hover{color:#ededed}.dil-root.live .slider,.dil-root.live .slider-input{background:rgba(255,255,255,.12)}
 .dil-root.live .cb-box,.dil-root.live .rb{border-color:#aaa}.dil-root.live .cb-box.on{background:#ededed;border-color:#ededed;color:#171717}.dil-root.live .rb.on{border-color:#ededed}.dil-root.live .rb-dot{background:#ededed}
 .dil-root.live .hr,.dil-root.live .tbl th,.dil-root.live .tbl td{border-color:var(--dil-border)}.dil-root.live .lst-connector>li:not(:last-child)::after{background:#555}.dil-root.live .bq{border-color:#555;color:#bdbdbd}
 .dil-root.live .codeblk,.dil-root.live code,.dil-root.live .img-ph{background:#373737;color:#ededed}.dil-root.live .widget,.dil-root.live .img{border-color:#666;color:#bdbdbd}.dil-root.live .cite-list{background:#303030;border-color:var(--dil-border)}.dil-root.live .pressable:hover{background:rgba(255,255,255,.06)}.dil-root.live .ab-frame{background:#0e0e0e}
@@ -1303,12 +1303,12 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         openUrl:url => {if (safeUrl(url)) win.open(safeUrl(url), '_blank', 'noopener');}
       }, {get:(target, key) => key in target ? target[key] : (...args) => typeof args[0] === 'string' ? toast(t('dil.wouldRun', String(key))) : undefined})};
     const toast = text => {const t = doc.createElement('div');t.className = 'dil-toast';t.setAttribute('role', 'status');t.textContent = text;doc.querySelectorAll('.dil-toast').forEach(n => n.remove());doc.body.append(t);win.setTimeout(() => t.remove(), 3000);};
-    const style = doc.createElement('style');style.textContent = `${init.mathCss || ''}\n${cardCss()}\n${LIVE_CSS.replace('__CJK__', fonts())}\n${init.theme ? HTML_THEME_CSS : ''}`;doc.head.append(style);
+    const style = doc.createElement('style');style.textContent = `${cardCss()}\n${LIVE_CSS.replace('__CJK__', fonts())}\n${init.theme ? HTML_THEME_CSS : ''}`;doc.head.append(style);
     const root = doc.getElementById('root') || doc.body.appendChild(doc.createElement('div'));
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
-    const opts = {live:true, theme:!!init.theme, image:src => init.images?.[src] || null, math:(tex, display) => init.math?.[JSON.stringify([tex, display])] || mathml(tex, display), widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, !!init.theme);}};
+    const opts = {live:true, theme:!!init.theme, image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, !!init.theme);}};
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function postBindings(only) {
       for (const f of only ? [only] : appFrames()) {

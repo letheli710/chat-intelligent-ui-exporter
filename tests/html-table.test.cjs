@@ -22,6 +22,8 @@ test('HTML tables fill the message and retain a scrolling wrapper and column ali
     const [first,last]=table.querySelectorAll('thead th');
     assert.equal(dom.window.getComputedStyle(first).paddingLeft,'0px');
     assert.equal(dom.window.getComputedStyle(last).paddingRight,'0px');
+    assert.equal(dom.window.getComputedStyle(first).borderBottomColor,'var(--border-strong)');
+    assert.equal(dom.window.getComputedStyle(table.querySelector('tbody tr:first-child td')).borderBottomColor,'var(--border-subtle)');
     assert.equal(table.querySelectorAll('tbody tr').length,2);
     dom.window.close();
   }

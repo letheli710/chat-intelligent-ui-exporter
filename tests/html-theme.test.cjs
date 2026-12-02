@@ -11,8 +11,11 @@ const chrome = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Conten
 
 // Trusted, self-contained DIL: the state must survive a theme change, not a remount.
 const code = `const [count,setCount]=DIL.useState(0,{key:"count"});
+const [tab,setTab]=DIL.useState("a",{key:"tab"});
 DIL.render(__dil.jsx("card",null,__dil.jsx("box",{background:"surface",padding:3},
   __dil.jsx("text",null,"Surface text"),__dil.jsx("text",null,"Count: "+count),
+  __dil.jsx("segmented-control",{value:tab,onChange:setTab,options:[{value:"a",label:"Tab A"},{value:"b",label:"Tab B"}]}),
+  __dil.jsx("code-block",{value:"const x = 1;"}),
   __dil.jsx("button",{onClick:()=>setCount(count+1)},"Increment"))))`;
 const raw = {conversation_id:'theme-test', title:'Theme test', current_node:'a', mapping:{
   u:{parent:null,children:['a'],message:{id:'u',author:{role:'user'},content:{content_type:'text',parts:['Explain the card']}}},
@@ -89,7 +92,7 @@ for (const form of ['single', 'folder']) {
             assert.equal(card1.bg, 'rgb(48, 48, 48)');
           }
           readable(body1, `${initial} body`); readable(card1, `${initial} card`);
-          await frame.click('button');
+          await frame.click('button:not(.seg-opt)');
           await frame.waitForFunction(() => document.body.textContent.includes('Count: 1'));
           await scheme(page, initial === 'light' ? 'dark' : 'light');
           await page.waitForFunction(old => getComputedStyle(document.body).backgroundColor !== old, {timeout:3000}, body1.bg);
@@ -99,7 +102,11 @@ for (const form of ['single', 'folder']) {
           assert.notEqual(body1.bg, body2.bg, 'body background changes');
           assert.notEqual(card1.bg, card2.bg, 'semantic surface changes');
           assert.match(await frame.$eval('body', e => e.textContent), /Count: 1/, 'state survives theme switch');
-          await frame.click('button');
+          if (initial === 'light') {
+            await frame.hover('button.seg-opt:not(.on)');
+            readable(await appearance(frame, 'button.seg-opt:not(.on)'), 'dark hovered segmented-control tab');
+          }
+          await frame.click('button:not(.seg-opt)');
           await frame.waitForFunction(() => document.body.textContent.includes('Count: 2'));
           await page.setViewport({width:320,height:700,deviceScaleFactor:1});
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'page fits mobile width');
@@ -120,9 +127,11 @@ for (const form of ['single', 'folder']) {
       try {
         const staticText = '.card-static .box p';
         assert.ok(await page.$eval(staticText, e => e.getBoundingClientRect().height > 0), 'fallback is visible without JavaScript');
+        assert.equal(await page.$eval('.card-static .codeblk code', e => getComputedStyle(e).paddingTop), '0px');
         const dark = await appearance(page, staticText);
         readable(dark, 'dark fallback');
         await scheme(page, 'light');
+        assert.equal(await page.$eval('.card-static .codeblk code', e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)');
         const light = await appearance(page, staticText);
         readable(light, 'light fallback');
         assert.notEqual(dark.bg, light.bg, 'static semantic surface adapts');

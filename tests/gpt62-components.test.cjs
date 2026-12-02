@@ -84,6 +84,9 @@ test('icons render in snapshots and the exported runtime',()=>{
 test('surface and custom borders keep DIL token styling',()=>{
   const out=html(card('__dil.jsx("box",{background:"surface",border:{size:1,color:"#64748b55"},padding:3},"x")'));
   assert.match(out,/border:1px solid #64748b55/);assert.match(out,/background:#f3f3f3/);
+  assert.match(html(card('__dil.jsx("box",{border:{size:null,color:"#64748b55"}},"x")')),/border:1px solid #64748b55/);
+  assert.match(html(card('__dil.jsx("box",{border:{size:"",color:"#64748b55"}},"x")')),/border:1px solid #64748b55/);
+  assert.match(html(card('__dil.jsx("box",{border:{size:0,color:"#64748b55"}},"x")')),/border:0px solid #64748b55/);
   const unsafe=html(card('__dil.jsx("box",{border:{size:1,color:"red;display:none"}},"x")'));
   assert.doesNotMatch(unsafe,/display:none/);assert.match(unsafe,/border:1px solid rgba\(13,13,13,\.1\)/);
 });
