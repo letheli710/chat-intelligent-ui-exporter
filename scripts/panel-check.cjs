@@ -149,6 +149,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="redo"]').click());
     const redoWorked = await page.waitForFunction(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('textarea')?.value.includes('Edited in workbench'), {timeout:5000}).then(()=>true,()=>false);
     check(redoWorked, 'Redo reapplies the edited block text');
+    await page.waitForFunction(() => {const s=document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot;return s?.getElementById('save')?.textContent==='已保存到本地'&&!s?.getElementById('preview-status')?.textContent;}, {timeout:15000});
     await page.screenshot({path:path.join(out, '4c-editor-live-preview.png')});
     await page.waitForFunction(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.getElementById('save')?.textContent === '已保存到本地', {timeout:15000});
     await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="close"]').click());
@@ -160,6 +161,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="recovery-restore"]').click());
     const draftRecovered = await page.waitForFunction(() => document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('textarea')?.value.includes('Edited in workbench'), {timeout:15000}).then(()=>true,()=>false);
     check(draftRecovered, 'closing and reopening the editor restores the local draft');
+    await page.waitForFunction(() => {const s=document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot;return !!s?.getElementById('frame')?.srcdoc?.includes('Edited in workbench')&&!s?.getElementById('preview-status')?.textContent;}, {timeout:15000});
     await page.screenshot({path:path.join(out, '4d-editor-draft-recovery.png')});
     await (await worker.worker()).evaluate(() => chrome.storage.local.set({autoClose:false,htmlForm:'single'}));
     await page.evaluate(() => document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="export-toggle"]').click());
