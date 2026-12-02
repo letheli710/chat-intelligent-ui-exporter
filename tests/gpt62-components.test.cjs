@@ -30,6 +30,66 @@ test('box size draws the legend dot as a square',()=>{
   assert.match(html(card('__dil.jsx("box",{"size":12,"background":"#000"})')),/width:12px;height:12px/);
   assert.doesNotMatch(html(card('__dil.jsx("card",{"size":"md"},C["0"])',{0:'x'})),/width/);
 });
+test('HTML box auto-spacing applies only when no gap is specified',()=>{
+  const body='__dil.jsx("box",null,__dil.jsx("row",null,"Heading"),__dil.jsx("row",null,"Graphic"),"Body text")';
+  const auto=render.toHtml(tree(card(body)),{live:true});
+  assert.match(auto,/^<div class="box" data-auto-spacing="1">/);
+  const explicit=render.toHtml(tree(card(body.replace('"box",null','"box",{gap:0}'))),{live:true});
+  assert.doesNotMatch(explicit,/data-auto-spacing/);
+  const {JSDOM}=require('../scripts/i18n-env.cjs');
+  const doc=new JSDOM(`<!doctype html><style>${render.CARD_CSS}\n${render.LIVE_CSS}</style><div class="dil-root live">${auto}${explicit}</div>`).window.document;
+  const boxes=doc.querySelectorAll('.box'), style=e=>doc.defaultView.getComputedStyle(e);
+  assert.equal(style(boxes[0].children[1]).marginTop,'8px');
+  assert.notEqual(style(boxes[1].children[1]).marginTop,'8px');
+});
+test('connected numbered lists render as steppers without changing regular lists',()=>{
+  const item='__dil.jsx("list-item",null,__dil.jsx("text",null,"Step"),__dil.jsx("math",{block:true,value:"x=1"}))';
+  const steps=tree(card(`__dil.jsx("list",{marker:"number",connector:"solid",gap:2},${item},${item})`));
+  const normal=tree(card(`__dil.jsx("list",{marker:"number"},${item},${item})`));
+  const {JSDOM}=require('../scripts/i18n-env.cjs');
+  const markup=render.toHtml(steps,{live:true,math:render.mathml}),plain=render.toHtml(normal,{live:true,math:render.mathml});
+  assert.match(markup,/^<ol class="lst lst-connector" style="gap:8px">/);
+  assert.match(plain,/^<ol class="lst">/);assert.doesNotMatch(plain,/lst-connector/);
+  assert.match(render.toHtml(steps),/^<ol class="lst">/, 'non-HTML card snapshots stay unchanged');
+  const doc=new JSDOM(`<!doctype html><style>${render.CARD_CSS}\n${render.LIVE_CSS}</style><div class="dil-root live">${markup}</div>`).window.document;
+  const list=doc.querySelector('.lst-connector');assert.equal(list.children.length,2);
+  assert.equal(doc.defaultView.getComputedStyle(list.querySelector('.math-block')).paddingTop,'28px');
+  assert.match(render.LIVE_CSS,/lst-connector>li:not\(:last-child\)::after/);
+});
+test('every bundled Lucide icon resolves to its vector',()=>{
+  const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'../node_modules/lucide-static/icons');
+  const files=fs.readdirSync(dir).filter(f=>f.endsWith('.svg'));assert.ok(files.length>2000);
+  for(const file of files){
+    const name=file.slice(0,-4),node={type:'icon',props:{name,size:'xl',color:'secondary'},children:[]};
+    const source=fs.readFileSync(path.join(dir,file),'utf8').replace(/^[\s\S]*?<svg[^>]*>/,'').replace(/<\/svg>[\s\S]*$/,'').replace(/\s*\n\s*/g,'').replace(/\s*\/>/g,'/>');
+    assert.ok(render.toHtml(node,{live:true}).includes(source),name);
+  }
+});
+test('icons render in snapshots and the exported runtime',()=>{
+  const names=['message-square-warning','file-warning','air-vent','accessibility','lock-open'];
+  const {JSDOM}=require('../scripts/i18n-env.cjs'),dom=new JSDOM('<!doctype html>',{runScripts:'outside-only'});
+  dom.window.eval(render.source());
+  for(const name of names){
+    const node={type:'icon',props:{name,size:'xl',color:'secondary'},children:[]};
+    for(const out of [render.toHtml(node),render.toHtml(node,{live:true}),dom.window.ChatExportDilRender.toHtml(node,{live:true})]){
+      assert.match(out,/<svg\b/);assert.doesNotMatch(out,/<circle cx="12" cy="12" r="3" fill="currentColor"\s*\/>/,name);
+    }
+  }
+  for(const name of ['not-a-lucide-icon','constructor','__proto__']){
+    const out=render.toHtml({type:'icon',props:{name},children:[]},{live:true});
+    assert.match(out,/<circle cx="12" cy="12" r="3" fill="currentColor"\s*\/>/,name);
+  }
+  dom.window.close();
+});
+test('surface and custom borders keep DIL token styling',()=>{
+  const out=html(card('__dil.jsx("box",{background:"surface",border:{size:1,color:"#64748b55"},padding:3},"x")'));
+  assert.match(out,/border:1px solid #64748b55/);assert.match(out,/background:#f3f3f3/);
+  assert.match(html(card('__dil.jsx("box",{border:{size:null,color:"#64748b55"}},"x")')),/border:1px solid #64748b55/);
+  assert.match(html(card('__dil.jsx("box",{border:{size:"",color:"#64748b55"}},"x")')),/border:1px solid #64748b55/);
+  assert.match(html(card('__dil.jsx("box",{border:{size:0,color:"#64748b55"}},"x")')),/border:0px solid #64748b55/);
+  const unsafe=html(card('__dil.jsx("box",{border:{size:1,color:"red;display:none"}},"x")'));
+  assert.doesNotMatch(unsafe,/display:none/);assert.match(unsafe,/border:1px solid rgba\(13,13,13,\.1\)/);
+});
 test('carousel shows its items side by side at their width, not stacked',()=>{
   const item=n=>`__dil.jsx("carousel-item",{"width":"200px","gap":2},__dil.jsx("text",null,__dil.jsx("bold",null,C["${n}"])))`;
   const out=html(card(`__dil.jsx("carousel",{"activeIndex":0,"showArrows":true,"visibleItems":2},${item(0)},${item(1)},${item(2)})`,{0:'Architecture',1:'Technology',2:'Nature'}));
