@@ -60,7 +60,7 @@ This extension reads the conversation the way the ChatGPT page does and writes i
 | Format | File | Best for |
 | --- | --- | --- |
 | **Markdown text only** | `.md` | Notes apps, quick copies. Markdown with tables, code, formulas and source links. |
-| **Markdown package** | `.zip` | Keeping everything: Markdown plus original images, card pictures, attached and generated files. |
+| **Markdown package** | `.zip` | Keeping everything: Markdown, original images, card pictures, attached files and an interactive HTML companion. |
 | **HTML page** | `.html` (or `.html.zip`) | Reading and sharing. Looks like ChatGPT, and the cards are interactive. |
 | **PDF (print)** | via the print dialog | Printing and handing in. Real text you can select and search, A4 layout. |
 | **Obsidian** | a note in your vault | Saves into a folder you pick and opens the note. |
@@ -69,9 +69,17 @@ You can export a whole conversation or only the messages you tick, from saved ch
 
 ## Edit before you export
 
-Open **Edit** from the export sidebar to work on the selected messages before creating a file. You can rewrite Markdown, code, tables and image references; add, remove or reorder blocks; reorder or remove messages; and inspect the result in a live preview. Undo, redo and restore are available, and drafts are saved locally so you can resume later.
+Open **Edit** from the export sidebar to work on selected messages before creating a file. Edit text directly in the preview, or use the editor panel for Markdown, code, tables, DIL component trees and source.
 
-Interactive Intelligent UI cards and embedded AppBlocks are preserved as intact blocks. Cards remain interactive in HTML exports; embedded app code is kept unchanged.
+Images support alt text, captions, width, alignment, replacement, aspect-ratio crop presets and rotation. DIL cards can be edited visually or through source; AppBlock titles and embedded source can also be changed.
+
+Switch between **Light** and **Dark** preview themes. The choice is saved with the local draft and carried into HTML and PDF exports. Undo, redo and restore keep edits recoverable.
+
+Edited DIL cards and AppBlocks are re-rendered before export. HTML keeps them interactive, and Markdown ZIPs include a standalone interactive HTML companion alongside the Markdown and assets.
+
+![Preview-first editing with the editor panel collapsed by default](docs/images/editor-preview-default.png)
+
+![DIL, AppBlock and image editing in the dark-mode workbench](docs/images/editor-workbench-dark.png)
 
 ### Intelligent UI cards, kept two ways
 

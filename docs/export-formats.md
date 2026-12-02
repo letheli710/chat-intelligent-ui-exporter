@@ -25,14 +25,17 @@ The answer text as editable Markdown, with tables, code blocks, formulas and sou
 
 ## Markdown package
 
-The Markdown plus every file it refers to. Keep `conversation.md` next to `assets/`, or the images will not show.
+The Markdown plus every file it refers to, with a standalone interactive HTML companion. Keep the files together so relative image and attachment links work.
 
 ```text
 <chat title> - <date>/
 ├── conversation.md    the text
+├── conversation.html  interactive copy of the conversation
 ├── assets/            original images, card pictures, embedded-app previews
 └── files/             attachments and files from the code interpreter (CSV, …)
 ```
+
+conversation.html is generated from the edited draft. DIL cards and AppBlocks remain interactive there, including visual/source edits made in the workbench. The selected Light or Dark theme is carried into the HTML page.
 
 What could not be saved in full is listed at the end of `conversation.md`. With *Settings → Advanced → Markdown: include data files* on, the ZIP also holds `manifest.json` (version, settings, timings, how each card was written) and, in `ui/`, the raw data (JSON) of each interactive card; saving to Obsidian then also writes that JSON (no `manifest.json`).
 
@@ -40,7 +43,7 @@ What could not be saved in full is listed at the end of `conversation.md`. With 
 - **Images**: uploaded, generated and search-result images are saved in full size. A row of search images becomes one thumbnail strip, with the originals listed in a collapsed block below.
 - **Code interpreter**: charts and generated files are downloaded, and links in the answer point to the local copies. Files that only appear on a card (a download card, for example) are downloaded too and listed at the end of the answer as *Files made by code*. A scrollable DataFrame is saved as a full CSV, with the first 10 rows shown in the text.
 - **Maps**: the map ChatGPT drew (with its rating pins) is captured from the page, followed by a list of places: name (linked to the website or Yelp), category, rating, address, map link and description. Capturing needs the tab in front; otherwise only the list is kept.
-- **Embedded apps** (AppBlock: WebGL, canvas, animations): run for about a second, captured as a preview picture, with a link to open the original.
+- **Embedded apps** (AppBlock: WebGL, canvas, animations): Markdown gets a preview picture and a link to open the original; the ZIP's interactive HTML companion keeps the embedded app source and runs it. If you edit the AppBlock title or source before export, the edited version is used.
 - **ChatGPT native demos** (ready-made interactive visualizations by OpenAI, such as Ohm's law or Hooke's law, that some answers show): they run only in ChatGPT and the extension cannot read or copy them, so it saves a picture taken from the page, followed by *🎞 ChatGPT native demo: name* and a link chosen in *Settings → ChatGPT native demos*:
   - **Shared**: a shared link made in your ChatGPT account for that native demo, the same as its share button in ChatGPT. Anyone with the link sees only the native demo, not your chat. By default a card asks each time (*When exporting native demos*); if nobody answers within 8 seconds of the pictures being searched for, none is made and the place in the chat is linked instead; the links are listed in ChatGPT under *Settings → Data controls → Shared links*.
   - **In the chat**: the address of your own conversation. Opened in Chrome with the extension, it scrolls to the native demo, even after many more turns. Only you can use it; nothing is created in ChatGPT.

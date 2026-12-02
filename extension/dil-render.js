@@ -125,9 +125,46 @@
     // A program that fails after it has rendered (in code that runs afterwards) keeps what it rendered.
     try {execute(dil.code, scope);} catch (e) {if (!tree) throw e;}
     if (!tree) throw Error(t('dil.noRender'));
-    return resolveWidgets(plain(tree), dil);
+    return applyVisualEdits(resolveWidgets(plain(tree), dil), dil.visualEdits);
   }
-  // When the card program fails, ChatGPT's fallback text is used. What it leaves out is recovered
+  // Visual edits are data operations applied after the original program runs.
+  function applyVisualEdits(tree, edits) {
+    if (!Array.isArray(edits) || !edits.length) return tree;
+    let root = plain(tree);
+    const parentOf = path => {
+      if (!Array.isArray(path) || !path.length) return null;
+      let parent=root;for(const index of path.slice(0,-1))parent=parent?.children?.[index];
+      return parent && Array.isArray(parent.children) ? {parent,index:path.at(-1)} : null;
+    };
+    for (const op of edits) {
+      if (!op || !Array.isArray(op.path) || op.path.some(n=>!Number.isInteger(n)||n<0)) continue;
+      const target=op.path.reduce((node,index)=>node?.children?.[index],root);
+      if (op.type==='set-props' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType) && op.props && typeof op.props==='object') {
+        target.props=op.replace?plain(op.props):{...(target.props||{}),...plain(op.props)};for(const key of op.remove||[])delete target.props[key];
+      } else if (op.type==='set-text-node' && op.path.length) {
+        const p=parentOf(op.path);if(p&&typeof p.parent.children[p.index]==='string')p.parent.children[p.index]=String(op.value??'');
+      } else if (op.type==='set-text' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType)) {
+        const children=Array.isArray(target.children)?target.children:[],firstText=children.findIndex(child=>typeof child==='string'),preserved=children.filter(child=>typeof child!=='string'),insertAt=firstText<0?0:children.slice(0,firstText).filter(child=>typeof child!=='string').length,value=String(op.value??'');
+        if(value)preserved.splice(insertAt,0,value);target.children=preserved;
+      } else if (op.type==='replace' && op.node && typeof op.node==='object') {
+        if (!op.path.length) root=plain(op.node);
+        else {const p=parentOf(op.path);if(p&&p.index<p.parent.children.length)p.parent.children[p.index]=plain(op.node);}
+      } else if (op.type==='remove' && op.path.length) {
+        const p=parentOf(op.path);if(p&&p.index<p.parent.children.length&&(!op.expectedType||p.parent.children[p.index]?.type===op.expectedType))p.parent.children.splice(p.index,1);
+      } else if (op.type==='insert-child' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType)) {
+        target.children=Array.isArray(target.children)?target.children:[];
+        const index=Math.max(0,Math.min(target.children.length,Number.isInteger(op.index)?op.index:target.children.length));
+        if(op.node&&typeof op.node==='object')target.children.splice(index,0,plain(op.node));
+      } else if (op.type==='move-child' && target && Array.isArray(target.children) && (!op.expectedType||target.type===op.expectedType)) {
+        const from=op.from,to=op.to;
+        if(Number.isInteger(from)&&Number.isInteger(to)&&from>=0&&from<target.children.length&&to>=0&&to<target.children.length){
+          const [moved]=target.children.splice(from,1);target.children.splice(to,0,moved);
+        }
+      }
+    }
+    return root;
+  }
+  // When the card program fails, ChatGPT fallback text is used.
   // without running the program: {tree, words} or null.
   //  - tree: quizzes and search images the server resolved (componentResults), built from that
   //    data; only questions and images the fallback text does not already have.
@@ -1010,6 +1047,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   }
   const cardCss = () => CARD_CSS.replace('__CJK__', fonts());
   // Styles for the live components above, added to the card styles in the HTML export.
+  const DARK_THEME_CSS = "html,body{background:#171b22!important;color:#edf0f4}.dil-root{color:#edf0f4;background:#171b22}.dil-root .card{background:#202630;color:#edf0f4;border-color:#3b424d}.dil-root .caption,.dil-root .bq,.dil-root .chart-data,.dil-root .c-secondary,.dil-root .c-tertiary{color:#aab3bf}.dil-root .tbl th,.dil-root .tbl td{border-color:#3b424d}.dil-root .badge,.dil-root .cite,.dil-root code,.dil-root .codeblk{background:#2b323d;color:#e7ebf0}.dil-root .select,.dil-root .input{background:#252c36;color:#edf0f4;border-color:#454e5b}.dil-root .btn{background:#edf0f4;color:#171b22}.dil-root .btn-secondary{background:#343d49;color:#edf0f4}.dil-root .btn-outline{background:transparent;color:#edf0f4;border-color:#596575}.dil-root .btn-ghost{background:transparent;color:#edf0f4}.dil-root .slider{background:#353d48}.dil-root .slider-thumb{background:#edf0f4;border-color:#596575}.dil-root .seg-opt{color:#b8c0ca}.dil-root .seg-opt.on{background:#3a4350;color:#fff}.dil-root .cb-box.on,.dil-root .rb.on{background:#edf0f4;border-color:#edf0f4}.dil-root .rb-dot{background:#171b22}.dil-root .img-ph,.dil-root .widget{background:#252c36;border-color:#596575;color:#c3cbd5}.dil-root a.link{color:#8ab4f8}";
   const LIVE_CSS = `.dil-root.live{width:auto;padding:0;background:transparent}
 .slider-input{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;width:100%;height:24px;margin:0;padding:2px;border-radius:9999px;background:rgba(0,0,0,.04);cursor:pointer;outline:none}
 .slider-input::-webkit-slider-runnable-track{height:20px;background:transparent}.slider-input::-moz-range-track{height:20px;background:transparent}
@@ -1219,11 +1257,12 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     });
     if (parent !== window) parent.postMessage({type:'ab:ready'}, '*');
   });
-  function appBlockFrameHtml(block) {
-    const script = `<script>(${APPBLOCK_BIND})();(${APPBLOCK_SIZE})();</script>`, html = standaloneHtml(block);
-    return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, m => m + script) : script + html;
+  function appBlockFrameHtml(block, theme='light') {
+    const script='<script>('+APPBLOCK_BIND+')();('+APPBLOCK_SIZE+')();</script>', html=standaloneHtml(block);
+    const themeStyle=theme==='dark'?'<style id="chat-export-theme">:root{color-scheme:dark}html,body{background:#111419!important;color:#edf0f4!important}body{--viz-text:#edf0f4;--viz-muted:#aab3bf;--viz-border:#3b424d;--viz-surface:#202630}body :is(p,span,div,li,label,h1,h2,h3,h4,h5,h6,th,td){color:inherit}body :is(input,textarea,select,button){background-color:#222833!important;color:#edf0f4!important;border-color:#454e5b!important}body a{color:#8ab4f8!important}</style>':'';
+    return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + themeStyle + script) : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, m => m + themeStyle + script) : themeStyle + script + html;
   }
-  const appBlockFrame = (block, invocationId) => `<iframe class="ab-frame" title="${escapeHtml(block.title || t('dil.app'))}"${invocationId ? ` data-invocation="${escapeHtml(invocationId)}"` : ''} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="${escapeHtml(appBlockFrameHtml(block))}"></iframe>`;
+  const appBlockFrame = (block, invocationId, theme='light') => '<iframe class="ab-frame" title="'+escapeHtml(block.title || t('dil.app'))+'"'+(invocationId ? ' data-invocation="'+escapeHtml(invocationId)+'"' : '')+' sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="'+escapeHtml(appBlockFrameHtml(block,theme))+'"></iframe>';
   // A card's bind prop, as evaluate keeps it in the HTML export:
   // {name: {__appBlockBindEntry:'value', value:JSON text} | {__appBlockBindEntry:'callback', handler:n}}.
   function bindingsOf(bind, handlers = []) {
@@ -1269,12 +1308,12 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         openUrl:url => {if (safeUrl(url)) win.open(safeUrl(url), '_blank', 'noopener');}
       }, {get:(target, key) => key in target ? target[key] : (...args) => typeof args[0] === 'string' ? toast(t('dil.wouldRun', String(key))) : undefined})};
     const toast = text => {const t = doc.createElement('div');t.className = 'dil-toast';t.setAttribute('role', 'status');t.textContent = text;doc.querySelectorAll('.dil-toast').forEach(n => n.remove());doc.body.append(t);win.setTimeout(() => t.remove(), 3000);};
-    const style = doc.createElement('style');style.textContent = `${cardCss()}\n${LIVE_CSS}`;doc.head.append(style);
+    const style = doc.createElement('style');style.textContent = cardCss()+'\n'+LIVE_CSS+(init.theme==='dark'?'\n'+DARK_THEME_CSS:'');doc.head.append(style);
     const root = doc.getElementById('root') || doc.body.appendChild(doc.createElement('div'));
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
-    const opts = {live:true, image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id);}};
+    const opts = {live:true, image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function postBindings(only) {
       for (const f of only ? [only] : appFrames()) {
@@ -1752,7 +1791,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
   const api = {evaluate, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
-    LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
+    LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, applyVisualEdits, source:() => `(${dilRenderModule})(globalThis);`};
   root.ChatExportDilRender = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

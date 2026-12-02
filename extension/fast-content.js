@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.4.0';
+  const version='1.5.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -30,7 +30,7 @@
 <div class="ftl"><button class="lnk" id="edit">${icon('edit')}<span>${esc(t('editor.open'))}</span></button><button class="lnk" id="preview">${icon('eye')}<span>${esc(t('side.preview'))}</span></button><span class="fname" id="fname"></span><button class="lnk" id="useFolder" hidden>${esc(t('side.htmlBig'))}</button></div></div></div>
 <div class="view setview" id="setView" hidden></div></div>`;
   const $=id=>ui.getElementById(id),route=()=>location.origin+location.pathname,seconds=ms=>(ms/1000).toFixed(2);
-  let state=null,busyFlag=false,generation=0,controller,readRoute=null,editorInstance=null;
+  let state=null,busyFlag=false,generation=0,controller,readRoute=null,editorInstance=null,editorSandbox=null;
   const htmlCards=()=>cfg().htmlCards,escapeProseHtml=()=>cfg().proseHtml==='escape';
   // A saved chat (/c/id) or a shared link (/share/id), which has its own read endpoint.
   const target=()=>{const share=location.pathname.match(/\/share\/([^/]+)/)?.[1];return share?{id:share,share:true}:{id:location.pathname.match(/\/c\/([^/]+)/)?.[1],share:false};};
@@ -590,7 +590,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const canvas=new OffscreenCanvas(Math.max(1,Math.round(bitmap.width*k)),Math.max(1,Math.round(bitmap.height*k)));
     canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
     return canvas.convertToBlob({type:'image/jpeg',quality:.85});}
-  const dataUrl=blob=>new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>fail(reader.error);reader.readAsDataURL(blob);});
+  const dataUrl=async blob=>{let bytes=null;if(blob instanceof ArrayBuffer)bytes=new Uint8Array(blob);else if(ArrayBuffer.isView(blob))bytes=new Uint8Array(blob.buffer,blob.byteOffset,blob.byteLength);else if(blob&&typeof blob.arrayBuffer==='function')bytes=new Uint8Array(await blob.arrayBuffer());const encode=window.btoa||globalThis.btoa;if(bytes&&typeof encode==='function'){let binary='';for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));return 'data:'+(blob?.type||'application/octet-stream')+';base64,'+encode.call(window,binary);}return new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>fail(reader.error);try{reader.readAsDataURL(blob);}catch(error){fail(error);}});};
   // A row of search images ("|200" thumbnails, which only Obsidian sizes) becomes one strip image
   // that every Markdown viewer shows small; the originals stay listed in a folded note.
   async function stripGalleries(m,images,assets){let n=0;const lines=m.md.split('\n'),gallery=/!\[([^\]]*)\|200\]\((assets\/[^)\s]+)\)/g;
@@ -804,27 +804,58 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // 整段对话导出为 HTML: the archive pass above, then html-export.js lays out the page. Card
   // segments stay tokens, which the page replaces with working cards.
   const htmlSegments=m=>m.segments.map((s,i)=>s.kind==='card'?`\u0000CARD:${i}\u0000`:s.md).filter(Boolean).join('\n\n');
-  async function buildEdited(draft,mode){
+  async function refreshEditedUi(items,assets,strict=false){
+    const dirty=items.filter(item=>item.editorUiDirty&&item.dil?.code);
+    if(!dirty.length)return;
+    const owned=editorSandbox?null:startSandbox(),evaluator=globalThis.ChatExportDilEvaluate||editorSandbox?.client||owned?.client,snapshotter=globalThis.ChatExportDilSnapshot||evaluator?.snapshot,appBlockPreview=globalThis.ChatExportAppBlockPreview||evaluator?.appblock;
+    try{
+      if(typeof snapshotter!=='function')throw Error('The isolated UI renderer is unavailable.');
+      for(const item of dirty){
+        const dil={...item.dil,contentReferences:item.contentReferences,images:item.cardPictures||{}};
+        const result=await snapshotter.call(evaluator,dil);
+        if(result?.error)throw Error(result.error);
+        if(!Array.isArray(result?.segments))throw Error('The edited UI did not return renderable segments.');
+        const rendered=result.segments.map(segment=>({kind:segment.kind,tree:segment.tree,md:segment.tree?cardMd(segment.tree):'',png:segment.png,width:segment.width,height:segment.height,error:segment.error,list:segment.kind==='card'?pictureListOf(segment.tree):null,looseList:segment.kind==='card'?pictureListOf(segment.tree,true):null}));
+        item.segments=(item.editorBlocks||[]).filter(block=>block.kind==='card').map(block=>rendered[block.sourceSegmentIndex]).filter(Boolean);
+        item.staticMd=item.segments.map(segment=>segment.md).filter(Boolean).join('\n\n');
+        for(const block of dilRender.appBlocks(item.dil,item.contentReferences)){
+          try{
+            if(typeof appBlockPreview!=='function')continue;const shot=await appBlockPreview.call(evaluator,block);if(!shot?.png)continue;
+            const path='assets/appblock-'+safeName(item.id)+'-'+safeName(block.id)+'.png';
+            const asset={path,blob:new Blob([shot.png],{type:'image/png'}),messageId:item.id,width:shot.width,height:shot.height,kind:'appblock-preview'};
+            const index=assets.findIndex(existing=>existing.path===path);if(index>=0)assets[index]=asset;else assets.push(asset);
+          }catch(error){const path='assets/appblock-'+safeName(item.id)+'-'+safeName(block.id)+'.png',index=assets.findIndex(existing=>existing.path===path);if(index>=0)assets.splice(index,1);item.appBlockPreviewWarning=error?.message||String(error);if(strict&&(item.appBlocksEdited||item.dilEdited))throw Error('AppBlock preview failed: '+(error?.message||error));}
+        }
+        item.editorUiDirty=false;item.dilEdited=false;item.appBlocksEdited=false;
+      }
+    }catch(error){if(strict)throw error;}
+    finally{owned?.client?.close();}
+  }
+  async function buildEdited(draft,mode,previousLearningResult=null){
     const html=mode==='html',pdf=mode==='pdf',staticCards=mode==='zip'||mode==='pdf'||mode==='obsidian';
     const compose=globalThis.ChatExportEditor?.composeHtmlItems;
     if(!compose)throw Error(t('err.editorModule'));
-    const htmlItems=compose(draft),baseById=new Map((draft.items||[]).map(item=>[item.id,item]));
-    const assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
+    const htmlItems=compose(draft),assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
+    await refreshEditedUi(htmlItems,assets,true);
+    const baseById=new Map(htmlItems.map(item=>[item.id,item]));
     for(const item of htmlItems){
       const base=baseById.get(item.id)||item,blocks=draft.blocksByMessage?.[item.id]||[];
-      const retained=blocks.filter(block=>block.kind==='card').map(block=>base.segments?.[block.segmentIndex]).filter(Boolean);
+      const retained=base.segments||[],editorBlockById=new Map((base.editorBlocks||[]).map(block=>[block.id,block]));
       const cardParts=staticCards&&retained.length?await cardMarkdown({...item,segments:retained},assets,warnings,cards,pdf,{asParts:true}):[];
       const parts=[];let cardIndex=0;
       for(const block of blocks){
         if(block.kind==='card'){
-          const segment=base.segments?.[block.segmentIndex];if(!segment)continue;
+          const segmentIndex=editorBlockById.get(block.id)?.segmentIndex??block.segmentIndex,segment=base.segments?.[segmentIndex];if(!segment)continue;
           if(html)parts.push('\u0000CARD:'+cardIndex+'\u0000');
           else if(staticCards)parts.push(cardParts[cardIndex]||segment.md||'');
           else parts.push(segment.md||'');
           cardIndex++;
         }else if(block.kind==='appblock'){
           if(block.token)parts.push(block.token);
-        }else if(String(block.raw||'').trim())parts.push(block.raw);
+        }else if(String(block.raw||'').trim()){
+          parts.push(globalThis.ChatExportEditor?.composeBlockRaw?.(block)||block.raw);
+          if(!html)for(const edit of block.imageEdits||[])if(edit.caption?.trim())parts.push('*'+edit.caption.trim().replace(/\\*/g,'\\\\*')+'*');
+        }
       }
       let md=parts.filter(Boolean).join('\n\n');
       if(!html&&staticCards){
@@ -855,8 +886,9 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       }
       items.push({...item,md,segments:retained});
     }
-    const linkResult=await learningLinks(items,mode,Promise.resolve());
+    const linkResult=previousLearningResult||await learningLinks(items,mode,Promise.resolve());
     putLearningLinks(items,warnings,linkResult);
+    const imageEdits=[];for(const list of Object.values(draft.blocksByMessage||{}))for(const block of list||[]){const matches=String(block.raw||'').split('![').slice(1).map(value=>({path:(value.split(')')[0].split('](')[1]||'').split(' ')[0]}));for(let index=0;index<(block.imageEdits||[]).length;index++){const edit=block.imageEdits[index],match=matches[index];if(match?.path&&edit)imageEdits.push({path:match.path,...edit});}}
     const messageIds=items.map(item=>item.id),references=new Set();
     for(const item of items)for(const match of String(item.md||'').matchAll(/\]\(([^)\s]+)\)/g))references.add(match[1]);
     const hasCard=new Set(items.filter(item=>item.segments?.length).map(item=>item.id));
@@ -876,12 +908,12 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       roles:{user:Settings.role(v,'user'),assistant:Settings.role(v,'assistant')},
       created:draft.created??state.raw?.create_time??state.messages[0]?.createTime
     });
-    return {md,assets:keptAssets,warnings:warningsOut,messages:messageIds,cards,items};
+    return {md,assets:keptAssets,warnings:warningsOut,messages:messageIds,cards,items,imageEdits,learningResult:linkResult,theme:draft.theme==='dark'?'dark':'light'};
   }
   async function htmlBlob(result){const form=cfg().htmlForm,exporter=globalThis.ChatExportHtml;
     if(!exporter)throw Error(t('err.htmlModule'));
     $('status').textContent=t('status.buildingHtml');
-    const out=await exporter.build({title:state.title,url:state.url,version,form,roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:result.items,assets:result.assets,warnings:result.warnings,exportedAt:new Date().toISOString()});
+    const out=await exporter.build({title:state.title,url:state.url,version,form,roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:result.items,assets:result.assets,warnings:result.warnings,theme:result.theme,imageEdits:result.imageEdits,exportedAt:new Date().toISOString()});
     result.htmlStats=out.stats;
     if(form==='single')return new Blob([out.html],{type:'text/html;charset=utf-8'});
     const zip=new JSZip();zip.file('conversation.html',out.html);for(const f of out.files)zip.file(f.path,f.blob);
@@ -894,7 +926,9 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     if(mode==='pdf'||mode==='obsidian'){assertCurrent();await deliver(result);}
     else if(mode!=='preview'){let blob;if(mode==='html')blob=await htmlBlob(result);else if(mode==='zip'){
       const zip=new JSZip();zip.file('conversation.md',result.md);for(const asset of result.assets)zip.file(asset.path,asset.blob);
-      const manifest={version,loadedVersion:(()=>{try{return chrome.runtime.getManifest?.().version??null;}catch{return null;}})(),source:state.url,exportProfile:{profile:cfg().profile,htmlCards:htmlCards(),proseHtml:cfg().proseHtml,yaml:cfg().yaml,uiFolder:cfg().uiFolder},visibility:{hiddenDuringExport,atEnd:document.visibilityState},messages:result.messages,warnings:result.warnings,cards:result.cards,timings:{...state.timings,exportPrepareMs:performance.now()-started},assets:result.assets.map(({path,messageId,width,height,tiles,kind})=>({path,messageId,width,height,tiles,kind})),exportedAt:new Date().toISOString()};
+      const live=await buildEdited(draft,'html',result.learningResult),htmlOut=await globalThis.ChatExportHtml.build({title:state.title,url:state.url,version,form:'single',roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:live.items,assets:live.assets,warnings:live.warnings,theme:live.theme,exportedAt:new Date().toISOString()});
+      zip.file('conversation.html',htmlOut.html);for(const file of htmlOut.files||[])zip.file(file.path,file.blob);
+      const manifest={version,theme:result.theme,html:htmlOut.stats,loadedVersion:(()=>{try{return chrome.runtime.getManifest?.().version??null;}catch{return null;}})(),source:state.url,exportProfile:{profile:cfg().profile,htmlCards:htmlCards(),proseHtml:cfg().proseHtml,yaml:cfg().yaml,uiFolder:cfg().uiFolder},visibility:{hiddenDuringExport,atEnd:document.visibilityState},messages:result.messages,warnings:result.warnings,cards:result.cards,timings:{...state.timings,exportPrepareMs:performance.now()-started},assets:result.assets.map(({path,messageId,width,height,tiles,kind})=>({path,messageId,width,height,tiles,kind})),exportedAt:new Date().toISOString()};
       // The export record is for developers, like ui/: only with 高级 → 附带调试数据 (what went wrong is also at the end of the Markdown).
       if(cfg().uiFolder)zip.file('manifest.json',JSON.stringify(manifest,null,2));blob=await zip.generateAsync({type:'blob'});
     }else blob=new Blob([result.md],{type:'text/markdown;charset=utf-8'});
@@ -934,7 +968,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       frame.style.cssText='position:fixed;left:0;top:0;width:900px;height:1200px;border:0;opacity:0;pointer-events:none;z-index:-1';document.documentElement.append(frame);tab=frame.contentWindow;}
     run('pdf',async result=>{if(!result){close();return;}await ready;
       pdfName=Settings.fileBase(cfg(),{title:state.title});pageTitle=document.title;document.title=pdfName;
-      tab.postMessage({type:'pdf:document',locale:I18n.locale,md:result.md,documentTitle:pdfName,version,source:state.url,exportedAt:new Date().toISOString(),warnings:result.warnings,
+      tab.postMessage({type:'pdf:document',locale:I18n.locale,md:result.md,documentTitle:pdfName,version,source:state.url,exportedAt:new Date().toISOString(),warnings:result.warnings,theme:result.theme,imageEdits:result.imageEdits,
         assets:result.assets.filter(a=>/\.(?:png|jpe?g|gif|webp|svg)$/i.test(a.path)).map(({path,blob,width,height,kind})=>({path,blob,width,height,kind}))},origin);},draft);}
   // 保存到 Obsidian: the files of the ZIP go to a relay tab (obsidian.html), which writes them into
   // the 笔记文件夹 the user chose once. The tab connects back to this one by job id and receives them in
@@ -1009,19 +1043,27 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
         items:prepared.items,assets:prepared.assets,warnings:prepared.warnings
       });
       editorInstance?.close();
+      editorSandbox=startSandbox();await editorSandbox?.warm;
       editorInstance=Editor.mount(draft,{
+        inspectCard:async(currentDraft,messageId,segmentIndex)=>{
+          const item=currentDraft.items.find(candidate=>candidate.id===messageId),evaluator=globalThis.ChatExportDilEvaluate||editorSandbox?.client;
+          if(!item?.dil?.code||!evaluator)throw Error('The isolated UI renderer is unavailable.');
+          const tree=await evaluator({...item.dil,contentReferences:item.contentReferences,images:item.cardPictures||{}});
+          const segment=dilRender.segments(tree)[segmentIndex];return segment?.kind==='card'?segment.tree:null;
+        },
         renderPreview:async (currentDraft,focusMessageId,focusMessageOffset)=>{
-          const items=Editor.composeHtmlItems(currentDraft);
+          const items=Editor.composeHtmlItems(currentDraft),assets=[...(currentDraft.assets||[])];
+          await refreshEditedUi(items,assets,true);currentDraft.assets=assets;
           const out=await Html.build({
             title:currentDraft.title,url:currentDraft.url,version,form:'single',
             roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},
-            maps:cfg().htmlMap,items,assets:currentDraft.assets,warnings:currentDraft.warnings,
+            maps:cfg().htmlMap,items,assets,warnings:currentDraft.warnings,theme:currentDraft.theme,
             editorPreview:true,focusMessageId,focusMessageOffset,exportedAt:new Date().toISOString()
           });
           return out.html;
         },
         onExport:(kind,currentDraft)=>exportAs(kind,currentDraft),
-        onClose:()=>{editorInstance=null;}
+        onClose:()=>{editorSandbox?.client?.close();editorSandbox=null;editorInstance=null;}
       });
       return {editorOpened:true};
     }catch(error){fail(error?.message||String(error));return undefined;}

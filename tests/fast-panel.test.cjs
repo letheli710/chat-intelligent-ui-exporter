@@ -81,9 +81,9 @@ test('by default the ZIPs hold only what the user wants: manifest.json only with
   await exportViaEditor(w,s,kind);await idle(s);
   dom.window.close();return files.map(f=>f.name);};
  // Markdown: 「Markdown 附带数据文件」; HTML (ZIP): 「HTML（ZIP）附带 manifest.json」. Each switch only touches its own format.
- assert.deepEqual(await run('zip'),['conversation.md']);
- assert.deepEqual(await run('zip',{uiFolder:true}),['conversation.md','manifest.json']);
- assert.deepEqual(await run('zip',{htmlManifest:true}),['conversation.md']);
+ assert.deepEqual(await run('zip'),['conversation.md','conversation.html']);
+ assert.deepEqual(await run('zip',{uiFolder:true}),['conversation.md','conversation.html','manifest.json']);
+ assert.deepEqual(await run('zip',{htmlManifest:true}),['conversation.md','conversation.html']);
  assert.deepEqual(await run('html'),['conversation.html']);
  assert.deepEqual(await run('html',{htmlManifest:true}),['conversation.html','manifest.json']);
  assert.deepEqual(await run('html',{uiFolder:true}),['conversation.html']);

@@ -174,3 +174,29 @@ test('long conversations keep message cards and editable blocks at usable height
     dom.window.close();
   }
 });
+
+test('preview drafts default to light, preserve an explicit dark theme, and expose editable block metadata',()=>{
+  const draft=Editor.createDraft({theme:'dark',items:[{id:'m-theme',role:'assistant',md:'Title\n\n![Photo](assets/photo.png)'}]});
+  assert.equal(draft.theme,'dark');
+  const htmlItems=Editor.composeHtmlItems(draft);
+  assert.equal(htmlItems[0].editorBlocks.length,2);
+  assert.equal(htmlItems[0].editorBlocks[1].kind,'image');
+  assert.equal(htmlItems[0].editorBlocks[1].raw,'![Photo](assets/photo.png)');
+});
+
+test('image edits are deep-cloned for undo and serialized into Markdown width syntax',()=>{
+  const draft=Editor.createDraft({items:[{id:'m-image',role:'assistant',md:'![Old](assets/photo.png)'}]});
+  const block=draft.blocksByMessage['m-image'][0];block.imageEdits=[{alt:'New alt',caption:'A caption',width:'320px',ratio:'4:3',align:'center'}];
+  const copy=Editor.cloneBlocks(draft.blocksByMessage);copy['m-image'][0].imageEdits[0].caption='Changed';
+  assert.equal(block.imageEdits[0].caption,'A caption','undo snapshot does not share nested image metadata');
+  assert.equal(Editor.composeBlockRaw(block),'![New alt|320](assets/photo.png)');
+  const htmlItem=Editor.composeHtmlItems(draft)[0];
+  assert.equal(htmlItem.editorBlocks[0].imageEdits[0].align,'center');assert.equal(htmlItem.editorBlocks[0].imageEdits[0].ratio,'4:3');
+});
+
+test('nested image metadata is deep-cloned across undo snapshots',()=>{
+  const draft=Editor.createDraft({items:[{id:'m-image-undo',role:'assistant',md:'![Photo](assets/photo.png)'}]});
+  const block=draft.blocksByMessage['m-image-undo'][0];block.imageEdits=[{alt:'Edited',caption:'Caption',width:'320px',align:'center'}];
+  const copy=Editor.cloneBlocks(draft.blocksByMessage);copy['m-image-undo'][0].imageEdits[0].caption='Changed';
+  assert.equal(block.imageEdits[0].caption,'Caption');
+});

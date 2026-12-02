@@ -31,7 +31,7 @@ async function runExport(raw, {locale, ...options} = {}) {
 // hash: the page is opened with it (a 「回到原对话」 link, #cx-anim=…). setup(w): runs before the panel
 // code, to put the chat on the page or replace what the browser has. after(w): awaited once the
 // export is done, before the results are read (to wait for what goes on in the page meanwhile).
-async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after} = {}) {
+async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after, beforeEditorExport} = {}) {
   const id = raw.conversation_id || 'chat';
   const dom = new JSDOM('<div></div>', {url:`https://chatgpt.com/c/${id}${hash}`, runScripts:'outside-only', ...(visible ? {pretendToBeVisual:true} : {})}), w = dom.window;
   // ChatGPT titles the tab after the chat.
@@ -87,7 +87,7 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   if (html) {w.localStorage.setItem('chatExportHtmlForm', html);w.localStorage.setItem('chatExportHtmlMap', maps ? '1' : '0');}
   w.ChatExportDilRender = render;
   setup?.(w);
-  w.structuredClone ||= globalThis.structuredClone;
+  w.structuredClone ||= (value => {const seen=new Map();const clone=item=>{if(item===null||typeof item!=='object')return item;if(item instanceof w.Blob)return item;if(item instanceof ArrayBuffer)return item.slice(0);if(ArrayBuffer.isView(item))return new item.constructor(item);if(Object.prototype.toString.call(item)==='[object Date]')return new Date(item);if(Object.prototype.toString.call(item)==='[object Map]'){const out=new Map();for(const [k,v] of item)out.set(clone(k),clone(v));return out;}if(Object.prototype.toString.call(item)==='[object Set]')return new Set([...item].map(clone));if(seen.has(item))return seen.get(item);const out=Array.isArray(item)?[]:{};seen.set(item,out);for(const [key,entry] of Object.entries(item))out[key]=clone(entry);return out;};return clone(value);});
   let editorExportMode = html ? 'html' : mode,editorExportPromise=null;
   w.ChatExportEditor ||= {
     createDraft:Editor.createDraft,
@@ -96,7 +96,7 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
       // Integration tests exercise the normal entry point, then immediately choose the
       // same export format in the workbench. Unit tests cover the real workbench UI.
       editorExportPromise=new Promise(resolve=>w.setTimeout(async()=>{
-        try{const task=options.onExport(editorExportMode,draft);if(editorExportMode==='obsidian')Promise.resolve(task).catch(()=>{});else await task;}
+        try{await beforeEditorExport?.(draft,w);const task=options.onExport(editorExportMode,draft);if(editorExportMode==='obsidian')Promise.resolve(task).catch(()=>{});else await task;}
         catch(error){errors.push('editor export: '+(error?.message||String(error)));}
         finally{resolve();}
       },0));

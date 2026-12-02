@@ -19,11 +19,15 @@
   // "java&#9;script:" opens as javascript:. Schemes are checked on the URL with all of them removed.
   const urlAsRead = href => String(href ?? '').replace(/[\u0000- \u007f]/g, '');
   const isLocal = href => {const url = urlAsRead(href);return !!url && !/^(?:[a-z][\w+.-]*:|#|\/\/)/i.test(url);};
-  const blobDataUrl = blob => new Promise((ok, fail) => {const reader = new root.FileReader();reader.onload = () => ok(String(reader.result));reader.onerror = () => fail(reader.error);reader.readAsDataURL(blob);});
+  const blobDataUrl = async blob => {
+    let bytes=null;if(blob instanceof ArrayBuffer)bytes=new Uint8Array(blob);else if(ArrayBuffer.isView(blob))bytes=new Uint8Array(blob.buffer,blob.byteOffset,blob.byteLength);else if(blob&&typeof blob.arrayBuffer==='function')bytes=new Uint8Array(await blob.arrayBuffer());
+    const encode=root.btoa||root.window?.btoa;if(bytes&&typeof encode==='function'){let binary='';for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));return 'data:'+(blob?.type||'application/octet-stream')+';base64,'+encode.call(root,binary);}
+    return new Promise((ok,fail)=>{const reader=new root.FileReader();reader.onload=()=>ok(String(reader.result));reader.onerror=()=>fail(reader.error||Error('Could not read asset'));try{reader.readAsDataURL(blob);}catch(error){fail(error);}});
+  };
   const MIME = {png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp', svg:'image/svg+xml', csv:'text/csv', json:'application/json', pdf:'application/pdf', txt:'text/plain', html:'text/html'};
   const mimeOf = (path, blob) => {const type = String(blob?.type || '').split(';')[0].trim();return type && type !== 'application/octet-stream' ? type : MIME[String(path).split('.').pop().toLowerCase()] || 'application/octet-stream';};
   // A data URL with the type the file name says (some downloads arrive without a type).
-  async function dataUrlOf(path, blob) {const url = await blobDataUrl(blob);return url.replace(/^data:[^;,]*/, `data:${mimeOf(path, blob)}`);}
+  async function dataUrlOf(path,blob){try{const url=await blobDataUrl(blob);return url.replace(/^data:[^;,]*/,'data:'+mimeOf(path,blob));}catch(error){throw Error('asset '+path+': '+(error?.message||error));}}
 
   // Raw HTML in prose (kept when the panel says to keep it) is reduced to formatting, SVG and
   // MathML: no scripts, frames, styles sheets, forms, event attributes or script URLs.
@@ -120,12 +124,17 @@
       },
       image({href, text}) {
         if (/^map:\d+$/.test(href)) return slot({map:href.slice(4)});
-        const [alt, width] = String(text).split('|');
-        // The AppBlock frame below carries its own preview (shown when printing).
+        const [alt,width] = String(text).split('|');
         if (I18n.pattern('md.appPreview').test(alt)) return '';
         const url = isLocal(href) ? ctx.resolve(href) : /^https:\/\//i.test(href) ? href : null;
         if (!url) return escapeHtml(t('html.imageNotSavedNamed', alt));
-        return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt.trim())}"${/^\d+$/.test(width || '') ? ` width="${width}" class="thumb"` : ''} loading="lazy">`;
+        const count=ctx.imageCounts?.get(href)||0,edit=ctx.imageEdits?.get(href)?.[count]||ctx.imageEdits?.get(href)?.[0];if(ctx.imageCounts)ctx.imageCounts.set(href,count+1);
+        const selectedWidth=edit?.width&&edit.width!=='auto'?edit.width:(/^\d+$/.test(width||'')?width+'px':'');
+        const style=selectedWidth?' style="width:'+escapeHtml(selectedWidth)+';max-width:100%;height:auto"':'';
+        const index=Number.isInteger(edit?.index)?edit.index:count;
+        const image='<img src="'+escapeHtml(url)+'" alt="'+escapeHtml(edit?.alt??alt.trim())+'"'+(ctx.editorPreview?' data-editor-path="'+escapeHtml(href)+'" data-editor-image-index="'+index+'"':'')+style+(/^\d+$/.test(width||'')?' class="thumb"':'')+' loading="lazy">';
+        if(edit&&(edit.caption||edit.align))return '<figure class="edited-image" style="text-align:'+(['left','center','right'].includes(edit.align)?edit.align:'left')+'">'+image+(edit.caption?'<figcaption>'+escapeHtml(edit.caption)+'</figcaption>':'')+'</figure>';
+        return image;
       },
       blockquote(token) {
         const m = /^\[!([\w-]+)\]([+-]?)[ \t]*(.*)(?:\n|$)/.exec(token.text);
@@ -149,7 +158,11 @@
     for (const line of md.split('\n')) {
       const chip = chipLine.exec(line.trim()), picture = /^!\[([^\]]*)\]\(((?:assets\/|https:\/\/)[^)\s]+)\)$/.exec(line.trim());
       if (chip) {const name = (chip[1] ?? chip[3]).replace(/\\(.)/g, '$1'), url = chip[2] && ctx.resolve(chip[2]);chips.push(url ? `<a class="chip" href="${escapeHtml(url)}"${/^data:/.test(url) ? ` download="${escapeHtml(chip[2].split('/').pop())}"` : ' target="_blank"'}>📎 ${escapeHtml(name)}</a>` : `<span class="chip">📎 ${escapeHtml(name)}</span>`);}
-      else if (picture) {const url = isLocal(picture[2]) ? ctx.resolve(picture[2]) : picture[2];pictures.push(url ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(picture[1])}" loading="lazy">` : `<span class="chip">${escapeHtml(t('html.imageNotSaved'))}</span>`);}
+      else if (picture) {
+        const url=isLocal(picture[2])?ctx.resolve(picture[2]):picture[2],count=ctx.imageCounts?.get(picture[2])||0,edit=ctx.imageEdits?.get(picture[2])?.[count]||ctx.imageEdits?.get(picture[2])?.[0];if(ctx.imageCounts)ctx.imageCounts.set(picture[2],count+1);
+        const width=edit?.width&&edit.width!=='auto'?' style="width:'+escapeHtml(edit.width)+';max-width:100%;height:auto"':'',img='<img src="'+escapeHtml(url||'')+'" alt="'+escapeHtml(edit?.alt??picture[1])+'"'+(ctx.editorPreview?' data-editor-path="'+escapeHtml(picture[2])+'" data-editor-image-index="'+count+'"':'')+width+' loading="lazy">';
+        pictures.push(url?(edit&&(edit.caption||edit.align)?'<figure class="edited-image" style="text-align:'+(['left','center','right'].includes(edit.align)?edit.align:'left')+'">'+img+(edit.caption?'<figcaption>'+escapeHtml(edit.caption)+'</figcaption>':'')+'</figure>':img):'<span class="chip">'+escapeHtml(t('html.imageNotSaved'))+'</span>');
+      }
       else lines.push(line);
     }
     const text = lines.join('\n').replace(/^\n+|\s+$/g, '');
@@ -165,7 +178,7 @@
   // Runs in the exported page (not in the extension): starts the card frames and relays their
   // state, sizes the frames, draws the maps when online, and handles copy, zoom and "open".
   function pageController() {
-    const data = JSON.parse(document.getElementById('export-data').textContent);
+    const data = JSON.parse(document.getElementById('export-data').textContent);document.documentElement.dataset.theme=data.theme||'light';
     const runtime = JSON.parse(document.getElementById('dil-runtime').textContent);
     const frames = [];
     const resize = (frame, height) => {
@@ -186,7 +199,7 @@
         return;
       }
       const message = data.messages[f.msg] || {};
-      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, blocks:message.blocks, text:data.dilText}, '*');
+      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, blocks:message.blocks, text:data.dilText, theme:data.theme}, '*');
       else if (d.type === 'dil:ready') f.ready = true;
       else if (d.type === 'dil:size' && d.height > 0) {f.frame.style.height = Math.ceil(d.height) + 'px';if (f.ready) f.host.classList.add('live');}
       else if (d.type === 'dil:error') {f.host.dataset.error = String(d.message || '');f.frame.remove();}
@@ -288,47 +301,43 @@
   // The editor preview is the only export that communicates with its parent.
   function editorScrollBridge() {
     const payload=JSON.parse(document.getElementById('export-data').textContent||'{}'),parentWindow=window.parent;
-    let lastId='',lastOffset=null,queued=false,focusedY=null;
+    let lastId="",lastOffset=null,queued=false,focusedY=null;
     const raf=window.requestAnimationFrame?window.requestAnimationFrame.bind(window):fn=>setTimeout(fn,16);
     const nodes=()=>Array.from(document.querySelectorAll('main > .turn > [data-message-id]'));
-    function report(id){
-      const target=nodes().find(node=>node.dataset.messageId===id);if(!target)return;
-      const offset=-target.getBoundingClientRect().top;
-      if(id===lastId&&lastOffset!==null&&Math.abs(offset-lastOffset)<1)return;
-      lastId=id;lastOffset=offset;parentWindow.postMessage({type:'chat-export:preview-focus',id,offset},'*');
+    function inline(node){
+      if(node.nodeType===3)return node.nodeValue||"";if(node.nodeType!==1)return "";
+      const tag=node.tagName.toLowerCase(),children=Array.from(node.childNodes).map(inline).join("");
+      if(tag==="br")return "  \n";if(tag==="img")return "!["+String(node.alt||"")+"]("+String(node.dataset.editorPath||node.getAttribute("src")||"")+")";
+      if(tag==="strong"||tag==="b")return "**"+children+"**";if(tag==="em"||tag==="i")return "*"+children+"*";
+      if(tag==="del"||tag==="s"||tag==="strike")return "~~"+children+"~~";if(tag==="code"&&node.parentElement?.tagName!=="PRE")return String.fromCharCode(96)+children+String.fromCharCode(96);
+      if(tag==="a")return "["+children+"]("+String(node.getAttribute("href")||"")+")";
+      return children;
     }
-    function visible(){
-      const all=nodes();if(!all.length)return null;
-      const anchor=Math.min(120,Math.max(32,window.innerHeight*.22));
-      const scroll=document.scrollingElement;
-      if(scroll&&scroll.scrollTop>0&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<=2)return all[all.length-1].dataset.messageId;
-      for(const el of all){const r=el.getBoundingClientRect();if(r.top<=anchor&&r.bottom>anchor)return el.dataset.messageId;}
-      for(const el of all){if(el.getBoundingClientRect().bottom>anchor)return el.dataset.messageId;}
-      return all[all.length-1].dataset.messageId;
+    function block(node){
+      if(node.nodeType===3)return (node.nodeValue||"").trim();if(node.nodeType!==1)return "";
+      const tag=node.tagName.toLowerCase();
+      if(tag==="hr")return "---";
+      if(tag==="figure"){const img=node.querySelector("img"),caption=node.querySelector("figcaption");return (img?inline(img):"")+(caption?"\n\n*"+inline(caption)+"*":"");}
+      if(tag==="pre"){const code=node.querySelector("code"),lang=(code?.className||"").match(/language-([\w+-]+)/)?.[1]||"",fence=String.fromCharCode(96).repeat(3);return fence+lang+"\n"+(code?.textContent||node.textContent||"")+"\n"+fence;}
+      if(/^h[1-6]$/.test(tag))return "#".repeat(Number(tag[1]))+" "+inline(node).trim();
+      if(tag==="ul"||tag==="ol"){const ordered=tag==="ol";return Array.from(node.children).filter(x=>x.tagName==="LI").map((li,i)=>(ordered?(i+1)+". ":"- ")+Array.from(li.childNodes).map(child=>child.nodeType===1&&["UL","OL"].includes(child.tagName)?block(child):inline(child)).join("").trim()).join("\n");}
+      if(tag==="blockquote")return inline(node).split("\n").map(line=>"> "+line).join("\n");
+      if(tag==="table"){const rows=Array.from(node.querySelectorAll("tr")).map(tr=>Array.from(tr.children).map(cell=>inline(cell).trim().replace(/\|/g,"\\|")));if(!rows.length)return "";const width=Math.max(...rows.map(row=>row.length));const pad=row=>Array.from({length:width},(_,i)=>row[i]||"");return [pad(rows[0]),Array(width).fill("---"),...rows.slice(1).map(pad)].map(row=>"| "+row.join(" | ")+" |").join("\n");}
+      if(tag==="p")return inline(node).trim();
+      if(tag==="div"||tag==="section")return Array.from(node.childNodes).map(block).filter(Boolean).join("\n\n");
+      return inline(node).trim();
     }
-    function sync(){
-      if(queued)return;queued=true;
-      raf(()=>{queued=false;
-        // A short last message cannot always reach the top of the viewport.
-        // Do not interpret that clamped, programmatic scroll as a user selection.
-        if(focusedY!==null&&Math.abs(window.scrollY-focusedY)<1)return;
-        focusedY=null;report(visible());
-      });
-    }
-    function focus(id,offset=0){
-      const target=nodes().find(node=>node.dataset.messageId===id);if(!target)return;
-      lastId=id;target.scrollIntoView?.({block:'start',behavior:'auto'});
-      if(Number.isFinite(offset)&&offset)window.scrollBy(0,offset);
-      focusedY=window.scrollY;lastOffset=-target.getBoundingClientRect().top;
-    }
-    window.addEventListener('scroll',sync,{passive:true});
-    window.addEventListener('resize',sync);
-    window.addEventListener('message',event=>{
-      if(event.source!==parentWindow)return;
-      const d=event.data;if(d?.type==='chat-export:focus-message'&&typeof d.id==='string')focus(d.id,d.offset);
-    });
-    if(payload.focusMessageId)raf(()=>focus(payload.focusMessageId,payload.focusMessageOffset));
-    sync();
+    const serialize=el=>Array.from(el.childNodes).map(block).filter(Boolean).join("\n\n").trim();
+    function report(id){const target=nodes().find(node=>node.dataset.messageId===id);if(!target)return;const offset=-target.getBoundingClientRect().top;if(id===lastId&&lastOffset!==null&&Math.abs(offset-lastOffset)<1)return;lastId=id;lastOffset=offset;parentWindow.postMessage({type:"chat-export:preview-focus",id,offset},"*");}
+    function visible(){const all=nodes();if(!all.length)return null;const anchor=Math.min(120,Math.max(32,window.innerHeight*.22)),scroll=document.scrollingElement;if(scroll&&scroll.scrollTop>0&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<=2)return all[all.length-1].dataset.messageId;for(const el of all){const r=el.getBoundingClientRect();if(r.top<=anchor&&r.bottom>anchor)return el.dataset.messageId;}for(const el of all)if(el.getBoundingClientRect().bottom>anchor)return el.dataset.messageId;return all[all.length-1].dataset.messageId;}
+    function sync(){if(queued)return;queued=true;raf(()=>{queued=false;if(focusedY!==null&&Math.abs(window.scrollY-focusedY)<1)return;focusedY=null;report(visible());});}
+    function focus(id,offset=0){const target=nodes().find(node=>node.dataset.messageId===id);if(!target)return;lastId=id;target.scrollIntoView?.({block:"start",behavior:"auto"});if(Number.isFinite(offset)&&offset)window.scrollBy(0,offset);focusedY=window.scrollY;lastOffset=-target.getBoundingClientRect().top;}
+    document.addEventListener("input",event=>{const el=event.target.closest?.(".editor-prose[contenteditable=true][data-editor-block-id]");if(!el)return;const message=el.closest("[data-message-id]");if(!message)return;parentWindow.postMessage({type:"chat-export:edit-block",id:message.dataset.messageId,blockId:el.dataset.editorBlockId,raw:serialize(el)},"*");});
+    document.addEventListener("focusout",event=>{const el=event.target.closest?.(".editor-prose[contenteditable=true][data-editor-block-id]");if(!el)return;const message=el.closest("[data-message-id]");if(message)parentWindow.postMessage({type:"chat-export:edit-block-blur",id:message.dataset.messageId,blockId:el.dataset.editorBlockId},"*");});
+    document.addEventListener("click",event=>{const img=event.target.closest?.(".editor-prose img");if(img){const editor=img.closest("[data-editor-block-id]"),message=img.closest("[data-message-id]");if(editor&&message)parentWindow.postMessage({type:"chat-export:select-image",id:message.dataset.messageId,blockId:editor.dataset.editorBlockId,imageIndex:Number(img.dataset.editorImageIndex||0),alt:img.alt||""},"*");return;}const host=event.target.closest?.(".card-host[data-editor-block-id],.appblock[data-editor-block-id]");if(host){const message=host.closest("[data-message-id]");if(message)parentWindow.postMessage({type:"chat-export:select-block",id:message.dataset.messageId,blockId:host.dataset.editorBlockId},"*");}});
+    window.addEventListener("scroll",sync,{passive:true});window.addEventListener("resize",sync);
+    window.addEventListener("message",event=>{if(event.source!==parentWindow)return;const d=event.data;if(d?.type==="chat-export:focus-message"&&typeof d.id==="string")focus(d.id,d.offset);});
+    if(payload.focusMessageId)raf(()=>focus(payload.focusMessageId,payload.focusMessageOffset));sync();
   }
 
   const pageCss = () => `:root{color-scheme:light;--text:#0d0d0d;--muted:#5d5d5d;--faint:#8f8f8f;--border:rgba(13,13,13,.1);--bubble:#f3f3f3;--code:#f9f9f9;--link:#2964aa}
@@ -343,7 +352,7 @@ header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bott
 .attachments,.user-images{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:78%}
 .chip{display:inline-flex;align-items:center;gap:6px;max-width:320px;border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.4;color:inherit;text-decoration:none;background:#fff;overflow-wrap:anywhere}a.chip:hover{background:#f9f9f9}
 .user-images img{max-width:260px;max-height:260px;border-radius:12px;object-fit:cover;cursor:zoom-in}
-.md{overflow-wrap:break-word}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md{overflow-wrap:break-word}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}.editor-prose[contenteditable=true]{outline:none;border-radius:6px;min-height:1em}.editor-prose[contenteditable=true]:focus{outline:1px solid #86a9d8;outline-offset:4px}.edited-image{margin:12px 0}.edited-image img{max-width:100%;height:auto}.edited-image figcaption{margin-top:5px;color:var(--muted);font-size:13px}.card-host[data-editor-block-id],.appblock[data-editor-block-id]{cursor:pointer}.card-host[data-editor-block-id]:hover,.appblock[data-editor-block-id]:hover{outline:1px solid #86a9d8;outline-offset:3px}
 .md p{margin:0 0 16px}.md p:empty{display:none}
 .md h3,.md h4,.md h5,.md h6{margin:28px 0 10px;line-height:1.4;font-weight:600}.md h3{font-size:20px}.md h4{font-size:18px}.md h5{font-size:16px}.md h6{font-size:15px;color:var(--muted)}
 .md ul,.md ol{margin:0 0 16px;padding-left:26px}.md li{margin:4px 0}.md li>p{margin:0 0 6px}.md li>ul,.md li>ol{margin:4px 0}
@@ -370,7 +379,7 @@ header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bott
 .callout>summary,.callout-title{cursor:pointer;color:var(--muted);font-size:14px}.callout-title{cursor:default;margin-bottom:6px}.callout[open]>summary{margin-bottom:8px}
 .callout-body{font-size:15px}.callout-body>:last-child{margin-bottom:0}
 .card-host{position:relative;margin:16px 0}.card-static{pointer-events:none}
-.card-frame{position:absolute;left:0;top:0;display:block;width:100%;height:0;border:0;visibility:hidden}
+.card-frame{position:absolute;left:0;top:0;display:block;width:100%;height:0;border:0;background:transparent;visibility:hidden}
 .card-host.live .card-static{display:none}.card-host.live .card-frame{position:static;visibility:visible}
 .appblock{margin:16px 0;border:1px solid var(--border);border-radius:16px;overflow:hidden;background:#fff}
 .appblock figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;font-size:13px;line-height:20px;color:var(--muted);border-bottom:1px solid var(--border)}
@@ -395,6 +404,8 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
 .lightbox{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);cursor:zoom-out}.lightbox img{max-width:96vw;max-height:96vh;border-radius:6px;background:#fff}
 @media print{.card-frame,.ab-frame,.map-live,.map-load,.code-head button,.ab-open{display:none!important}figure.map .map-shot,figure.map .map-missing{display:block!important}.card-host.live .card-static{display:block!important}.ab-poster{display:block;max-width:100%}.page{max-width:none}}`;
 
+  const DARK_PAGE_CSS = "html[data-theme=\"dark\"]{color-scheme:dark;--text:#edf0f4;--muted:#aab3bf;--faint:#8994a2;--border:rgba(220,230,245,.14);--bubble:#252b35;--code:#1b2028;--link:#8ab4f8}\nhtml[data-theme=\"dark\"] body{background:#111419;color:var(--text)}\nhtml[data-theme=\"dark\"] .chip,html[data-theme=\"dark\"] .codeblock,html[data-theme=\"dark\"] .table-wrap,html[data-theme=\"dark\"] .callout,html[data-theme=\"dark\"] .fx-box{background:#1d232c;color:#e8edf4;border-color:#3a4350}\nhtml[data-theme=\"dark\"] .md blockquote{border-color:#46505e;color:#b9c2ce}\nhtml[data-theme=\"dark\"] .md hr{border-color:#3a4350}\nhtml[data-theme=\"dark\"] .codeblock pre,html[data-theme=\"dark\"] pre{background:#1b2028;color:#e8edf4}\nhtml[data-theme=\"dark\"] .tbl th,html[data-theme=\"dark\"] .tbl td{border-color:#3a4350;color:#e8edf4}\nhtml[data-theme=\"dark\"] .appblock{background:#171c23;border-color:#3a4350}\nhtml[data-theme=\"dark\"] .appblock figcaption{background:#1d232c;color:#aab3bf}\nhtml[data-theme=\"dark\"] .ab-open{background:#252c36;color:#edf0f4;border-color:#46505e}\nhtml[data-theme=\"dark\"] .map-shot,html[data-theme=\"dark\"] .map-missing{background:#202630}\nhtml[data-theme=\"dark\"] figure.map{background:#202630;border-color:#3a4350}\nhtml[data-theme=\"dark\"] figure.map figcaption{background:#1d232c;color:#aab3bf}\nhtml[data-theme=\"dark\"] .map-pin span,html[data-theme=\"dark\"] .map-zoom button{background:#252c36;color:#edf0f4}\nhtml[data-theme=\"dark\"] .map-credit{background:rgba(17,20,25,.85);color:#c4ccd6}\nhtml[data-theme=\"dark\"] .lightbox{background:rgba(0,0,0,.92)}\nhtml[data-theme=\"dark\"] .dil-root{background:#171b22;color:#edf0f4}\nhtml[data-theme=\"dark\"] .dil-root .card{background:#202630;color:#edf0f4;border-color:#3b424d}\nhtml[data-theme=\"dark\"] .dil-root .caption,html[data-theme=\"dark\"] .dil-root .bq,html[data-theme=\"dark\"] .dil-root .chart-data,html[data-theme=\"dark\"] .dil-root .c-secondary,html[data-theme=\"dark\"] .dil-root .c-tertiary{color:#aab3bf}\nhtml[data-theme=\"dark\"] .dil-root .tbl th,html[data-theme=\"dark\"] .dil-root .tbl td{border-color:#3b424d}\nhtml[data-theme=\"dark\"] .dil-root .badge,html[data-theme=\"dark\"] .dil-root .cite,html[data-theme=\"dark\"] .dil-root code,html[data-theme=\"dark\"] .dil-root .codeblk{background:#2b323d;color:#e7ebf0}\nhtml[data-theme=\"dark\"] .dil-root .select,html[data-theme=\"dark\"] .dil-root .input{background:#252c36;color:#edf0f4;border-color:#454e5b}\nhtml[data-theme=\"dark\"] .dil-root .btn{background:#edf0f4;color:#171b22}\nhtml[data-theme=\"dark\"] .dil-root .btn-secondary{background:#343d49;color:#edf0f4}\nhtml[data-theme=\"dark\"] .dil-root .btn-outline{background:transparent;color:#edf0f4;border-color:#596575}\nhtml[data-theme=\"dark\"] .dil-root .slider{background:#353d48}\nhtml[data-theme=\"dark\"] .dil-root .slider-thumb{background:#edf0f4;border-color:#596575}\nhtml[data-theme=\"dark\"] .dil-root .seg-opt{color:#b8c0ca}\nhtml[data-theme=\"dark\"] .dil-root .seg-opt.on{background:#3a4350;color:#fff}\nhtml[data-theme=\"dark\"] .dil-root .img-ph,html[data-theme=\"dark\"] .dil-root .widget{background:#252c36;border-color:#596575;color:#c3cbd5}\nhtml[data-theme=\"dark\"] .dil-root a.link{color:#8ab4f8}";
+
   // input: {title, url, version, exportedAt, form:'folder'|'single', maps:boolean,
   //   items:[the panel's messages after its archive pass: id, role, md (cards as \u0000CARD:n\u0000),
   //     segments, dil, contentReferences, smallImages, uiImages, cardFiles, mapImages],
@@ -414,7 +425,17 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
     const body = [];let turn = null;
     for (const item of input.items) {
       if (!turn || turn.role !== item.role) body.push(turn = {role:item.role, parts:[]});
-      if (item.role === 'user') {turn.parts.push(`<div class="user-message" data-message-id="${escapeHtml(item.id)}">${userHtml(item.md, {resolve})}</div>`);continue;}
+      if (item.role === 'user') {
+        const userImageEdits=new Map();
+        for(const block of item.editorBlocks||[]){const re=/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;let match,index=0;while((match=re.exec(String(block.raw||'')))){const edit=block.imageEdits?.[index];if(edit){if(!userImageEdits.has(match[2]))userImageEdits.set(match[2],[]);userImageEdits.get(match[2]).push({...edit,index,blockId:block.id});}index++;}}
+        let user=userHtml(item.md,{resolve,editorPreview:!!input.editorPreview,imageEdits:userImageEdits,imageCounts:new Map()});
+        if(input.editorPreview&&Array.isArray(item.editorBlocks)){
+          const editable=item.editorBlocks.find(block=>block.kind==='text'||block.kind==='quote');
+          if(editable)user=user.replace('<div class="bubble">','<div class="bubble editor-prose" data-editor-block-id="'+escapeHtml(editable.id)+'" contenteditable="true">');
+          const imageBlock=item.editorBlocks.find(block=>String(block.raw||'').includes('!['));if(imageBlock)user=user.replace('<div class="user-images">','<div class="user-images editor-prose" data-editor-block-id="'+escapeHtml(imageBlock.id)+'" contenteditable="true">');
+        }
+        turn.parts.push('<div class="user-message" data-message-id="'+escapeHtml(item.id)+'">'+user+'</div>');continue;
+      }
       // Per message: its program, the pictures its cards show (small copies, as data URLs in
       // both forms so the frames look the same) and its AppBlocks.
       const k = messages.length, blocks = item.dil ? R.appBlocks(item.dil, item.contentReferences) : [];
@@ -428,10 +449,29 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
       const inCardIds = new Set();(function walk(n) {if (!n || typeof n !== 'object') return;if (Array.isArray(n)) return n.forEach(walk);if (n.type === '__chatgptClientDefinedWidget') inCardIds.add(n.props?.invocationId);walk(n.children);})(cardTrees.map(s => s.tree));
       const preview = b => {const p = `ui/appblock-${safeName(item.id)}-${safeName(b.id)}.html`.replace(/^ui\//, 'assets/').replace(/\.html$/, '.png');return resolve(p);};
       const inCard = new Set([...blockOf].filter(([, b]) => inCardIds.has(b.invocationId)).map(([p]) => p));
-      const ctx = {nonce, resolve, blockPaths:new Set(blockOf.keys()), inCard};
+      const imageEdits=new Map();
+      for(const block of item.editorBlocks||[]){const re=/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;let match,index=0;while((match=re.exec(String(block.raw||'')))){const edit=block.imageEdits?.[index];if(edit){if(!imageEdits.has(match[2]))imageEdits.set(match[2],[]);imageEdits.get(match[2]).push({...edit,index,blockId:block.id});}index++;}}
+      const ctx = {nonce, resolve, blockPaths:new Set(blockOf.keys()), inCard, imageEdits, imageCounts:new Map(), editorPreview:!!input.editorPreview};
       const toHtml = markdownRenderer(ctx);
-      let md = String(item.md || '').replace(/\u0000CARD:(\d+)\u0000/g, (x, i) => `\n\n<x-slot data-k="${nonce}" data-card="${i}"></x-slot>\n\n`);
-      let html = sanitize(toHtml(md), doc, nonce);
+      let md = String(item.md || '').replace(/\u0000CARD:(\d+)\u0000/g, (x, i) => '\n\n<x-slot data-k="'+nonce+'" data-card="'+i+'"></x-slot>\n\n');
+      md = md.replace(/\u0000APPBLOCK:([^\u0000]*)\u0000/g, (token, invocationId) => {
+        const path=[...blockOf].find(([,block])=>block.invocationId===invocationId)?.[0],block=path?blockOf.get(path):null;
+        if(!block)return '';
+        const label=String(block.title||t('dil.app')).replace(/([\[\]])/g,'\\$1');
+        return '> [!chatgpt-appblock] ['+label+']('+path+')';
+      });
+      let html;
+      if(input.editorPreview&&Array.isArray(item.editorBlocks)){
+        html=item.editorBlocks.map(block=>{
+          if(block.kind==='card')return '<x-slot data-k="'+nonce+'" data-card="'+block.segmentIndex+'" data-block="'+escapeHtml(block.id)+'"></x-slot>';
+          if(block.kind==='appblock'){
+            const path=[...blockOf].find(([,candidate])=>candidate.invocationId===block.invocationId)?.[0];
+            return path?'<x-slot data-k="'+nonce+'" data-app="'+escapeHtml(path)+'" data-block="'+escapeHtml(block.id)+'"></x-slot>':'';
+          }
+          let rendered=sanitize(toHtml(block.raw||''),doc,nonce),imageIndex=0;rendered=rendered.replace(/data-editor-image-index="\\d+"/g,()=> 'data-editor-image-index="'+imageIndex+++'"');
+          return '<div class="editor-prose" data-editor-block-id="'+escapeHtml(block.id)+'" contenteditable="true">'+rendered+'</div>';
+        }).join('\n');
+      }else html=sanitize(toHtml(md),doc,nonce);
       // The code block's copy button goes in after the filter, which drops every button.
       html = html.replace(new RegExp(`<x-slot data-k="${nonce}" data-copy="1"></x-slot>`, 'g'), `<button type="button" class="copy">${escapeHtml(t('html.copy'))}</button>`);
       const staticOpts = {live:true, image:src => images[src] || null, math:R.mathml,
@@ -439,11 +479,11 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
       // A slot alone in a paragraph takes the paragraph's place (a figure cannot sit inside <p>).
       html = html.replace(new RegExp(`<p>(<x-slot data-k="${nonce}" [^>]*></x-slot>)</p>`, 'g'), '$1');
       html = html.replace(new RegExp(`<x-slot data-k="${nonce}" ([^>]*)></x-slot>`, 'g'), (x, attrs) => {
-        const card = /data-card="(\d+)"/.exec(attrs), map = /data-map="(\d+)"/.exec(attrs), app = /data-app="([^"]+)"/.exec(attrs);
+        const card = /data-card="(\d+)"/.exec(attrs), map = /data-map="(\d+)"/.exec(attrs), app = /data-app="([^"]+)"/.exec(attrs), blockId=/data-block="([^"]+)"/.exec(attrs);
         if (card) {
           const seg = cardTrees.find(s => s.index === Number(card[1]));if (!seg) return '';
           const n = cardTrees.indexOf(seg);cards++;
-          return `<div class="card-host" data-msg="${k}" data-card="${n}"><div class="card-static"><div class="dil-root live">${R.toHtml(seg.tree, staticOpts)}</div></div></div>`;
+          return '<div class="card-host" data-msg="'+k+'" data-card="'+n+'"'+(blockId?' data-editor-block-id="'+escapeHtml(blockId[1])+'"':'')+'><div class="card-static"><div class="dil-root live">'+R.toHtml(seg.tree,staticOpts)+'</div></div></div>';
         }
         if (map) {
           const ref = (item.contentReferences || [])[Number(map[1])], places = (Array.isArray(ref?.data?.points) ? ref.data.points : []).filter(p => p && typeof p === 'object').map(R.placeOf);
@@ -454,12 +494,12 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
         if (app) {
           const b = blockOf.get(app[1].replace(/&amp;/g, '&'));if (!b) return '';
           const shot = preview(b);appFrames++;
-          return `<figure class="appblock"><figcaption><span>🧩 ${escapeHtml(t('md.appNamedPlain', b.title))}</span><button type="button" class="ab-open">${escapeHtml(t('html.openWindow'))}</button></figcaption>${R.appBlockFrame(b)}${shot ? `<img class="ab-poster" src="${escapeHtml(shot)}" alt="${escapeHtml(t('md.appPreview', b.title))}">` : ''}</figure>`;
+          return '<figure class="appblock"'+(blockId?' data-editor-block-id="'+escapeHtml(blockId[1])+'"':'')+'><figcaption><span>'+escapeHtml(t('md.appNamedPlain',b.title))+'</span><button type="button" class="ab-open">'+escapeHtml(t('html.openWindow'))+'</button></figcaption>'+R.appBlockFrame(b,null,input.theme||'light')+(shot?'<img class="ab-poster" src="'+escapeHtml(shot)+'" alt="'+escapeHtml(t('md.appPreview',b.title))+'">':'')+'</figure>';
         }
         return '';
       });
       turn.parts.push(`<div class="md" data-message-id="${escapeHtml(item.id)}">${html}</div>`);
-      messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, contentReferences:item.contentReferences}, images, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
+      messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, visualEdits:item.dil.visualEdits, contentReferences:item.contentReferences}, images, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
     }
     // Messages without cards still take a slot so data-msg indexes stay simple.
     const title = String(input.title || 'ChatGPT').replace(/\s+/g, ' ').trim() || 'ChatGPT';
@@ -469,7 +509,7 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
     const when = input.exportedAt || new Date().toISOString();
     // The page's own words, in the language of the export (the page has no extension to ask).
     const text = Object.fromEntries(['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl'].map(k => [k, t(`html.${k}`)]));text.card = t('md.card');
-    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:R.pageText(), editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
+    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:R.pageText(), theme:input.theme==='dark'?'dark':'light', editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
     const html = `<!doctype html>
 <html lang="${I18n.tag}">
 <head>
@@ -477,7 +517,7 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="generator" content="Chat &amp; Intelligent UI Exporter for ChatGPT ${escapeHtml(input.version || '')}">
 <title>${escapeHtml(title)}</title>
-<style>${R.CARD_CSS}\n${R.LIVE_CSS}\n${pageCss()}</style>
+<style>${R.CARD_CSS}\n${R.LIVE_CSS}\n${pageCss() + DARK_PAGE_CSS}</style>
 </head>
 <body>
 <div class="page">

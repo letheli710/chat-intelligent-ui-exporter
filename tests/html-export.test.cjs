@@ -207,3 +207,35 @@ test('the panel offers the HTML export, remembers its form and the background ac
   assert.deepEqual(scripts.slice(11, 16), ['jszip.min.js', 'marked.min.js', 'fast-text.js', 'dil-render.js', 'html-export.js']);
   assert.match(background, /\(zip\|md\|json\|html\)/);
 });
+
+test('1.5.0 editor preview keeps editable prose, images, live cards and dark theme; final HTML keeps AppBlocks',async()=>{
+  const Html=require('../extension/html-export'),oldRender=globalThis.ChatExportDilRender,dom=new JSDOM('');globalThis.ChatExportDilRender=render;
+  try{
+    const tree={type:'card',props:{},children:[{type:'title',props:{},children:['Live card']},{type:'button',props:{},children:['Run']}]};
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lZ8AAAAASUVORK5CYII=','base64');
+    const asset={path:'assets/photo.png',blob:new Blob([png],{type:'image/png'}),kind:'image',messageId:'m-editor'};
+    const item={id:'m-editor',role:'assistant',md:'',segments:[{kind:'card',tree}],dil:{code:'DIL.render(__dil.jsx("card",null,__dil.jsx("text",null,"Live card")))',constants:{},clientDefinedWidgets:[],visualEdits:[]},contentReferences:[],editorBlocks:[
+      {id:'text-block',kind:'text',raw:'**Editable paragraph**'},
+      {id:'image-block',kind:'image',raw:'![Photo](assets/photo.png)',imageEdits:[{alt:'Edited photo',caption:'Photo caption',width:'320px',align:'center'}]},
+      {id:'card-block',kind:'card',raw:'',segmentIndex:0,sourceSegmentIndex:0}
+    ]};
+    const input={title:'Editor preview',url:'https://chatgpt.com/c/editor-preview',version:'1.5.0',form:'single',document:dom.window.document,items:[item],assets:[asset],editorPreview:true,theme:'dark',focusMessageId:'m-editor'};
+    const preview=await Html.build(input),doc=page(preview.html),data=JSON.parse(doc.getElementById('export-data').textContent);
+    assert.equal(data.theme,'dark');assert.equal(data.editorPreview,true);
+    assert.ok(doc.querySelector('[data-editor-block-id="text-block"][contenteditable="true"]'),'prose is editable in place');
+    assert.ok(doc.querySelector('.card-host[data-editor-block-id="card-block"]'),'live card keeps its editor block identity');
+    const image=doc.querySelector('.editor-prose img[data-editor-path="assets/photo.png"]');assert.ok(image,'image keeps its original asset path for inline editing');
+    assert.equal(image.dataset.editorImageIndex,'0');
+    assert.ok((doc.querySelector('.edited-image figcaption')?.textContent||'').includes('Photo caption'));
+    assert.match(preview.html,/html\[data-theme="dark"\]/);assert.match(preview.html,/document\.documentElement\.dataset\.theme=data\.theme/);assert.match(preview.html,/html,body\{background:#171b22!important/,'dark DIL frames use a dark document background');assert.match(preview.html,/\.card-frame\{[^}]*background:transparent/,'live card frames stay transparent so dark preview backgrounds show through');
+    assert.match(preview.html,/chat-export:edit-block/);assert.match(preview.html,/chat-export:select-image/);
+    const invocationId='invoke-editor-app',appToken='\u0000APPBLOCK:'+invocationId+'\u0000',appDil={code:'DIL.render(__dil.jsx("card",null))',constants:{},clientDefinedWidgets:{[invocationId]:{refIndex:0}},visualEdits:[]},appRefs=[{data:{widget_type:'app_block',app_block_id:'app-editor',title:'Editor App',language:'html',content:'<!doctype html><html><head></head><body><h1>AppBlock source</h1></body></html>'}}],appItem={id:'m-app',role:'assistant',md:appToken,segments:[],dil:appDil,contentReferences:appRefs,editorBlocks:[{id:'app-block',kind:'appblock',raw:'',token:appToken,invocationId,refIndex:0}]};
+    const appPreview=await Html.build({...input,items:[appItem],assets:[],focusMessageId:'m-app'}),appDoc=page(appPreview.html);
+    const appFrame=appDoc.querySelector('.appblock[data-editor-block-id="app-block"] iframe.ab-frame');assert.ok(appFrame,'AppBlock remains an embedded application in the preview');
+    const appLabel=appDoc.querySelector('.appblock figcaption span')?.textContent||'';assert.ok(appLabel.includes('Editor App'));assert.ok(!appLabel.startsWith('??'),'AppBlock caption has no placeholder glyphs');
+    assert.match(appFrame.getAttribute('srcdoc'),/chat-export-theme|#111419/,'AppBlock receives the selected dark theme');
+    const exported=await Html.build({...input,items:[appItem],assets:[],editorPreview:false,focusMessageId:null});
+    const exportedDoc=page(exported.html);assert.ok(exportedDoc.querySelector('.appblock iframe.ab-frame'),'standalone HTML export keeps the AppBlock runtime');
+    assert.equal(JSON.parse(page(exported.html).getElementById('export-data').textContent).theme,'dark');
+  }finally{globalThis.ChatExportDilRender=oldRender;dom.window.close();}
+});

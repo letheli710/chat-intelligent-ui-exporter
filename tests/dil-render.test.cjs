@@ -61,3 +61,32 @@ test('panel: default ZIP uses static render, exports AppBlock HTML and complete 
   assert.match(s.getElementById('status').textContent,/3 份界面数据、0 张卡片图、1 个嵌入应用。/);
   dom.window.close();
 });
+
+test('visual editor operations apply to DIL render trees without changing the original program',()=>{
+  const dil={code:'DIL.render(__dil.jsx(()=>__dil.jsx("card",null,__dil.jsx("text",null,"Original text"))))',visualEdits:[
+    {type:'set-text',path:[0],value:'Edited text'},
+    {type:'set-props',path:[0],props:{weight:'semibold'}},
+    {type:'insert-child',path:[],index:1,node:{type:'text',props:{},children:['Added child']}}
+  ]};
+  const tree=render.evaluate(dil,vmExecute),html=render.toHtml(tree);
+  assert.match(html,/Edited text/);assert.match(html,/Added child/);assert.doesNotMatch(html,/Original text/);
+  assert.equal(dil.code.includes('Original text'),true,'visual edits are stored separately from the original DIL source');
+});
+
+test('path-scoped visual edits survive later DIL source changes',()=>{
+  const visualEdits=[{type:'insert-child',path:[],expectedType:'card',index:1,node:{type:'text',props:{},children:['Visual addition']}}];
+  const first={code:'DIL.render(__dil.jsx(()=>__dil.jsx("card",null,__dil.jsx("text",null,"Source version one"))))',visualEdits};
+  const second={...first,code:'DIL.render(__dil.jsx(()=>__dil.jsx("card",null,__dil.jsx("text",null,"Source version two"))))'};
+  const html=render.toHtml(render.evaluate(second,vmExecute));
+  assert.match(html,/Source version two/);assert.match(html,/Visual addition/);assert.doesNotMatch(html,/Source version one/);
+});
+
+test('visual text edits preserve nested components and target individual text nodes',()=>{
+  const dil={code:'DIL.render(__dil.jsx(()=>__dil.jsx("card",null,"Original card text",__dil.jsx("title",null,"Original title"),__dil.jsx("button",null,"Keep button"))))',visualEdits:[
+    {type:'set-text-node',path:[2,0],value:'Edited button label'},
+    {type:'set-text',path:[],expectedType:'card',value:'Edited card text'}
+  ]};
+  const html=render.toHtml(render.evaluate(dil,vmExecute));
+  assert.match(html,/Edited card text/);assert.match(html,/Original title/);assert.match(html,/Edited button label/);
+  assert.doesNotMatch(html,/Original card text|Keep button/);
+});

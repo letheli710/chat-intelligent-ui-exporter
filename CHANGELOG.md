@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.0 - 2026-12-02
+
+### Added
+- Visual editing for DIL cards with a component tree, property editing and path-scoped overrides that remain compatible with later DIL source edits.
+- Inline editing of exported prose in the live preview; image editing for alt text, captions, width, alignment, replacement, aspect-ratio crop presets and 90-degree rotation.
+- AppBlock title and source editing, with refreshed live previews and standalone HTML output.
+- Light and dark preview themes, saved with the local draft and synchronized to HTML and PDF exports.
+- Interactive conversation.html companion in Markdown ZIP exports so edited DIL cards and AppBlocks are not lost.
+- Reuse the same native-demo link decision for the Markdown ZIP and its HTML companion, avoiding duplicate prompts and share requests.
+- Localized editor and image controls across all 10 supported languages.
+
+### Fixed
+- Re-render edited DIL and AppBlock content before export instead of reusing stale UI snapshots.
+- Preserve nested DIL components when changing text and keep visual overrides scoped to the edited component path.
+- Keep image metadata and transformed assets intact across undo/redo and local draft recovery.
+- Handle image assets across browser realms when building standalone HTML and previews.
+
+### Preserved
+- Existing conversation collection, message selection, Markdown, HTML, PDF and Obsidian export flows.
+- Existing interactive DIL and AppBlock runtime, image capture and asset archiving.
+- Upstream MIT license and attribution.
+
 ## 1.4.0 — 2026-12-02
 
 ### Added
