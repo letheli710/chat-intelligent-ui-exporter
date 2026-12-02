@@ -2,6 +2,7 @@ const {test} = require('./private-fixtures.cjs');const assert = require('node:as
 const {JSDOM} = require('../scripts/i18n-env.cjs');
 const render = require('../extension/dil-render');
 const {runExport} = require('../scripts/edge-harness.cjs');
+globalThis.marked ||= require('../extension/marked.min.js');
 const {checkFixture, fixtures, missingLines, exerciseCard} = require('../scripts/html-check.cjs');
 // The whole-conversation HTML export (html-export.js), checked offline with the real panel code.
 const load = n => JSON.parse(fs.readFileSync(`tests/fixtures/edge-2026-10/EDGE-${n}.raw.json`, 'utf8'));
@@ -58,6 +59,22 @@ test('the two forms show the same page; the folder links its files, the single f
   assert.doesNotMatch(single.html, /(?:src|href)="(?:assets|files)\//);
   assert.match(single.html, /href="data:[^"]+" download="data\.xlsx"/);
   assert.doesNotMatch(folder.html, /src="data:image\/png[^"]*" alt="[^"]*" loading/, 'prose pictures are files in the folder form');
+});
+test('editor preview gives every message a stable anchor and enables the parent scroll bridge only in preview mode', async () => {
+  const Html = require('../extension/html-export'),dom=new JSDOM('');
+  const input = {title:'Sync test',url:'https://chatgpt.com/c/sync',version:'1.4.0',form:'single',document:dom.window.document,items:[
+    {id:'user-1',role:'user',md:'A question',segments:[]},
+    {id:'assistant-1',role:'assistant',md:'An answer',segments:[]}
+  ],editorPreview:true,focusMessageId:'assistant-1'};
+  try {
+    const preview = await Html.build(input), doc = page(preview.html), data = JSON.parse(doc.getElementById('export-data').textContent);
+    assert.ok(doc.querySelector('[data-message-id="user-1"].user-message'));
+    assert.ok(doc.querySelector('[data-message-id="assistant-1"].md'));
+    assert.equal(data.editorPreview,true);assert.equal(data.focusMessageId,'assistant-1');
+    assert.match(preview.html,/chat-export:focus-message/);assert.match(preview.html,/chat-export:preview-focus/);
+    const exported = await Html.build({...input,editorPreview:false,focusMessageId:null});
+    assert.doesNotMatch(exported.html,/chat-export:preview-focus/,'the standalone export has no editor bridge');
+  } finally {dom.window.close();}
 });
 test('EDGE-05: each AppBlock runs in a sandboxed srcdoc frame that reports its height', async () => {
   const doc = page((await runExport(load('05'), {html:'single'})).html), frames = [...doc.querySelectorAll('figure.appblock iframe.ab-frame')];

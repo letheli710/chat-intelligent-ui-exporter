@@ -103,6 +103,53 @@ test('live preview ignores an older render that finishes after a newer edit', as
   }
 });
 
+test('message selection, preview scrolling and the message rail stay synchronized by message id', async () => {
+  const {JSDOM} = require('../scripts/i18n-env.cjs');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {url:'https://chatgpt.com/c/editor-sync'});
+  const oldDocument = globalThis.document, oldMatchMedia = globalThis.matchMedia;
+  globalThis.document = dom.window.document;globalThis.matchMedia = () => ({matches:false});
+  let instance;
+  try {
+    const draft = Editor.createDraft({url:'https://chatgpt.com/c/editor-sync',items:[
+      {id:'m1',role:'user',md:'Question one'},
+      {id:'m2',role:'assistant',md:'Answer two'}
+    ]});
+    instance = Editor.mount(draft,{renderPreview:async()=> '<!doctype html><html></html>'});
+    const host = dom.window.document.querySelector('[data-archive-owned="editor-workbench"]'),shadow=host.shadowRoot;
+    const frame=shadow.getElementById('frame'),sent=[],previewWindow={postMessage:message=>sent.push(message)};
+    Object.defineProperty(frame,'contentWindow',{configurable:true,value:previewWindow});
+    shadow.querySelector('[data-action="message-select"][data-message-id="m2"]').click();
+    assert.ok(shadow.querySelector('.message[data-message-id="m2"]').classList.contains('active'));
+    assert.equal(sent.at(-1)?.id,'m2','selecting a message focuses the matching preview message');
+    dom.window.dispatchEvent(new dom.window.MessageEvent('message',{data:{type:'chat-export:preview-focus',id:'m1'},source:frame.contentWindow}));
+    assert.ok(shadow.querySelector('.message[data-message-id="m1"]').classList.contains('active'));
+    assert.equal(shadow.querySelector('.message[data-message-id="m2"]').classList.contains('active'),false);
+    assert.equal(shadow.querySelector('#blocks textarea')?.value,'Question one','preview scrolling changes the editor content');
+    dom.window.dispatchEvent(new dom.window.MessageEvent('message',{data:{type:'chat-export:preview-focus',id:'m1',offset:325},source:frame.contentWindow}));
+    await new Promise(resolve=>setTimeout(resolve,400));
+    frame.dispatchEvent(new dom.window.Event('load'));
+    assert.equal(sent.at(-1)?.offset,325,'preview rebuild restores the offset within a long message');
+    const list=shadow.getElementById('messages'),rows=[...shadow.querySelectorAll('.message')];
+    list.getBoundingClientRect=()=>({top:0,bottom:200,height:200});
+    rows[0].getBoundingClientRect=()=>({top:-35,bottom:8});rows[1].getBoundingClientRect=()=>({top:14,bottom:70});
+    list.dispatchEvent(new dom.window.Event('scroll'));
+    await new Promise(resolve=>setTimeout(resolve,30));
+    assert.ok(rows[1].classList.contains('active'),'scrolling the message rail selects the message at its reading position');
+    assert.equal(shadow.querySelector('#blocks textarea')?.value,'Answer two');
+    assert.equal(sent.at(-1)?.id,'m2','message rail scrolling moves the preview to the same message');
+    // The preview scrolls the rail; its intermediate scroll events must not bounce back.
+    rows[0].scrollIntoView=()=>list.dispatchEvent(new dom.window.Event('scroll'));
+    dom.window.dispatchEvent(new dom.window.MessageEvent('message',{data:{type:'chat-export:preview-focus',id:'m1'},source:frame.contentWindow}));
+    await new Promise(resolve=>setTimeout(resolve,30));
+    assert.ok(rows[0].classList.contains('active'),'programmatic rail scrolling does not change preview selection');
+    list.dispatchEvent(new dom.window.Event('wheel'));
+    list.dispatchEvent(new dom.window.Event('scroll'));
+    await new Promise(resolve=>setTimeout(resolve,30));
+    assert.ok(rows[1].classList.contains('active'),'user scrolling interrupts the programmatic scroll guard');
+  } finally {
+    instance?.close();globalThis.document=oldDocument;globalThis.matchMedia=oldMatchMedia;dom.window.close();
+  }
+});
 test('long conversations keep message cards and editable blocks at usable heights', () => {
   const {JSDOM} = require('../scripts/i18n-env.cjs');
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {url:'https://chatgpt.com/c/editor-stress'});

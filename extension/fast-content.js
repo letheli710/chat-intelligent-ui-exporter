@@ -709,7 +709,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       const md=!original.staticMd&&original.rescuedMd?`${text}\n\n${original.rescuedMd}`:text;
       // Components added by ChatGPT after this version: their text is kept, and the note says which ones.
       if(original.unknownComponents?.length)warnings.push(`${original.id}: ${t('warn.unknownComponents',original.unknownComponents.join(', '))}`);
-      if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,'')});
+      if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,''),...(options.editorDraft?{editorFallbackText:fallbackText}:{})});
     }
     // The shared links are made while the pictures are copied; the card that asks counts once they are found.
     shotGap=0;const search=new Promise(r=>{searched=r;});const linking=learningLinks(messages,options.preview?'preview':mode,search);linking.catch(()=>{});
@@ -717,7 +717,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     // Only the text: what the ZIP would hold is named where it was.
     else for(const m of messages)m.md=m.md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(m).find(b=>b.invocationId===id)?.title||id));
       searched();if(notice.asking())$('status').textContent=t('status.learningShareAsk');
-      putLearningLinks(messages,warnings,await linking);assertCurrent();}
+      if(!options.editorDraft)putLearningLinks(messages,warnings,await linking);assertCurrent();}
       // Pictures missed (a tab in the background) are said in the file, by placeholders; no card here.
     catch(e){sharing?.abort();notice.close();throw e;}
     const data={...state,messages,warnings:[...new Set([...state.warnings.filter(w=>selected.some(id=>w.startsWith(`${id}:`))),...warnings])]};
@@ -777,6 +777,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const learningShots=await shootLearning(messages);searched();
     for(const m of messages)if(!m.dil)await captureLearning(m,assets,warnings,learningShots);
     for(const {m,images} of uiData){
+      m.uiImages=images;
       const path=`ui/msg-${safe(m.id)}.json`,localAssets={};
       for(const image of images){if(image.blob){localAssets[image.url]=image.path;assets.push({path:image.path,blob:image.blob,messageId:m.id,kind:'ui-image'});m.md=m.md.split(`](${image.url})`).join(`](${image.path})`);}else warnings.push(`${m.id}: ${t('warn.uiImageFailed',image.error)}`);}
       if(!html)await stripGalleries(m,images,assets);await captureMaps(m,assets,warnings,html);await captureLearning(m,assets,warnings,learningShots);
@@ -843,16 +844,29 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
         const hidden=appBlocks.filter(block=>!linked.has(block.path)).map(block=>'\n> - '+t('md.hiddenApp',block.title,'['+block.path+']('+block.path+')')).join('');
         if(hidden)md+='\n\n> [!chatgpt-appblock]- '+t('md.hiddenApps')+hidden+'\n';
       }
+      if(staticCards&&retained.length&&!md.trim()&&item.editorFallbackText)md=item.editorFallbackText;
       if(mode==='md')md=md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(item).find(block=>block.invocationId===id)?.title||id));
+      if(!html&&mode!=='md'){
+        const maps=item.mapImages||{};
+        md=md.replace(mapLink,(token,index)=>maps[index]?token.replace(`map:${index}`,maps[index]):'');
+        const gallery={...item,md};
+        if(item.uiImages?.length)await stripGalleries(gallery,item.uiImages,assets);
+        md=gallery.md;
+      }
       items.push({...item,md,segments:retained});
     }
+    const linkResult=await learningLinks(items,mode,Promise.resolve());
+    putLearningLinks(items,warnings,linkResult);
     const messageIds=items.map(item=>item.id),references=new Set();
     for(const item of items)for(const match of String(item.md||'').matchAll(/\]\(([^)\s]+)\)/g))references.add(match[1]);
     const hasCard=new Set(items.filter(item=>item.segments?.length).map(item=>item.id));
+    const originallyHadCard=new Set(Object.entries(draft.originalBlocks||{}).filter(([,blocks])=>blocks.some(block=>block.kind==='card')).map(([id])=>id));
+    const keepUiData=id=>hasCard.has(id)||!originallyHadCard.has(id);
     const keptAssets=assets.filter(asset=>{
       if(asset.messageId&&!messageIds.includes(asset.messageId))return false;
-      if(asset.kind==='ui-data')return !!cfg().uiFolder&&hasCard.has(asset.messageId);
-      if(asset.kind==='ui-image')return hasCard.has(asset.messageId);
+      if(asset.kind==='ui-data')return !!cfg().uiFolder&&keepUiData(asset.messageId);
+      if(asset.kind==='ui-image')return keepUiData(asset.messageId);
+      if(asset.kind==='card-image'||asset.kind==='card-thumb')return hasCard.has(asset.messageId);
       return html||references.has(asset.path);
     });
     const warningsOut=[...new Set(warnings)];
@@ -969,11 +983,13 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   $('useFolder').onclick=()=>settings.set({htmlForm:'folder'});
   // Debug: the unmodified API response, to inspect model_dil_v2 and image fields.
   async function rawExport(){if(busyFlag)return;try{assertCurrent();const url=URL.createObjectURL(new Blob([JSON.stringify(state.raw,null,2)],{type:'application/json'}));try{await send({type:'archive:download',url,filename:filename('raw.json'),saveAs:cfg().saveAs});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}$('status').textContent=t('status.rawDone');}catch(e){fail(e.message);}}
-  const exportAs=(kind,draft=null)=>kind==='pdf'?runPdf(draft):kind==='obsidian'?runObsidian(draft):run(kind,null,draft);
+  const exportFile=(kind,draft=null)=>kind==='pdf'?runPdf(draft):kind==='obsidian'?runObsidian(draft):run(kind,null,draft);
+  const exportAs=(kind,draft=null)=>draft?exportFile(kind,draft):openEditor();
   async function openEditor(){
     if(busyFlag)return;
-    const original=state;
+    let original=state;
     try{
+      await ensureEditorSource();original=state;
       assertCurrent();
       const selected=ids();
       if(!selected.length)throw Error(t('err.editorNoSelection'));
@@ -983,7 +999,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       const working={...original,messages:structuredClone(original.messages.filter(message=>selectedSet.has(message.id))),timings:{...(original.timings||{})}};
       state=working;controller=new AbortController();busy(true);$('status').textContent=t('editor.preparing');
       let prepared;
-      try{prepared=await build(true,'html',{preview:true});}
+      try{prepared=await build(true,'html',{preview:true,editorDraft:true});}
       finally{state=original;}
       assertCurrent();
       const draft=Editor.createDraft({
@@ -994,20 +1010,21 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       });
       editorInstance?.close();
       editorInstance=Editor.mount(draft,{
-        renderPreview:async currentDraft=>{
+        renderPreview:async (currentDraft,focusMessageId,focusMessageOffset)=>{
           const items=Editor.composeHtmlItems(currentDraft);
           const out=await Html.build({
             title:currentDraft.title,url:currentDraft.url,version,form:'single',
             roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},
             maps:cfg().htmlMap,items,assets:currentDraft.assets,warnings:currentDraft.warnings,
-            exportedAt:new Date().toISOString()
+            editorPreview:true,focusMessageId,focusMessageOffset,exportedAt:new Date().toISOString()
           });
           return out.html;
         },
         onExport:(kind,currentDraft)=>exportAs(kind,currentDraft),
         onClose:()=>{editorInstance=null;}
       });
-    }catch(error){fail(error?.message||String(error));}
+      return {editorOpened:true};
+    }catch(error){fail(error?.message||String(error));return undefined;}
     finally{if(original&&state?.url===original.url){state=original;busy(false);}}
   }
   $('edit').onclick=()=>openEditor();
@@ -1156,11 +1173,19 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // Reads the chat if the sidebar has not, or if it changed since; waits for a read or export in progress.
   const idle=async()=>{for(let i=0;busyFlag&&i<6000;i++)await new Promise(r=>setTimeout(r,100));};
   async function ensureLoaded(){await idle();let fresh=!!state&&state.url===route();if(fresh)try{assertCurrent();}catch{fresh=false;}if(!fresh)await load();}
+  async function ensureEditorSource(){
+    await settings.ready;await idle();
+    if(!state||state.url!==route()){
+      if(streaming())throw Error(t('err.streaming'));
+      await load();if(!state)throw Error($('status').textContent||t('err.notRead'));return;
+    }
+    try{assertCurrent();}catch(error){if(error?.reread){await load();if(!state)throw Error($('status').textContent||t('err.notRead'));return;}throw error;}
+  }
   // A quick selection picked before the chat was read applies once it is.
   let pending=null;
   async function preset(how){if(state&&state.url===route()&&!busyFlag)pick(how);else{pending=how;await ensureLoaded();}if(state)toast(t('dock.selected',ids().length,boxes().length));}
   // 「导出」 beside the input box (or the toolbar panel): the current selection (all by default) in the default format.
-  async function quickExport(kind=cfg().exportKind){if(busyFlag)return;await settings.ready;await ensureLoaded();if(!state)return;return exportAs(kind);}
+  async function quickExport(kind=cfg().exportKind){if(busyFlag)return;await ensureEditorSource();if(!state)return;return exportAs(kind);}
   // The toolbar panel asks for the chat's summary, opens the sidebar and exports through these.
   async function summary(){if(!target().id)return {version,page:'other'};await settings.ready;await ensureLoaded();const ms=state?.messages||[];
     return {version,page:'chat',ok:!!state,title:state?.title||document.title,messages:ms.length,cards:ms.reduce((n,m)=>n+(m.segments||[]).filter(s=>s.kind==='card').length,0),images:ms.reduce((n,m)=>n+(m.images||[]).length,0),files:fileCount(chosen()),obsidianNote:!!savedNote(),selected:ids().length,status:state?'':$('status').textContent};}
@@ -1169,7 +1194,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     if(m?.type==='panel:summary')return respond(summary());
     if(m?.type==='panel:open'){openSidebar(m.view);reply({ok:true});return;}
     if(m?.type==='panel:toggle'){if(host.hidden)openSidebar();else closeSidebar();reply({ok:true});return;}
-    if(m?.type==='panel:export')return respond(quickExport(m.kind).then(()=>{const text=$('status').textContent;return {status:text,error:!!text&&text===lastError};}));
+    if(m?.type==='panel:export')return respond(quickExport(m.kind).then(result=>{if(result?.editorOpened)return {editorOpened:true};const text=$('status').textContent;return {status:text,error:!!text&&text===lastError};}));
     if(m?.type==='panel:obsidianOpen'){reply({ok:!!openSaved()});return;}
     if(m?.type==='panel:raw')return respond(ensureLoaded().then(rawExport).then(()=>({status:$('status').textContent})));});}catch{}
   // ChatGPT switches chats without reloading the page; while the sidebar is open,

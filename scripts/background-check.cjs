@@ -91,7 +91,24 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     // ZIP, with 附带调试数据 on so the warnings can be read from manifest.json.
     await sw.evaluate(() => chrome.storage.local.set({exportKind:'zip', htmlManifest:true, uiFolder:true}));
     await page.goto(`https://chatgpt.com/c/${id}`);await page.waitForSelector('[data-archive-owned="fast-text-dock"]', {timeout:10000});await sleep(1500);
-    const exportNow = () => page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('dExport').click());
+    const openEditor = async () => {
+      await page.waitForFunction(() => {const panel=document.querySelector('[data-archive-owned="fast-text-dock"]'),dock=panel?.shadowRoot?.getElementById('dock');return !!panel&&!panel.hidden&&!!dock&&!dock.classList.contains('busy');},{polling:100,timeout:30000});
+      await page.evaluate(() => {
+        document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot.querySelector('[data-action="close"]')?.click();
+        document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('dExport').click();
+      });
+    };
+    let editorScreenshotSaved=false;
+    const chooseZip = async () => {
+      await page.waitForFunction(() => !!document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('[data-action="export-toggle"]'), {polling:100,timeout:30000});
+      if(!editorScreenshotSaved){await page.waitForFunction(()=>{const s=document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot;return !!s?.querySelector('#frame')?.srcdoc&&!s.querySelector('#preview-status')?.textContent;},{timeout:6000}).catch(()=>{});await page.screenshot({path:path.join(out,'editor-workbench.png'),fullPage:false});editorScreenshotSaved=true;}
+      await page.evaluate(() => {
+        const s=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot;
+        s.querySelector('[data-action="export-toggle"]').click();
+        s.querySelector('[data-action="export-kind"][data-kind="zip"]').click();
+      });
+    };
+    const exportNow = async () => {await openEditor();await chooseZip();};
     // Settings reach the page a moment after they are stored: the export waits for that. In a tab in
     // the background Chrome slows the page's timers down, so 1 second was sometimes not enough (11-28).
     const settings = async values => {await sw.evaluate(v => chrome.storage.local.set(v), values);await sleep(3000);};
@@ -105,7 +122,17 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     // 1. In front, not asked, links to the place: three pictures.
     await settings({learningAsk:false, learningLink:'locate', learningShot:'on', learningMiss:'placeholder'});
     check(await page.evaluate(() => document.visibilityState) === 'visible', 'the chat is in front for the first export');
-    await exportNow();const front = await nextZip(1);
+    await openEditor();
+    await page.waitForFunction(()=>!!document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('#frame')?.srcdoc,{polling:100,timeout:30000});
+    const selectMessage=id=>page.evaluate(id=>document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('[data-action="message-select"][data-message-id="'+id+'"]').click(),id);
+    await selectMessage('m2');await sleep(300);
+    check(await page.evaluate(()=>document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('.message.active')?.dataset.messageId)==='m2','editor: selecting the last message stays selected when preview scrolling is clamped');
+    await selectMessage('q1');
+    const editMarker='Please include a worked example.';
+    await page.evaluate(marker=>{const editor=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('#blocks textarea');editor.value+=' '+marker;editor.dispatchEvent(new Event('input',{bubbles:true}));},editMarker);
+    check(await page.waitForFunction(marker=>document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot?.querySelector('#frame')?.srcdoc.includes(marker),{polling:100,timeout:10000},editMarker).then(()=>true,()=>false),'editor: editing text refreshes the actual HTML preview');
+    await chooseZip();const front = await nextZip(1);
+    check(!!front&&front.md.includes(editMarker),'editor: the ZIP contains the edited text');
     check(!!front, `in front: the ZIP is downloaded (${front?.name})`);
     if (front) {check(front.assets.filter(n => n.endsWith('.png')).length === 3 && !front.svgs.length, `in front: three pictures, no placeholder (${front.assets.join(', ')})`);
       check((front.md.match(/#cx-anim=/g) || []).length === 3, 'in front: three links to the place in the chat');}
@@ -134,13 +161,13 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     // the file warns of neither, and the chat is back at its end.
     await page.goto(`https://chatgpt.com/c/${id}`);await page.waitForSelector('[data-archive-owned="fast-text-dock"]', {timeout:10000});await sleep(1500);
     await page.evaluate(() => {document.getElementById('far').removeAttribute('id');document.querySelector('.gap').style.height = '9000px';const c = document.getElementById('chat');c.scrollTop = c.scrollHeight;});
-    await sleep(300);const skipStart = Date.now();await exportNow();
+    await sleep(300);const skipStart = Date.now();await openEditor();
     const offered = await page.waitForFunction(() => document.querySelector('[data-archive-owned="fast-text-skip"]')?.shadowRoot?.querySelector('.nt.on [data-a="skip"]:not([hidden])'), {timeout:15000}).then(() => Date.now() - skipStart, () => 0);
     check(offered >= 2000, `跳过: the card offering it shows once the search has taken 2 seconds (${(offered / 1000).toFixed(1)} s)`);
     const offerText = await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-skip"]')?.shadowRoot?.querySelector('.nt')?.textContent.trim() || '');
     check(/正在找原生演示截图 1\/3/.test(offerText) && /跳过/.test(offerText), `跳过: it says how many are found (${offerText})`);
     await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-skip"]').shadowRoot.querySelector('[data-a="skip"]').click());
-    const skippedZip = await nextZip(3);
+    await chooseZip();const skippedZip = await nextZip(3);
     check(!!skippedZip && skippedZip.assets.filter(n => n.endsWith('.png')).length === 1 && skippedZip.svgs.length === 2, `跳过: the one found is a picture, the two skipped are placeholders (${skippedZip?.assets.join(', ')})`);
     check(!!skippedZip && !skippedZip.warnings.some(w => /^m1:/.test(w)), `跳过: the file warns of neither skipped one (${skippedZip?.warnings.join(' | ')})`);
     check(await page.evaluate(() => {const c = document.getElementById('chat');return c.scrollHeight - c.scrollTop - c.clientHeight < 8 && !document.querySelector('[data-archive-owned="fast-text-skip"]')?.shadowRoot?.querySelector('.nt.on');}), '跳过: the chat is back at its end, and the card has gone (or is fading out)');
@@ -157,11 +184,11 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     await page.evaluate(() => {const again = () => {const b = document.querySelector('[data-turn-key="t-m2"] [data-learning-block]');if (!b) return;
       const fresh = b.cloneNode(true);if (!fresh.querySelector('[data-learning-block-pending]')) fresh.insertAdjacentHTML('afterbegin', '<span data-learning-block-pending="true"></span>');b.replaceWith(fresh);};
       again();window.__again = setInterval(again, 1000);});
-    let skipT0 = Date.now();await exportNow();
+    let skipT0 = Date.now();await openEditor();
     const offeredAfter = await skipShown().then(() => Date.now() - skipT0, () => 0);
     check(offeredAfter > 0 && offeredAfter < 5800, `a preview that never ends: the skip is offered after ${(offeredAfter / 1000).toFixed(1)} s (under 5.8)`);
     if (offeredAfter) await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-skip"]').shadowRoot.querySelector('[data-a="skip"]').click());
-    const stuck = offeredAfter ? await nextZip(4) : null;
+    if(offeredAfter)await chooseZip();const stuck = offeredAfter ? await nextZip(4) : null;
     check(!!stuck && !stuck.assets.some(n => n.endsWith('.png')) && stuck.svgs.length === 3, `a preview that never ends is not taken: three placeholders (${stuck?.assets.join(', ')})`);
 
     // Another chat opened, the scrolls of the chat counted from that moment (a scroll
@@ -172,7 +199,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
 
     // 1e. Another chat opened while the search scrolls: the skip card goes, the chat now
     // open is not scrolled at all, and no file comes.
-    await longChat();const base = downloaded().length;skipT0 = Date.now();await exportNow();await skipShown().catch(() => {});
+    await longChat();const base = downloaded().length;skipT0 = Date.now();await openEditor();await skipShown().catch(() => {});
     const after = await switchAndCount();
     check(after.scrolls === 0 && !after.card, `another chat opened during the search: not scrolled at all, the card gone (${JSON.stringify(after)})`);
     await sleep(3000);check(downloaded().length === base, `another chat opened during the search: no file (${downloaded().length - base} more)`);
@@ -180,8 +207,8 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     // 1f. Another chat opened while the export downloads a file, before the search starts (the
     // search took the chat then open for the one exported, and scrolled it): not scrolled at all.
     withFile = true;await longChat();
-    const early = await page.evaluate(async () => {document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('dExport').click();
-      await new Promise(r => setTimeout(r, 1200));
+    await openEditor();await sleep(1200);
+    const early = await page.evaluate(async () => {
       const c = document.getElementById('chat');let scrolls = 0;c.addEventListener('scroll', () => scrolls++);
       history.pushState(null, '', '/c/another-chat');dispatchEvent(new PopStateEvent('popstate'));
       await new Promise(r => setTimeout(r, 6000));return {scrolls, card:!!document.querySelector('[data-archive-owned="fast-text-skip"]')};});
@@ -212,19 +239,19 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     await page.goto(`https://chatgpt.com/c/${id}`);await page.waitForSelector('[data-archive-owned="fast-text-dock"]', {timeout:10000});await sleep(1500);
     await page.evaluate(() => {const chat = document.getElementById('chat');new MutationObserver(() => {for (const b of document.querySelectorAll('[data-turn-key="t-m1"] [data-learning-block]:not([data-heavy])')) {
       b.setAttribute('data-heavy', '');b.insertAdjacentHTML('beforeend', `<div>${'<span>·</span>'.repeat(6000)}</div>`);}}).observe(chat, {childList:true, subtree:true});});
-    await watchCounts();const heavyAt = downloaded().length + 1;await exportNow();const heavy = await nextZip(heavyAt);const counts = await page.evaluate(() => window.__counts);
+    await watchCounts();const heavyAt = downloaded().length + 1;await openEditor();await chooseZip();const heavy = await nextZip(heavyAt);const counts = await page.evaluate(() => window.__counts);
     check(!!heavy && heavy.assets.filter(n => n.endsWith('.png')).length === 3 && counts.includes('2/3'), `two pictures on one screen: the card counts each (${counts.join(' → ')})`);
 
     // 1i. The search ends with pictures still missing (the first answer never comes): 跳过 goes from the
     // card at once, while it still shows the count, and clicking it then does nothing, so the file says
     // why the two are missing (it stayed 0.4 s, and a click then dropped the reason).
-    await longChat();const endAt = downloaded().length + 1;await exportNow();
+    await longChat();const endAt = downloaded().length + 1;await openEditor();
     const atEnd = await page.evaluate(async () => {const card = () => document.querySelector('[data-archive-owned="fast-text-skip"]')?.shadowRoot;
       for (let i = 0;i < 1500;i++) {await new Promise(r => setTimeout(r, 20));const b = card()?.querySelector('[data-a="skip"]');
         if (b && !b.hidden) {window.__wasShown = true;continue;}
         if (window.__wasShown && b && b.hidden) {const title = card().querySelector('.ttl').textContent;b.hidden = false;b.disabled = false;b.click();return {title};}}
       return {title:null};});
-    const ended = await nextZip(endAt);
+    await chooseZip();const ended = await nextZip(endAt);
     check(/\d+\/\d+/.test(atEnd.title || ''), `the search over: 跳过 goes while the card still shows the count (${atEnd.title})`);
     check(!!ended && ended.warnings.filter(w => /^m1:/.test(w)).length === 2, `the search over: a click on 跳过 then changes nothing, the file says why the two are missing (${ended?.warnings.filter(w => /^m1:/.test(w)).length})`);
 

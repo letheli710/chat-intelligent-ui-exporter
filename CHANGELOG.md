@@ -10,6 +10,9 @@
 - Localized editor interface across all 10 supported languages.
 
 ### Fixed
+- Keep standalone downward flow arrows centered without changing regular horizontal layouts.
+- Synchronize message list, editor and preview by message ID and preserve the reading position after preview refresh.
+- Open the editing workbench before every normal export; raw diagnostic export remains separate.
 - Prevent long messages with 100+ blocks from collapsing: message rows and editor blocks keep their intrinsic height inside independently scrollable columns.
 - Keep undo/redo availability synchronized with typing and prevent an older asynchronous preview from replacing a newer edit.
 - Strip internal AppBlock control tokens from plain Markdown exports.

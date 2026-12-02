@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('./private-fixtures.cjs');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const render=require('../extension/dil-render');const text=require('../extension/fast-text');
 // Real ChatGPT export (no private content): checkbox card, 30-row {#each} card, AppBlock behind a checkbox.
@@ -46,11 +47,11 @@ test('panel: default ZIP uses static render, exports AppBlock HTML and complete 
   w.chrome={runtime:{sendMessage:async m=>{downloads.push(m);return {id:1};}}};w.URL.createObjectURL=()=> 'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
   w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
   w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));// The ui/ folder (高级 → 附带界面数据) is checked here.
-  w.localStorage.setItem('chatExport.uiFolder','true');w.localStorage.setItem('chatExport.htmlManifest','true');w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+  w.localStorage.setItem('chatExport.uiFolder','true');w.localStorage.setItem('chatExport.htmlManifest','true');w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
   const s=w.document.querySelector('[data-archive-owned]').shadowRoot;for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
   s.getElementById('preview').click();for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
   const preview=s.getElementById('output').value;assert.match(preview,/行30 — /);assert.match(preview,/当前值：\*\*关\*\*/);assert.doesNotMatch(preview,/Current selection unavailable|\u0000/);
-  (s.getElementById('kind').value='zip',s.getElementById('export').click());for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
+  await exportViaEditor(w,s,'zip');for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
   const md=files.find(f=>f.name==='conversation.md').data,html=`ui/appblock-${RESOURCE}-python-resource-test.html`;
   assert.match(md,/行01 — [\s\S]*行30 — /);assert.ok(md.includes(`默认状态未显示的嵌入应用「公开测试图」：[${html}](${html})`));
   assert.match(await read(files.find(f=>f.name===html).data),/python-logo\.png/);

@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('fs');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const Settings=require('../extension/settings.js'),api=require('../extension/fast-text.js');
 // chrome.storage.local and its onChanged, shared by every store made from it (the sidebar, the toolbar panel, the settings tab).
@@ -140,7 +141,7 @@ async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversa
   w.chrome={storage:{local:s.area,onChanged:s.events},runtime:{id:'ext',getManifest:()=>({version:Settings.version}),getURL:p=>'chrome-extension://ext/'+p,
     sendMessage:async m=>{downloads.push(m);return {id:1};},onMessage:{addListener:l=>{listener=l;}}}};
   w.URL.createObjectURL=()=>'blob:https://chatgpt.com/x';w.URL.revokeObjectURL=()=>{};
-  for(const f of ['fast-text.js','settings.js','ui-kit.js','resident.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
+  installEditorHarness(w);for(const f of ['fast-text.js','settings.js','ui-kit.js','resident.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
   const ask=m=>new Promise(r=>{const sync=listener(m,{id:'ext'},r);if(sync!==true&&m.type!=='panel:open'&&m.type!=='panel:toggle')r(undefined);});
   const host=w.document.querySelector('[data-archive-owned="fast-text"]'),dock=w.document.querySelector('[data-archive-owned="fast-text-dock"]');
   await new Promise(r=>setTimeout(r,20));
@@ -222,12 +223,17 @@ test('the toolbar panel reads the chat\'s summary and exports through the page, 
   const summary=await p.ask({type:'panel:summary'});
   assert.deepEqual({...summary,status:undefined},{version:Settings.version,page:'chat',ok:true,title:'Sample',messages:2,cards:0,images:0,files:0,obsidianNote:false,selected:2,status:undefined});
   const r=await p.ask({type:'panel:export',kind:'md'});
-  assert.equal(r.error,false,r.status);const sent=p.downloads.find(m=>m.type==='archive:download');assert.equal(sent.filename,'Sample.md');assert.equal(sent.saveAs,false);
-  // With the sidebar open, 导出后自动关闭侧边栏 closes it after the export.
+  assert.equal(r.editorOpened,true);assert.equal(p.downloads.length,0,'the toolbar export opens the editor without creating a file');
+  await p.w.__mountedEditor.options.onExport('md',p.w.__mountedEditor.draft);
+  const sent=p.downloads.find(m=>m.type==='archive:download');assert.equal(sent.filename,'Sample.md');assert.equal(sent.saveAs,false);
+  // With the sidebar open, the editor still comes first; the original auto-close runs after its export.
   await p.ask({type:'panel:open'});assert.ok(!p.host.hidden);
-  const s=p.host.shadowRoot;s.getElementById('kind').value='md';s.getElementById('export').click();
+  const s=p.host.shadowRoot;s.getElementById('kind').value='md';const previous=p.w.__mountedEditor;s.getElementById('export').click();
+  for(let i=0;i<100&&(!p.w.__mountedEditor||p.w.__mountedEditor===previous);i++)await new Promise(r=>setTimeout(r,5));
+  assert.ok(p.w.__mountedEditor&&p.w.__mountedEditor!==previous);assert.equal(p.downloads.length,1,'opening the workbench is not itself an export');
+  await p.w.__mountedEditor.options.onExport('md',p.w.__mountedEditor.draft);
   for(let i=0;i<100&&!p.host.hidden;i++)await new Promise(r=>setTimeout(r,5));
-  assert.ok(p.host.hidden,'closed after the export');assert.equal(p.downloads.filter(m=>m.type==='archive:download').length,2);
+  assert.ok(p.host.hidden,'closed after the editor export');assert.equal(p.downloads.filter(m=>m.type==='archive:download').length,2);
   p.close();
   const home=await residentPage({url:'https://chatgpt.com/'});
   assert.deepEqual(JSON.parse(JSON.stringify(await home.ask({type:'panel:summary'}))),{version:Settings.version,page:'other'});home.close();

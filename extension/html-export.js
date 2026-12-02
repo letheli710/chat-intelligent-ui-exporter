@@ -285,6 +285,52 @@
     }
   }
 
+  // The editor preview is the only export that communicates with its parent.
+  function editorScrollBridge() {
+    const payload=JSON.parse(document.getElementById('export-data').textContent||'{}'),parentWindow=window.parent;
+    let lastId='',lastOffset=null,queued=false,focusedY=null;
+    const raf=window.requestAnimationFrame?window.requestAnimationFrame.bind(window):fn=>setTimeout(fn,16);
+    const nodes=()=>Array.from(document.querySelectorAll('main > .turn > [data-message-id]'));
+    function report(id){
+      const target=nodes().find(node=>node.dataset.messageId===id);if(!target)return;
+      const offset=-target.getBoundingClientRect().top;
+      if(id===lastId&&lastOffset!==null&&Math.abs(offset-lastOffset)<1)return;
+      lastId=id;lastOffset=offset;parentWindow.postMessage({type:'chat-export:preview-focus',id,offset},'*');
+    }
+    function visible(){
+      const all=nodes();if(!all.length)return null;
+      const anchor=Math.min(120,Math.max(32,window.innerHeight*.22));
+      const scroll=document.scrollingElement;
+      if(scroll&&scroll.scrollTop>0&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<=2)return all[all.length-1].dataset.messageId;
+      for(const el of all){const r=el.getBoundingClientRect();if(r.top<=anchor&&r.bottom>anchor)return el.dataset.messageId;}
+      for(const el of all){if(el.getBoundingClientRect().bottom>anchor)return el.dataset.messageId;}
+      return all[all.length-1].dataset.messageId;
+    }
+    function sync(){
+      if(queued)return;queued=true;
+      raf(()=>{queued=false;
+        // A short last message cannot always reach the top of the viewport.
+        // Do not interpret that clamped, programmatic scroll as a user selection.
+        if(focusedY!==null&&Math.abs(window.scrollY-focusedY)<1)return;
+        focusedY=null;report(visible());
+      });
+    }
+    function focus(id,offset=0){
+      const target=nodes().find(node=>node.dataset.messageId===id);if(!target)return;
+      lastId=id;target.scrollIntoView?.({block:'start',behavior:'auto'});
+      if(Number.isFinite(offset)&&offset)window.scrollBy(0,offset);
+      focusedY=window.scrollY;lastOffset=-target.getBoundingClientRect().top;
+    }
+    window.addEventListener('scroll',sync,{passive:true});
+    window.addEventListener('resize',sync);
+    window.addEventListener('message',event=>{
+      if(event.source!==parentWindow)return;
+      const d=event.data;if(d?.type==='chat-export:focus-message'&&typeof d.id==='string')focus(d.id,d.offset);
+    });
+    if(payload.focusMessageId)raf(()=>focus(payload.focusMessageId,payload.focusMessageOffset));
+    sync();
+  }
+
   const pageCss = () => `:root{color-scheme:light;--text:#0d0d0d;--muted:#5d5d5d;--faint:#8f8f8f;--border:rgba(13,13,13,.1);--bubble:#f3f3f3;--code:#f9f9f9;--link:#2964aa}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:#fff;color:var(--text);font:16px/1.75 -apple-system,"Segoe UI",${I18n.cjkFonts()},system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -292,7 +338,7 @@ body{margin:0;background:#fff;color:var(--text);font:16px/1.75 -apple-system,"Se
 header.top{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:8px}header.top h1{font-size:26px;line-height:1.3;margin:0 0 8px;font-weight:600}
 .meta{margin:0;color:var(--muted);font-size:13px;line-height:1.7;overflow-wrap:anywhere}.meta a{color:inherit}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.turn{margin:32px 0}.turn.user{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.turn{margin:32px 0}.turn.user{display:flex;flex-direction:column;align-items:flex-end;gap:8px}.turn.user .user-message{width:100%;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .bubble{max-width:min(78%,600px);background:var(--bubble);border-radius:18px;padding:10px 18px;white-space:pre-wrap;overflow-wrap:anywhere}
 .attachments,.user-images{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:78%}
 .chip{display:inline-flex;align-items:center;gap:6px;max-width:320px;border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.4;color:inherit;text-decoration:none;background:#fff;overflow-wrap:anywhere}a.chip:hover{background:#f9f9f9}
@@ -368,7 +414,7 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
     const body = [];let turn = null;
     for (const item of input.items) {
       if (!turn || turn.role !== item.role) body.push(turn = {role:item.role, parts:[]});
-      if (item.role === 'user') {turn.parts.push(userHtml(item.md, {resolve}));continue;}
+      if (item.role === 'user') {turn.parts.push(`<div class="user-message" data-message-id="${escapeHtml(item.id)}">${userHtml(item.md, {resolve})}</div>`);continue;}
       // Per message: its program, the pictures its cards show (small copies, as data URLs in
       // both forms so the frames look the same) and its AppBlocks.
       const k = messages.length, blocks = item.dil ? R.appBlocks(item.dil, item.contentReferences) : [];
@@ -423,7 +469,7 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
     const when = input.exportedAt || new Date().toISOString();
     // The page's own words, in the language of the export (the page has no extension to ask).
     const text = Object.fromEntries(['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl'].map(k => [k, t(`html.${k}`)]));text.card = t('md.card');
-    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:R.pageText()};
+    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:R.pageText(), editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
     const html = `<!doctype html>
 <html lang="${I18n.tag}">
 <head>
@@ -444,6 +490,7 @@ ${notes}
 <script type="application/json" id="export-data">${jsonScript(data)}</script>
 <script type="application/json" id="dil-runtime">${jsonScript(R.source())}</script>
 <script>(${pageController})();</script>
+${input.editorPreview ? `<script>(${editorScrollBridge})();</script>` : ''}
 </body>
 </html>
 `;

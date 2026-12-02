@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('./private-fixtures.cjs');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const render=require('../extension/dil-render');const text=require('../extension/fast-text');
 let raw;const fixture=()=>raw??=JSON.parse(fs.readFileSync('tests/fixtures/dil-checkbox-longcard-appblock.raw.json','utf8'));
@@ -38,10 +39,10 @@ test('panel: ZIP embeds one PNG per card with folded text, prose stays outside',
   w.chrome={runtime:{sendMessage:async()=>({id:1})}};w.URL.createObjectURL=()=> 'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
   w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
   w.localStorage.setItem('chatExport.uiFolder','true');w.localStorage.setItem('chatExport.htmlManifest','true');
-  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
   const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);assert.equal(snapshots,3);
   s.getElementById('preview').click();await idle(s);assert.doesNotMatch(s.getElementById('output').value,/assets\/card-|\[!note\]/);assert.match(s.getElementById('output').value,/当前值：\*\*关\*\*/);
-  (s.getElementById('kind').value='zip',s.getElementById('export').click());await idle(s);
+  await exportViaEditor(w,s,'zip');await idle(s);
   const md=files.find(f=>f.name==='conversation.md').data,card=`assets/card-${CHECK}-1.png`;
   assert.ok(md.includes(`复选开始\n\n![交互卡片](${card})\n\n> [!note]- 卡片文字\n> - [ ] 测试开关\n>\n> 当前值：**关**\n\n复选结束`),md);
   assert.match(md,/> 行30 — 这是用于验证滚动截图的测试内容。/);assert.ok(files.some(f=>f.name===card));assert.equal(files.filter(f=>f.name.startsWith('assets/card-')).length,3);
@@ -62,10 +63,10 @@ test('panel: search images inside a card are downloaded once, drawn into the car
   w.ChatExportDilSnapshot=async d=>{sent.push(d.images);return {segments:render.segments(render.evaluate(d,vmExecute)).map(s=>s.kind==='card'?{...s,png:new Uint8Array([137,80,78,71]).buffer,width:300,height:120}:s)};};
   w.chrome={runtime:{sendMessage:async()=>({id:1})}};w.URL.createObjectURL=()=>'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
   w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
-  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
   const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);
   assert.match(sent[0][url],/^data:image\/jpeg;base64,/);
-  (s.getElementById('kind').value='zip',s.getElementById('export').click());await idle(s);
+  await exportViaEditor(w,s,'zip');await idle(s);
   const md=files.find(f=>f.name==='conversation.md').data;
   assert.match(md,/!\[交互卡片\]\(assets\/card-m-1\.png\)\n\n> \[!note\]- 卡片文字\n> 西京烧银鳕鱼/);assert.doesNotMatch(md,/fish\.jpg|ui-m-1/);
   assert.ok(files.some(f=>f.name==='assets/ui-m-1.jpg'));assert.equal(imageFetches,1);
@@ -90,9 +91,9 @@ test('panel: a row of search images becomes one strip image, with the originals 
   w.ChatExportDilSnapshot=async d=>({segments:render.segments(render.evaluate(d,vmExecute))});
   w.chrome={runtime:{sendMessage:async()=>({id:1})}};w.URL.createObjectURL=()=>'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
   w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
-  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
   const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);
-  (s.getElementById('kind').value='zip',s.getElementById('export').click());await idle(s);
+  await exportViaEditor(w,s,'zip');await idle(s);
   const md=files.find(f=>f.name==='conversation.md').data;
   assert.ok(md.includes('银鳕鱼\n\n![搜索图片（2 张）](assets/strip-m-1.jpg)\n\n> [!note]- 原图（2 张）\n> - [Black Cod](assets/ui-m-1.jpg)\n> - [Nobu](assets/ui-m-2.jpg)'),md);
   assert.ok(files.some(f=>f.name==='assets/strip-m-1.jpg'));assert.ok(files.some(f=>f.name==='assets/ui-m-2.jpg'));
@@ -115,10 +116,10 @@ test('panel: a map is copied from the page with its rating pins; without it on t
     w.ChatExportDilSnapshot=async d=>({segments:render.segments(render.evaluate(d,vmExecute))});
     w.URL.createObjectURL=()=>'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
     w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
-    w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+    w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
     const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);
     s.getElementById('preview').click();await idle(s);assert.doesNotMatch(s.getElementById('output').value,/map:0|!\[地图/);
-    (s.getElementById('kind').value='zip',s.getElementById('export').click());for(let i=0;i<100&&!files.length;i++)await new Promise(r=>setTimeout(r,20));
+    await exportViaEditor(w,s,'zip');for(let i=0;i<100&&!files.length;i++)await new Promise(r=>setTimeout(r,20));
     const md=files.find(f=>f.name==='conversation.md').data;
     assert.match(md,/- \*\*Jmart\*\* · ★3/);
     if(onPage){assert.match(md,/📍 地图：1 个地点\n\n!\[地图：1 个地点\]\(assets\/map-m-1\.jpg\)\n\n- \*\*Jmart/);assert.ok(files.some(f=>f.name==='assets/map-m-1.jpg'));
@@ -171,9 +172,9 @@ test('panel: a picture-list card becomes a table of thumbnails and text; every f
     w.ChatExportDilSnapshot=async d=>({segments:render.segments(render.evaluate(d,vmExecute)).map(s=>s.kind==='card'&&!c.both?{...s,png:new Uint8Array([137,80,78,71]).buffer,width:300,height:120}:s)});
     w.chrome={runtime:{sendMessage:async()=>({id:1})}};w.URL.createObjectURL=()=>'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
     w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
-    w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+    w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
     const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);
-    (s.getElementById('kind').value='zip',s.getElementById('export').click());await idle(s);
+    await exportViaEditor(w,s,'zip');await idle(s);
     const md=files.find(f=>f.name==='conversation.md')?.data,manifest=JSON.parse(files.find(f=>f.name==='manifest.json')?.data||'{}');
     assert.ok(md,`${c.name}: the export finished`);
     const [card]=manifest.cards;assert.equal(card.layout,c.layout,c.name);

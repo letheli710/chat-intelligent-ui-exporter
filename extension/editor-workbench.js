@@ -185,6 +185,8 @@
     let current=draft,activeId=current.order[0]||null;
     const undoStack=[],redoStack=[],objectUrls=[];
     let saveTimer=0,previewTimer=0,previewGeneration=0,typingTimer=0,typingBefore=null,closed=false,busy=false;
+    let pendingPreviewFocusId=null,previewFocusId=null,previewOffset=0,listSyncFrame=0,blockSyncFrame=0,railScrollTimer=0,railProgrammatic=false;
+    const win=doc.defaultView||root;
     const $=key=>shadow.getElementById(key);
     const byMessage=key=>current.items.find(item=>item.id===key);
     const blocks=key=>current.blocksByMessage[key]||[];
@@ -197,10 +199,26 @@
       saveStatus(t('editor.saving'));clearTimeout(saveTimer);
       saveTimer=setTimeout(async()=>{try{current.updatedAt=Date.now();await saveDraft(current);if(!closed)saveStatus(t('editor.saved'));}catch{if(!closed)saveStatus(t('editor.saveFailed'));}},500);
     }
+    function sendPreviewFocus(key,force=false){
+      if(!key||closed||(!force&&previewFocusId===key))return;
+      if(previewFocusId!==key)previewOffset=0;
+      previewFocusId=key;
+      if(pendingPreviewFocusId)pendingPreviewFocusId=key;
+      try{$('frame').contentWindow?.postMessage({type:'chat-export:focus-message',id:key,offset:previewOffset},'*');}catch{}
+    }
     function schedulePreview(){
       const generation=++previewGeneration;clearTimeout(previewTimer);$('preview-status').textContent=t('editor.previewBuilding');
-      previewTimer=setTimeout(async()=>{try{const html=await options.renderPreview?.(current);if(!closed&&generation===previewGeneration&&html){$('frame').srcdoc=html;$('preview-status').textContent='';}}catch(error){if(!closed&&generation===previewGeneration)$('preview-status').textContent=error?.message||String(error);}},350);
+      previewTimer=setTimeout(async()=>{try{const html=await options.renderPreview?.(current,activeId,previewOffset);if(!closed&&generation===previewGeneration&&html){pendingPreviewFocusId=activeId;$('frame').srcdoc=html;$('preview-status').textContent='';}}catch(error){if(!closed&&generation===previewGeneration)$('preview-status').textContent=error?.message||String(error);}},350);
     }
+    function previewLoaded(){const key=pendingPreviewFocusId;pendingPreviewFocusId=null;if(key)sendPreviewFocus(key,true);}
+    function previewMessage(event){
+      if(event.source!==$('frame').contentWindow||pendingPreviewFocusId)return;
+      const data=event.data;if(data?.type!=='chat-export:preview-focus'||typeof data.id!=='string'||!current.order.includes(data.id))return;
+      previewFocusId=data.id;previewOffset=Number.isFinite(data.offset)?data.offset:0;
+      if(activeId!==data.id)setActiveMessage(data.id,{scrollList:true,focusPreview:false});
+    }
+    $('frame').addEventListener('load',previewLoaded);
+    win.addEventListener?.('message',previewMessage);
     function changed(){render();scheduleSave();schedulePreview();}
     function renderMeta(){
       $('title').textContent=current.title||'ChatGPT';$('subtitle').textContent=t('editor.messageCount',current.order.length);
@@ -217,7 +235,7 @@
       const list=$('messages');list.replaceChildren();
       for(const [index,key] of current.order.entries()){
         const item=byMessage(key);if(!item)continue;
-        const row=doc.createElement('div');row.className='message'+(key===activeId?' active':'');
+        const row=doc.createElement('div');row.className='message'+(key===activeId?' active':'');row.dataset.messageId=key;
         const main=doc.createElement('button');main.className='msg-main';main.dataset.action='message-select';main.dataset.messageId=key;
         const top=doc.createElement('div');top.className='msg-top';
         const role=doc.createElement('span');role.className='role';role.textContent=item.role==='user'?t('md.roleUser'):(current.roles?.assistant||'ChatGPT');
@@ -250,7 +268,7 @@
       const source=blocks(activeId);
       if(!source.length){const empty=doc.createElement('div');empty.className='empty';empty.textContent=t('editor.noBlocks');list.append(empty);return;}
       for(const [index,block] of source.entries()){
-        const card=doc.createElement('article');card.className='block';
+        const card=doc.createElement('article');card.className='block';card.dataset.messageId=activeId;card.dataset.blockId=block.id;
         const head=doc.createElement('div');head.className='block-head';
         const kind=doc.createElement('span');kind.className='kind';kind.textContent=t('editor.type.'+block.kind);
         const spacer=doc.createElement('span');spacer.className='block-spacer';
@@ -272,8 +290,32 @@
       }
     }
     function render(){renderMeta();renderMessages();renderBlocks();}
+    function setActiveMessage(key,{scrollList=false,focusPreview=true}={}){
+      if(!current.order.includes(key))return;
+      const changedMessage=activeId!==key;activeId=key;
+      for(const row of $('messages').querySelectorAll('.message'))row.classList.toggle('active',row.dataset.messageId===key);
+      if(changedMessage){renderBlocks();$('blocks').scrollTop=0;}
+      if(scrollList){const row=[...$('messages').querySelectorAll('.message')].find(item=>item.dataset.messageId===key);if(row?.scrollIntoView){railProgrammatic=true;clearTimeout(railScrollTimer);railScrollTimer=setTimeout(releaseRailScroll,500);row.scrollIntoView({block:'nearest',behavior:'smooth'});}}
+      if(focusPreview)sendPreviewFocus(key);
+    }
+    function syncFromMessageList(){
+      const list=$('messages'),rows=[...list.querySelectorAll('.message')];if(!rows.length)return;
+      const bounds=list.getBoundingClientRect(),anchor=bounds.top+Math.min(84,Math.max(24,bounds.height*.25));
+      const row=rows.find(item=>{const r=item.getBoundingClientRect();return r.top<=anchor&&r.bottom>anchor;})||rows.find(item=>item.getBoundingClientRect().top>=anchor)||rows[rows.length-1];
+      if(row?.dataset.messageId&&row.dataset.messageId!==activeId)setActiveMessage(row.dataset.messageId,{focusPreview:true});
+    }
+    function releaseRailScroll(){railProgrammatic=false;clearTimeout(railScrollTimer);railScrollTimer=0;}
+    function scheduleListSync(){
+      if(railProgrammatic){clearTimeout(railScrollTimer);railScrollTimer=setTimeout(releaseRailScroll,160);return;}
+      if(listSyncFrame)return;const raf=win.requestAnimationFrame?.bind(win)||((fn)=>setTimeout(fn,16));
+      listSyncFrame=raf(()=>{listSyncFrame=0;if(!railProgrammatic)syncFromMessageList();});
+    }
+    function scheduleBlockSync(){
+      if(blockSyncFrame)return;const raf=win.requestAnimationFrame?.bind(win)||((fn)=>setTimeout(fn,16));
+      blockSyncFrame=raf(()=>{blockSyncFrame=0;if(activeId)sendPreviewFocus(activeId);});
+    }
     function commit(mutator){flushTyping();pushHistory(snapshot(current));mutator();changed();}
-    function selectMessage(key){if(current.order.includes(key)){activeId=key;render();}}
+    function selectMessage(key){setActiveMessage(key,{focusPreview:true});}
     function moveMessage(key,delta){
       const index=current.order.indexOf(key),next=index+delta;if(index<0||next<0||next>=current.order.length)return;
       commit(()=>{current.order.splice(index,1);current.order.splice(next,0,key);});
@@ -341,9 +383,17 @@
       if(action==='recovery-fresh'){$('recovery').classList.remove('show');scheduleSave();return;}
     }
     shadow.addEventListener('click',event=>{
-      const target=event.target.closest('[data-action]');if(!target||target.disabled)return;
+      const target=event.target.closest('[data-action]');
+      if(!target){const block=event.target.closest('.block');if(block?.dataset.messageId)sendPreviewFocus(block.dataset.messageId);return;}
+      if(target.disabled)return;
       event.preventDefault();clickAction(target.dataset.action,target);
     });
+    $('messages').addEventListener('scroll',scheduleListSync,{passive:true});
+    // A preview-driven smooth scroll must not select the intermediate rows it passes.
+    // Actual user input immediately restores the rail's normal scrolling behavior.
+    for(const type of ['wheel','touchstart','pointerdown','keydown'])$('messages').addEventListener(type,releaseRailScroll,{passive:true});
+    $('blocks').addEventListener('scroll',scheduleBlockSync,{passive:true});
+    $('blocks').addEventListener('focusin',()=>{if(activeId)sendPreviewFocus(activeId);});
     shadow.addEventListener('input',event=>{
       const target=event.target.closest('textarea[data-block-id]');if(!target)return;
       const block=activeBlocks().find(item=>item.id===target.dataset.blockId);if(!block)return;
@@ -365,6 +415,9 @@
     function close(){
       if(closed)return;
       flushTyping();++previewGeneration;clearTimeout(saveTimer);clearTimeout(previewTimer);clearTimeout(typingTimer);revokeUrls();
+      releaseRailScroll();
+      if(listSyncFrame){win.cancelAnimationFrame?.(listSyncFrame);clearTimeout(listSyncFrame);}if(blockSyncFrame){win.cancelAnimationFrame?.(blockSyncFrame);clearTimeout(blockSyncFrame);}
+      $('frame').removeEventListener('load',previewLoaded);win.removeEventListener?.('message',previewMessage);
       saveDraft(current).catch(()=>{});
       closed=true;try{host.remove();}catch{}options.onClose?.();
     }

@@ -42,6 +42,14 @@ test('flow is a grid whose items span columns and keep their ratio',()=>{
   assert.match(out,/<div class="grid-item" style="[^"]*grid-column:span 2;aspect-ratio:2\/1[^"]*">/);
   assert.match(out,/<div class="grid-item" style="background:#f3f3f3">/);
 });
+test('standalone downward arrows are centered without changing inline arrows',()=>{
+  const dil=card('__dil.jsx("box",{"width":"100%"},__dil.jsx("text",null,"考试类型"),__dil.jsx("text",null,"↓"),__dil.jsx("text",null,"科目与模块"))');
+  const out=html(dil);
+  assert.match(out,/<p class="t flow-arrow">↓<\/p>/);
+  assert.match(render.CARD_CSS,/\.flow-arrow\{[^}]*text-align:center/);
+  const inline=html(card('__dil.jsx("text",null,"结论 ↓ 继续")'));
+  assert.doesNotMatch(inline,/class="t flow-arrow"/);
+});
 test('underline and highlighted text are drawn as such; Markdown keeps the words',()=>{
   const dil=card('__dil.jsx("box",null,__dil.jsx("text",null,__dil.jsx("underline",null,C["0"])),__dil.jsx("text",{"highlight":true},C["1"]))',{0:'下划线',1:'高亮文本'});
   assert.match(html(dil),/<u>下划线<\/u>/);assert.match(html(dil),/<mark>高亮文本<\/mark>/);
