@@ -69,7 +69,7 @@ test('with Obsidian as the export kind, 保存到 Obsidian streams the ZIP\'s Ma
   installEditorHarness(w);for(const f of ['fast-text.js','settings.js','ui-kit.js','obsidian-send.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
   const s=w.document.querySelector('[data-archive-owned="fast-text"]').shadowRoot;for(let i=0;i<100&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
   // The sidebar's 导出 is the pill 保存 | 打开; 打开 waits for a saved note.
-  assert.equal(s.getElementById('export').textContent,'保存');assert.equal(s.getElementById('export').title,'保存到 Obsidian');assert.ok(!s.getElementById('obsOpen').hidden);assert.ok(s.getElementById('obsOpen').disabled);
+  assert.equal(s.getElementById('export').textContent,'编辑&导出');assert.ok(!s.getElementById('obsOpen').hidden);assert.ok(s.getElementById('obsOpen').disabled);
   assert.equal(s.getElementById('obsOpen').parentElement,s.getElementById('export').parentElement);
   await exportViaEditor(w,s,'obsidian');for(let i=0;i<100&&!opened.length;i++)await new Promise(r=>setTimeout(r,5));
   assert.equal(opened[0].type,'obsidian:open',s.getElementById('status').textContent);

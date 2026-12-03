@@ -222,7 +222,7 @@ test('1.5.0 editor preview keeps editable prose, images, live cards and dark the
     const input={title:'Editor preview',url:'https://chatgpt.com/c/editor-preview',version:'1.5.0',form:'single',document:dom.window.document,items:[item],assets:[asset],editorPreview:true,theme:'dark',focusMessageId:'m-editor'};
     const preview=await Html.build(input),doc=page(preview.html),data=JSON.parse(doc.getElementById('export-data').textContent);
     assert.equal(data.theme,'dark');assert.equal(data.editorPreview,true);
-    assert.ok(doc.querySelector('[data-editor-block-id="text-block"][contenteditable="true"]'),'prose is editable in place');
+    assert.ok(doc.querySelector('[data-editor-block-id="text-block"]')?.closest('[contenteditable="true"]'),'prose is editable in place');
     assert.ok(doc.querySelector('.card-host[data-editor-block-id="card-block"]'),'live card keeps its editor block identity');
     const image=doc.querySelector('.editor-prose img[data-editor-path="assets/photo.png"]');assert.ok(image,'image keeps its original asset path for inline editing');
     assert.equal(image.dataset.editorImageIndex,'0');

@@ -226,7 +226,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await (await inShadow('fast-text', '#mine')).click();
     check(/^已选 \d+ \/ \d+$/.test(await shadowText('fast-text', '#count')), `filters update the count (${await shadowText('fast-text', '#count')})`);
     await (await inShadow('fast-text', '#all')).click();
-    await page.evaluate(() => {const s = document.querySelector('[data-archive-owned="fast-text"]').shadowRoot;s.getElementById('kind').value = 'md';s.getElementById('kind').dispatchEvent(new Event('change'));});
+    await page.evaluate(() => {document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.querySelector('[data-kind="md"]').click();});
     await (await inShadow('fast-text', '#export')).click();
     files = await waitDownload(5);
     check(files.includes(`${title} - ${today} (1).md`), `the sidebar's 导出 downloads the Markdown (${files.join(', ')})`);
@@ -303,9 +303,9 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     check(sideObs.main === '保存' && sideObs.open && sideObs.pill, `the sidebar's 导出 becomes the same pill (${JSON.stringify(sideObs)})`);
     await page.screenshot({path:path.join(out, '13-obsidian-sidebar.png')});
     // The bottom row keeps its place whatever the kind (the list and the button have fixed widths).
-    const rowPos = await page.evaluate(async () => {const s = document.querySelector('[data-archive-owned="fast-text"]').shadowRoot, k = s.getElementById('kind'), at = [];
-      for (const v of ['md', 'zip', 'html', 'pdf', 'obsidian']) {k.value = v;k.dispatchEvent(new Event('change'));await new Promise(r => setTimeout(r, 150));
-        at.push(['kind', 'exportPill', 'gear2'].map(id => {const r = s.getElementById(id).getBoundingClientRect();return `${Math.round(r.left)}+${Math.round(r.width)}`;}).join(' '));}
+    const rowPos = await page.evaluate(async () => {const s = document.querySelector('[data-archive-owned="fast-text"]').shadowRoot, d = document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot, at = [];
+      for (const v of ['md', 'zip', 'html', 'pdf', 'obsidian']) {d.querySelector('[data-kind="'+v+'"]').click();await new Promise(r => setTimeout(r, 150));
+        at.push(['count', 'exportPill', 'gear2'].map(id => {const r = s.getElementById(id).getBoundingClientRect();return `${Math.round(r.left)}+${Math.round(r.width)}`;}).join(' '));}
       return at;});
     check(new Set(rowPos).size === 1, `the sidebar's bottom row stays put across the five kinds (${rowPos.join(' | ')})`);
     await sw.evaluate(() => chrome.action.openPopup());

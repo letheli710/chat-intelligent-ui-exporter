@@ -78,14 +78,16 @@
   },
   "sandbox": {
     "pages": [
-      "sandbox.html"
+      "sandbox.html",
+      "editor-preview.html"
     ]
   },
   "web_accessible_resources": [
     {
       "resources": [
         "sandbox.html",
-        "print.html"
+        "print.html",
+        "editor-preview.html"
       ],
       "matches": [
         "https://chatgpt.com/*",

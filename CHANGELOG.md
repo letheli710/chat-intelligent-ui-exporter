@@ -11,7 +11,15 @@
 - Reuse the same native-demo link decision for the Markdown ZIP and its HTML companion, avoiding duplicate prompts and share requests.
 - Localized editor and image controls across all 10 supported languages.
 
+### Changed
+- Use one **Select & Export** entry, then **Edit & Export**, with the final format chosen in the workbench.
+- Keep the selection sidebar focused on messages; retain loading, error and large-file notices.
+
 ### Fixed
+- Keep the ChatGPT composer controls clear when the input is empty.
+- Synchronize the message list, editor and preview without forcing the editor open.
+- Allow cross-paragraph edits and in-place removal of UI blocks without reloading the preview or jumping its scroll position.
+- Apply dark styling consistently to preview and exported surfaces.
 - Re-render edited DIL and AppBlock content before export instead of reusing stale UI snapshots.
 - Preserve nested DIL components when changing text and keep visual overrides scoped to the edited component path.
 - Keep image metadata and transformed assets intact across undo/redo and local draft recovery.

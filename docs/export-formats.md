@@ -80,7 +80,7 @@ Both open and work the same, even with a double-click from your disk (`file://`)
 | Good | One file, easy to forward and store | Small page that opens fast; originals can be taken out |
 | Watch out | About a third larger than the pictures in it | Unzip and keep the folders together |
 
-When the selected messages carry more than 10 pictures and files, the line under *Export* (sidebar) and the info line (toolbar panel) become **⚠ Large file: switch to ZIP →**. One click switches; the panel does not move. A ZIP chosen before version 0.11.37 stays ZIP.
+When the selected messages carry more than 10 pictures and files, the sidebar and toolbar panel show **⚠ Large file: switch to ZIP →**. One click changes the HTML format to ZIP. A ZIP chosen before version 0.11.37 stays ZIP.
 
 ## PDF
 

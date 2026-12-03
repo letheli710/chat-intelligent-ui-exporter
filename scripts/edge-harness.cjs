@@ -105,7 +105,7 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   };
   w.eval(fs.readFileSync(path.join(root, 'extension/marked.min.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/fast-text.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/html-export.js'), 'utf8'));for (const file of ['settings.js', 'ui-kit.js', 'fast-content.js']) w.eval(fs.readFileSync(path.join(root, 'extension', file), 'utf8'));
   const s = w.document.querySelector('[data-archive-owned]').shadowRoot, status = () => s.getElementById('status').textContent;
-  const idle = async () => {for (let i = 0; i < 2000 && s.getElementById('preview').disabled; i++) await new Promise(r => setTimeout(r, 5));};
+  const idle = async () => {for (let i = 0; i < 2000 && s.getElementById('export').disabled; i++) await new Promise(r => setTimeout(r, 5));};
   await idle();
   // In every ChatGPT tab (resident) the chat is read only when asked: 重新读取对话.
   if (w.ChatExportResident) {s.getElementById('reload').click();await new Promise(r => setTimeout(r, 20));await idle();}
@@ -116,11 +116,11 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
     if (card && typeof answer === 'function') {asked = card.textContent;await answer(card, w);return;}
     if (card) {asked = card.textContent;const remember = answer === 'always' || answer === 'never';if (remember) card.querySelector('[data-a="mute"]').checked = true;
       card.querySelector(`button[data-a="${answer === 'always' ? 'yes' : answer === 'never' ? 'no' : answer}"]`).click();return;}await new Promise(r => setTimeout(r, 5));}})();
-  s.getElementById('kind').value = html ? 'html' : mode === 'pdf' ? 'pdf' : 'zip';s.getElementById(preview ? 'preview' : 'export').click();await new Promise(r => setTimeout(r, 20));await answering;if(editorExportPromise)await editorExportPromise;await idle();
+  s.getElementById(preview ? 'preview' : 'export').click();await new Promise(r => setTimeout(r, 20));await answering;if(editorExportPromise)await editorExportPromise;await idle();
   const previewText = preview ? s.getElementById('output').value : null;
   // The reader closes what the first export left (×), then exports again.
   if (then) {w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('[data-a="x"]')?.click();await new Promise(r => setTimeout(r, 400));
-    editorExportMode=then;editorExportPromise=null;s.getElementById('kind').value = then;s.getElementById('export').click();await new Promise(r => setTimeout(r, 20));if(editorExportPromise)await editorExportPromise;await idle();}
+    editorExportMode=then;editorExportPromise=null;s.getElementById('export').click();await new Promise(r => setTimeout(r, 20));if(editorExportPromise)await editorExportPromise;await idle();}
   await after?.(w);
   if (mode === 'pdf') for (let i = 0; i < 400 && !printed; i++) await new Promise(r => setTimeout(r, 5));
   if (titles) {w.dispatchEvent(new w.MessageEvent('message', {data:{type:'pdf:done'}, origin:'chrome-extension://x', source:printPage}));titles.after = w.document.title;}

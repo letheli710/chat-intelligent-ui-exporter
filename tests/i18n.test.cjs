@@ -168,8 +168,8 @@ test('picking another language draws the sidebar again in it; auto follows the b
   const select = root().getElementById('language');
   assert.equal(select.value, 'auto');assert.equal(select.options.length, 11);
   select.value = 'de';select.dispatchEvent(new w.Event('change', {bubbles:true}));
-  for (let i = 0; i < 200 && root().getElementById('export').textContent !== 'Exportieren'; i++) await new Promise(r => setTimeout(r, 5));
-  assert.equal(root().getElementById('export').textContent, 'Exportieren');
+  for (let i = 0; i < 200 && root().getElementById('export').textContent !== 'Bearbeiten & exportieren'; i++) await new Promise(r => setTimeout(r, 5));
+  assert.equal(root().getElementById('export').textContent, 'Bearbeiten & exportieren');
   assert.equal(w.document.querySelectorAll('[data-archive-owned="fast-text"]').length, 1, 'one sidebar');
   assert.equal(root().getElementById('setView').hidden, false, 'still on the settings view');
   // The chat is read again in the new language before the window goes.

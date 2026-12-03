@@ -87,7 +87,7 @@ test('live preview ignores an older render that finishes after a newer edit', as
     const textarea = host.shadowRoot.querySelector('textarea');
     textarea.value = 'Newer edit';
     textarea.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
-    await wait(390);
+    await wait(900);
     assert.equal(pending.length,2,'preview for the new edit started');
     pending[1]('<!doctype html><title>newer</title>');
     await wait(0);
@@ -118,6 +118,10 @@ test('message selection, preview scrolling and the message rail stay synchronize
     const host = dom.window.document.querySelector('[data-archive-owned="editor-workbench"]'),shadow=host.shadowRoot;
     const frame=shadow.getElementById('frame'),sent=[],previewWindow={postMessage:message=>sent.push(message)};
     Object.defineProperty(frame,'contentWindow',{configurable:true,value:previewWindow});
+    const previewReady = () => dom.window.dispatchEvent(new dom.window.MessageEvent('message',{
+      data:{type:'chat-export:preview-ready'},source:previewWindow
+    }));
+    previewReady();
     shadow.querySelector('[data-action="message-select"][data-message-id="m2"]').click();
     assert.ok(shadow.querySelector('.message[data-message-id="m2"]').classList.contains('active'));
     assert.equal(sent.at(-1)?.id,'m2','selecting a message focuses the matching preview message');
@@ -128,6 +132,7 @@ test('message selection, preview scrolling and the message rail stay synchronize
     dom.window.dispatchEvent(new dom.window.MessageEvent('message',{data:{type:'chat-export:preview-focus',id:'m1',offset:325},source:frame.contentWindow}));
     await new Promise(resolve=>setTimeout(resolve,400));
     frame.dispatchEvent(new dom.window.Event('load'));
+    previewReady();
     assert.equal(sent.at(-1)?.offset,325,'preview rebuild restores the offset within a long message');
     const list=shadow.getElementById('messages'),rows=[...shadow.querySelectorAll('.message')];
     list.getBoundingClientRect=()=>({top:0,bottom:200,height:200});
@@ -149,6 +154,65 @@ test('message selection, preview scrolling and the message rail stay synchronize
   } finally {
     instance?.close();globalThis.document=oldDocument;globalThis.matchMedia=oldMatchMedia;dom.window.close();
   }
+});
+test('an editor block selected during a preview rebuild stays selected after the new preview is ready', async () => {
+  const {JSDOM} = require('../scripts/i18n-env.cjs');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>',{url:'https://chatgpt.com/c/queued-block'});
+  const oldDocument=globalThis.document;globalThis.document=dom.window.document;
+  let instance;
+  try {
+    let started, finish;
+    const building=new Promise(resolve=>{started=resolve;});
+    const draft=Editor.createDraft({url:'https://chatgpt.com/c/queued-block',items:[{id:'m1',role:'assistant',md:'First block\n\nSecond block'}]});
+    instance=Editor.mount(draft,{renderPreview:()=>new Promise(resolve=>{finish=resolve;started();})});
+    const shadow=dom.window.document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot;
+    const frame=shadow.getElementById('frame'),sent=[],source={postMessage:message=>sent.push(message)};
+    Object.defineProperty(frame,'contentWindow',{configurable:true,value:source});
+    const ready=()=>dom.window.dispatchEvent(new dom.window.MessageEvent('message',{source,data:{type:'chat-export:preview-ready'}}));
+    ready();
+    await building;
+    const field=shadow.querySelectorAll('#blocks textarea')[1];
+    field.dispatchEvent(new dom.window.FocusEvent('focusin',{bubbles:true}));
+    assert.equal(sent.at(-1).blockId,field.dataset.blockId);
+    finish('<!doctype html><html></html>');
+    await new Promise(resolve=>setTimeout(resolve,0));
+    ready();
+    assert.equal(sent.at(-1).id,'m1');
+    assert.equal(sent.at(-1).blockId,field.dataset.blockId);
+  } finally {instance?.close();globalThis.document=oldDocument;dom.window.close();}
+});
+test('preview selection updates the rail without unfolding the editor, and header edits are undoable', async () => {
+  const {JSDOM}=require('../scripts/i18n-env.cjs');
+  const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'https://chatgpt.com/c/header-edit'});
+  const oldDocument=globalThis.document;globalThis.document=dom.window.document;
+  let instance;
+  try {
+    const draft=Editor.createDraft({items:[{id:'m1',role:'user',md:'First'},{id:'m2',role:'assistant',md:'Second'}]});
+    const exports=[];instance=Editor.mount(draft,{onExport:(kind,value)=>exports.push({...value.exportHeader})});
+    const shadow=dom.window.document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot;
+    const source=shadow.querySelector('#frame').contentWindow;
+    const send=data=>dom.window.dispatchEvent(new dom.window.MessageEvent('message',{source,data:{type:'chat-export:'+data.type,...Object.fromEntries(Object.entries(data).filter(([k])=>k!=='type'))}}));
+    const click=action=>shadow.querySelector('[data-action="'+action+'"]').click();
+    send({type:'preview-ready'});
+    send({type:'select-block',id:'m2',blockId:draft.blocksByMessage.m2[0].id});
+    assert.equal(shadow.querySelector('.message.active').dataset.messageId,'m2');
+    assert.equal(shadow.querySelector('#toggle-editor').getAttribute('aria-expanded'),'false');
+    assert.ok(!shadow.querySelector('.body').classList.contains('editing-open'));
+    click('toggle-editor');
+    assert.equal(shadow.querySelector('.block.sync-active').dataset.blockId,draft.blocksByMessage.m2[0].id);
+    shadow.querySelector('#blocks').dispatchEvent(new dom.window.WheelEvent('wheel',{deltaY:-30,bubbles:true,cancelable:true}));
+    assert.equal(shadow.querySelector('.message.active').dataset.messageId,'m1');
+    click('toggle-editor');
+    send({type:'header-edit',field:'title',value:'Edited title'});
+    send({type:'header-delete',field:'source'});
+    click('undo');
+    click('export-kind');await Promise.resolve();
+    assert.deepEqual(exports.pop(),{title:'Edited title'});
+    click('redo');
+    click('export-kind');await Promise.resolve();
+    assert.deepEqual(exports.pop(),{title:'Edited title',source:''});
+    assert.ok(!shadow.querySelector('.body').classList.contains('editing-open'));
+  } finally {instance?.close();globalThis.document=oldDocument;dom.window.close();}
 });
 test('long conversations keep message cards and editable blocks at usable heights', () => {
   const {JSDOM} = require('../scripts/i18n-env.cjs');

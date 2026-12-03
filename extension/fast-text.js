@@ -456,10 +456,14 @@
   const pad = n => String(n).padStart(2, '0');
   const stamp = seconds => {const d = new Date(seconds * 1000);return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;};
   // Obsidian properties at the top of the file instead of the source line (the panel's Markdown settings).
-  function properties(conversation, selected, url, {model = true, created}) {
+  function properties(conversation, selected, url, {model = true, created, exportHeader}) {
     const models = conversation.messages.filter(m => selected.has(m.id) && m.model).map(m => m.model);
     const used = models.sort((a, b) => models.filter(x => x === b).length - models.filter(x => x === a).length)[0];
-    const lines = ['---', `title: ${JSON.stringify(conversation.title.replace(/\s+/g,' ').trim())}`, `source: ${JSON.stringify(url)}`];
+    const title=exportHeader?.title??conversation.title.replace(/\s+/g,' ').trim();
+    const source=exportHeader?.source??url;
+    const lines=['---'];
+    if(title||exportHeader?.title===undefined)lines.push(`title: ${JSON.stringify(title)}`);
+    if(source||exportHeader?.source===undefined)lines.push(`source: ${JSON.stringify(source)}`);
     if (Number.isFinite(created)) lines.push(`created: ${new Date(created * 1000).toISOString()}`);
     if (model && used) lines.push(`model: ${JSON.stringify(used)}`);
     lines.push('tags:', '  - chatgpt', '---');
@@ -483,8 +487,11 @@
     if (!body) error(t('err.selectOne'));
     const warnings=(conversation.warnings||[]).filter(w=>[...selected].some(id=>w.startsWith(`${id}:`)));
     const note=warnings.length ? `\n\n## ${t('md.notes')}\n\n${warnings.map(w=>`- ${w}`).join('\n')}\n` : '';
-    const title = `# ${conversation.title.replace(/\s+/g,' ').trim()}`;
-    return `${yaml ? `${properties(conversation, selected, url, options)}\n\n${title}` : `${title}\n\n${t('md.source', url)}`}\n\n${body}\n${note}`;
+    const header=options.exportHeader||{},titleValue=header.title??conversation.title.replace(/\s+/g,' ').trim();
+    const title=titleValue?`# ${titleValue}`:'';
+    const source=header.source??t('md.source',url);
+    const heading=[yaml?properties(conversation,selected,url,options):'',title,yaml?'':source,header.details||''].filter(Boolean).join('\n\n');
+    return heading?`${heading}\n\n${body}\n${note}`:`${body}\n${note}`;
   }
   // A ChatGPT animation's own public link (chatgpt.com/s/w_…), made as its Share → Copy link makes it
   // (2026-11): the page holds only the animation, which plays there and can be asked about, none of

@@ -46,7 +46,7 @@ test('the export button opens the editor first and creates no file until its exp
  w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};installEditorHarness(w);
  for(const f of ['fast-text.js','settings.js','ui-kit.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
  const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await ready(s);
- s.getElementById('kind').value='zip';s.getElementById('export').click();
+ s.getElementById('export').click();
  for(let i=0;i<120&&!w.__mountedEditor;i++)await new Promise(r=>setTimeout(r,5));
  assert.ok(w.__mountedEditor,'the normal export entry point opens the editor');assert.equal(downloads.length,0);assert.equal(files.length,0);
  await w.__mountedEditor.options.onExport('zip',w.__mountedEditor.draft);
@@ -130,7 +130,7 @@ test('a chat that changed since it was read is read again at export, and the sta
  // A new answer appears on the page after the sidebar read the chat.
  w.document.body.insertAdjacentHTML('beforeend','<div data-message-id="c">New answer</div>');
  const seen=[];new w.MutationObserver(()=>seen.push(s.getElementById('status').textContent)).observe(s.getElementById('status'),{childList:true,characterData:true,subtree:true});
- s.getElementById('kind').value='md';s.getElementById('export').click();
+ s.getElementById('export').click();
  await new Promise(r=>setTimeout(r,30));await ready();
  assert.equal(reads,2,'the changed conversation is re-read before the editor opens');assert.ok(w.__mountedEditor,'the refreshed conversation opens in the editor');
  dom.window.close();
@@ -146,7 +146,7 @@ test('on the 2026-10 page a new answer is still noticed, and exporting while Cha
  await ready();assert.equal(reads,1);
  const form=w.document.querySelector('form');
  form.insertAdjacentHTML('beforeend','<button type="button" aria-label="Stop"></button>');
- s.getElementById('kind').value='md';s.getElementById('export').click();await new Promise(r=>setTimeout(r,30));await ready();
+ s.getElementById('export').click();await new Promise(r=>setTimeout(r,30));await ready();
  assert.match(s.getElementById('status').textContent,/还在回答/,'stop button in the composer');
  form.replaceChildren();w.document.body.insertAdjacentHTML('beforeend','<div data-talvt-turn-state="in_progress"><div data-chatgpt-search-message-ids="c">New answer</div></div>');
  s.getElementById('export').click();await new Promise(r=>setTimeout(r,30));await ready();

@@ -21,7 +21,7 @@ async function exportViaEditor(w, shadow, kind) {
   for (let i=0; i<160 && !w.__mountedEditor; i++) await new Promise(resolve=>setTimeout(resolve,5));
   const editor=w.__mountedEditor;
   if (!editor) throw new Error('The export entry point did not open the editor workbench');
-  const chosen=kind || shadow.getElementById('kind')?.value || 'zip';
+  const chosen=kind || 'zip';
   const task=editor.options.onExport(chosen,editor.draft);
   if(chosen==='obsidian'){Promise.resolve(task).catch(()=>{});return;}
   return task;

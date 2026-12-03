@@ -95,8 +95,11 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
       await page.waitForFunction(() => {const panel=document.querySelector('[data-archive-owned="fast-text-dock"]'),dock=panel?.shadowRoot?.getElementById('dock');return !!panel&&!panel.hidden&&!!dock&&!dock.classList.contains('busy');},{polling:100,timeout:30000});
       await page.evaluate(() => {
         document.querySelector('[data-archive-owned="editor-workbench"]')?.shadowRoot.querySelector('[data-action="close"]')?.click();
-        document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('dExport').click();
+        const side=document.querySelector('[data-archive-owned="fast-text"]');
+        if(side.hidden)document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('dSelect').click();
       });
+      await page.waitForFunction(()=>{const s=document.querySelector('[data-archive-owned="fast-text"]')?.shadowRoot;return s?.querySelector('#list input')&&!s.querySelector('#export')?.disabled;},{timeout:30000});
+      await page.evaluate(()=>document.querySelector('[data-archive-owned="fast-text"]').shadowRoot.getElementById('export').click());
     };
     let editorScreenshotSaved=false;
     const chooseZip = async () => {
