@@ -22,6 +22,7 @@
     check:'<path d="M20 6 9 17l-5-5"/>',
     back:'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
     eye:'<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+    edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
     stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
     logo:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
     alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
@@ -319,20 +320,15 @@
 #stop:disabled{display:none}
 .sbrow{display:flex;align-items:center;gap:8px}
 #count{font-size:12px;color:var(--muted);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#kind{width:112px;flex:none;font-size:12.5px;border:1px solid color-mix(in srgb,var(--text) 30%,transparent);border-radius:6px;background:transparent;color:var(--text);padding:6px 2px}
-#kind option{background:var(--surface)}
 #export{border:0;background:var(--pri);color:var(--onpri);border-radius:999px;padding:9px 16px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 #export:hover{filter:brightness(1.06)}
-#export:disabled,#kind:disabled{opacity:.5;cursor:default}
+#export:disabled{opacity:.5;cursor:default}
 #exportPill{width:124px;flex:none}
-#exportPill>#export{flex:1;justify-content:center;padding-left:10px;padding-right:10px}
+#exportPill>#export{flex:1;min-width:0;justify-content:center;padding-left:8px;padding-right:8px;white-space:normal;text-align:center;line-height:1.15;overflow-wrap:anywhere}
 #exportPill>.oopen{padding-left:10px;padding-right:12px}
 #exportPill.tight>.oopen span{display:none}
-.ftl{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);min-width:0}
-.ftl .fname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;font-family:ui-monospace,Consolas,monospace;font-size:11px}
-.ftl .fname,.ftl #useFolder{line-height:18px}
-.ftl #useFolder{font-size:11.5px;white-space:nowrap;padding:0 2px;color:color-mix(in srgb,var(--warn) 75%,var(--text));text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.ftl #useFolder:hover{color:var(--text)}
+#useFolder{align-self:flex-start;font-size:11.5px;line-height:18px;padding:0 2px;color:color-mix(in srgb,var(--warn) 75%,var(--text));text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#useFolder:hover{color:var(--text)}
 .lnk{border:0;background:none;color:var(--pri-deep);display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px;font-weight:600}
 .lnk .ic{width:14px;height:14px}
 .lnk:disabled{opacity:.45;cursor:default}

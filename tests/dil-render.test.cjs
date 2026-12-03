@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('./private-fixtures.cjs');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const render=require('../extension/dil-render');const text=require('../extension/fast-text');
 // Real ChatGPT export (no private content): checkbox card, 30-row {#each} card, AppBlock behind a checkbox.
@@ -46,11 +47,11 @@ test('panel: default ZIP uses static render, exports AppBlock HTML and complete 
   w.chrome={runtime:{sendMessage:async m=>{downloads.push(m);return {id:1};}}};w.URL.createObjectURL=()=> 'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
   w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
   w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));// The ui/ folder (高级 → 附带界面数据) is checked here.
-  w.localStorage.setItem('chatExport.uiFolder','true');w.localStorage.setItem('chatExport.htmlManifest','true');w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+  w.localStorage.setItem('chatExport.uiFolder','true');w.localStorage.setItem('chatExport.htmlManifest','true');w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
   const s=w.document.querySelector('[data-archive-owned]').shadowRoot;for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
   s.getElementById('preview').click();for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
   const preview=s.getElementById('output').value;assert.match(preview,/行30 — /);assert.match(preview,/当前值：\*\*关\*\*/);assert.doesNotMatch(preview,/Current selection unavailable|\u0000/);
-  (s.getElementById('kind').value='zip',s.getElementById('export').click());for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
+  await exportViaEditor(w,s,'zip');for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
   const md=files.find(f=>f.name==='conversation.md').data,html=`ui/appblock-${RESOURCE}-python-resource-test.html`;
   assert.match(md,/行01 — [\s\S]*行30 — /);assert.ok(md.includes(`默认状态未显示的嵌入应用「公开测试图」：[${html}](${html})`));
   assert.match(await read(files.find(f=>f.name===html).data),/python-logo\.png/);
@@ -59,4 +60,33 @@ test('panel: default ZIP uses static render, exports AppBlock HTML and complete 
   assert.match(ui.staticMarkdown,/图片未挂载/);assert.equal(ui.renderError,null);assert.deepEqual(ui.appBlocks.map(b=>b.path),[html]);assert.match(ui.dil.code,/__dil\.jsx/);
   assert.match(s.getElementById('status').textContent,/3 份界面数据、0 张卡片图、1 个嵌入应用。/);
   dom.window.close();
+});
+
+test('visual editor operations apply to DIL render trees without changing the original program',()=>{
+  const dil={code:'DIL.render(__dil.jsx(()=>__dil.jsx("card",null,__dil.jsx("text",null,"Original text"))))',visualEdits:[
+    {type:'set-text',path:[0],value:'Edited text'},
+    {type:'set-props',path:[0],props:{weight:'semibold'}},
+    {type:'insert-child',path:[],index:1,node:{type:'text',props:{},children:['Added child']}}
+  ]};
+  const tree=render.evaluate(dil,vmExecute),html=render.toHtml(tree);
+  assert.match(html,/Edited text/);assert.match(html,/Added child/);assert.doesNotMatch(html,/Original text/);
+  assert.equal(dil.code.includes('Original text'),true,'visual edits are stored separately from the original DIL source');
+});
+
+test('path-scoped visual edits survive later DIL source changes',()=>{
+  const visualEdits=[{type:'insert-child',path:[],expectedType:'card',index:1,node:{type:'text',props:{},children:['Visual addition']}}];
+  const first={code:'DIL.render(__dil.jsx(()=>__dil.jsx("card",null,__dil.jsx("text",null,"Source version one"))))',visualEdits};
+  const second={...first,code:'DIL.render(__dil.jsx(()=>__dil.jsx("card",null,__dil.jsx("text",null,"Source version two"))))'};
+  const html=render.toHtml(render.evaluate(second,vmExecute));
+  assert.match(html,/Source version two/);assert.match(html,/Visual addition/);assert.doesNotMatch(html,/Source version one/);
+});
+
+test('visual text edits preserve nested components and target individual text nodes',()=>{
+  const dil={code:'DIL.render(__dil.jsx(()=>__dil.jsx("card",null,"Original card text",__dil.jsx("title",null,"Original title"),__dil.jsx("button",null,"Keep button"))))',visualEdits:[
+    {type:'set-text-node',path:[2,0],value:'Edited button label'},
+    {type:'set-text',path:[],expectedType:'card',value:'Edited card text'}
+  ]};
+  const html=render.toHtml(render.evaluate(dil,vmExecute));
+  assert.match(html,/Edited card text/);assert.match(html,/Original title/);assert.match(html,/Edited button label/);
+  assert.doesNotMatch(html,/Original card text|Keep button/);
 });

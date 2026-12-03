@@ -125,9 +125,61 @@
     // A program that fails after it has rendered (in code that runs afterwards) keeps what it rendered.
     try {execute(dil.code, scope);} catch (e) {if (!tree) throw e;}
     if (!tree) throw Error(t('dil.noRender'));
-    return resolveWidgets(plain(tree), dil);
+    return applyVisualEdits(resolveWidgets(plain(tree), dil), dil.visualEdits);
   }
-  // When the card program fails, ChatGPT's fallback text is used. What it leaves out is recovered
+  // Visual edits are data operations applied after the original program runs.
+  function applyVisualEdits(tree, edits) {
+    if (!Array.isArray(edits) || !edits.length) return tree;
+    let root = plain(tree);
+    const parentOf = path => {
+      if (!Array.isArray(path) || !path.length) return null;
+      let parent=root;for(const index of path.slice(0,-1))parent=(Array.isArray(parent)?parent:parent?.children)?.[index];
+      if(Array.isArray(parent))return {parent:{children:parent},index:path.at(-1)};
+      return parent && Array.isArray(parent.children) ? {parent,index:path.at(-1)} : null;
+    };
+    for (const op of edits) {
+      if (!op || !Array.isArray(op.path) || op.path.some(n=>!Number.isInteger(n)||n<0)) continue;
+      const target=op.path.reduce((node,index)=>(Array.isArray(node)?node:node?.children)?.[index],root);
+      if (op.type==='set-props' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType) && op.props && typeof op.props==='object') {
+        target.props=op.replace?plain(op.props):{...(target.props||{}),...plain(op.props)};for(const key of op.remove||[])delete target.props[key];
+      } else if (op.type==='set-text-node' && op.path.length) {
+        const p=parentOf(op.path);if(p&&typeof p.parent.children[p.index]==='string')p.parent.children[p.index]=String(op.value??'');
+      } else if (op.type==='set-text' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType)) {
+        const children=Array.isArray(target.children)?target.children:[],firstText=children.findIndex(child=>typeof child==='string'),preserved=children.filter(child=>typeof child!=='string'),insertAt=firstText<0?0:children.slice(0,firstText).filter(child=>typeof child!=='string').length,value=String(op.value??'');
+        if(value)preserved.splice(insertAt,0,value);target.children=preserved;
+      } else if(op.type==='set-list-items'&&target?.type==='list'&&Array.isArray(op.items)){
+        const previous=target.children||[];
+        const restyle=(node,value)=>{
+          if(typeof node==='string')return value;
+          if(!node||!Array.isArray(node.children)||node.children.length!==1)return null;
+          const child=restyle(node.children[0],value);
+          return child===null?null:{...node,children:[child]};
+        };
+        target.children=op.items.flatMap(item=>{
+          const base=Number.isInteger(item?.index)?previous[item.index]:null;
+          if(base?.type==='list-item'&&item.value===undefined)return [base];
+          if(typeof item?.value!=='string'||!item.value.trim())return [];
+          return [base?.type==='list-item'?(restyle(base,item.value)||{...base,children:[item.value]}):{type:'list-item',props:{},children:[item.value]}];
+        });
+      } else if (op.type==='replace' && op.node && typeof op.node==='object') {
+        if (!op.path.length) root=plain(op.node);
+        else {const p=parentOf(op.path);if(p&&p.index<p.parent.children.length)p.parent.children[p.index]=plain(op.node);}
+      } else if (op.type==='remove' && op.path.length) {
+        const p=parentOf(op.path);if(p&&p.index<p.parent.children.length&&(!op.expectedType||p.parent.children[p.index]?.type===op.expectedType))p.parent.children.splice(p.index,1);
+      } else if (op.type==='insert-child' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType)) {
+        target.children=Array.isArray(target.children)?target.children:[];
+        const index=Math.max(0,Math.min(target.children.length,Number.isInteger(op.index)?op.index:target.children.length));
+        if(op.node&&typeof op.node==='object')target.children.splice(index,0,plain(op.node));
+      } else if (op.type==='move-child' && target && Array.isArray(target.children) && (!op.expectedType||target.type===op.expectedType)) {
+        const from=op.from,to=op.to;
+        if(Number.isInteger(from)&&Number.isInteger(to)&&from>=0&&from<target.children.length&&to>=0&&to<target.children.length){
+          const [moved]=target.children.splice(from,1);target.children.splice(to,0,moved);
+        }
+      }
+    }
+    return root;
+  }
+  // When the card program fails, ChatGPT fallback text is used.
   // without running the program: {tree, words} or null.
   //  - tree: quizzes and search images the server resolved (componentResults), built from that
   //    data; only questions and images the fallback text does not already have.
@@ -656,6 +708,19 @@
     }
     return out;
   }
+  // The path of the nth card in the original DIL tree. Visual overrides are stored against
+  // the full tree, while the editor inspects one card at a time.
+  function cardPath(tree, cardIndex) {
+    const paths=[];
+    const visit=(node,path=[])=>{
+      if(node==null||node===false||node===true||node==='')return;
+      if(Array.isArray(node)){node.forEach((child,index)=>visit(child,[...path,index]));return;}
+      if(!node||typeof node!=='object')return;
+      if(node.type==='Fragment'){(node.children||[]).forEach((child,index)=>visit(child,[...path,index]));return;}
+      if(!proseTypes.has(node.type))paths.push(path);
+    };
+    visit(tree,[]);return paths[cardIndex]||[];
+  }
   // Tokens measured on chatgpt.com (Oct 2026); an approximation, not a pixel copy.
   // A run without spaces (a long URL or "AAAA…") breaks anywhere, as on the page,
   // instead of running past the card's edge.
@@ -669,7 +734,7 @@
 .fw-regular{font-weight:400}.fw-medium{font-weight:500}.fw-semibold{font-weight:600}.fw-bold{font-weight:700}
 .c-secondary{color:#5d5d5d}.c-tertiary{color:#8f8f8f}.c-success{color:#2f8f46}.c-danger{color:#e02e2a}.c-warning{color:#d25e28}.c-accent,.c-info{color:#3a83f7}.tnum{font-variant-numeric:tabular-nums}
 .title{font-weight:600}.ts-xs{font-size:12px;line-height:16px}.ts-sm{font-size:14px;line-height:20px}.ts-md{font-size:16px;line-height:26px}.ts-lg{font-size:18px;line-height:28px}.ts-xl{font-size:20px;line-height:28px}.ts-2xl{font-size:24px;line-height:32px}.ts-3xl{font-size:30px;line-height:38px}
-.caption{font-size:14px;line-height:18px;color:#5d5d5d}
+.caption{font-size:14px;line-height:18px;color:#5d5d5d}.flow-arrow{display:block;width:100%;margin:0;padding:5px 0;text-align:center;line-height:1.2;color:#5d5d5d}
 .cb{display:flex;align-items:center;gap:8px}.cb-box{flex:none;width:16px;height:16px;border:1.5px solid #8f8f8f;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;color:#fff}.cb-box.on{background:#0d0d0d;border-color:#0d0d0d}
 .radios{display:flex;flex-direction:column;gap:8px}.radios.dir-row{flex-direction:row;flex-wrap:wrap;gap:16px}.rb{flex:none;width:16px;height:16px;border:1.5px solid #8f8f8f;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}.rb.on{border-color:#0d0d0d}.rb-dot{width:8px;height:8px;border-radius:50%;background:#0d0d0d}
 .hr{border:0;border-top:1px solid rgba(13,13,13,.1);margin:4px 0;width:100%}
@@ -693,7 +758,30 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   const ALIGN = {start:'flex-start', end:'flex-end', center:'center', stretch:'stretch', baseline:'baseline'};
   const safeCss = value => typeof value === 'string' && /^[\w#.,()%\s/+-]+$/.test(value) ? value : null;
   const cssLength = value => typeof value === 'number' ? `${value * 4}px` : /^[\d.]+(px|%|rem|em)?$/.test(String(value)) ? String(value) : null;
-  function boxStyle(p) {
+  const DARK_SURFACE_VARS='--dil-surface:#252c36;--dil-surface-muted:#2b333f;--dil-surface-strong:#333d49;--dil-status-success:#20392d;--dil-status-danger:#442b32;--dil-status-warning:#44362a;--dil-status-info:#263a52';
+  const DARK_BACKGROUND_TOKEN={surface:'surface','surface-primary':'surface','surface-secondary':'surface-muted','surface-tertiary':'surface-strong','surface-elevated':'surface',
+    success:'status-success',danger:'status-danger',warning:'status-warning',info:'status-info'};
+  // A neutral near-white fill is usually a text panel. Leave branded colors, charts and gradients alone.
+  function neutralSurface(value) {
+    const color=String(value).toLowerCase().trim();
+    if(['white','whitesmoke','snow','gainsboro'].includes(color))return color==='white'?'surface':'surface-muted';
+    let nums;
+    if(/^#[0-9a-f]{3}$/.test(color))nums=[...color.slice(1)].map(ch=>parseInt(ch+ch,16));
+    else if(/^#[0-9a-f]{6}$/.test(color))nums=color.slice(1).match(/../g).map(ch=>parseInt(ch,16));
+    else{
+      const m=/^rgba?\(\s*(\d+(?:\.\d+)?%?)[ ,]+(\d+(?:\.\d+)?%?)[ ,]+(\d+(?:\.\d+)?%?)(?:\s*[,/]\s*(1|1\.0+|100%))?\s*\)$/.exec(color);
+      if(m)nums=m.slice(1,4).map(ch=>ch.endsWith('%')?parseFloat(ch)*2.55:Number(ch));
+    }
+    if(!nums||Math.min(...nums)<225||Math.max(...nums)>255||Math.max(...nums)-Math.min(...nums)>10)return null;
+    return Math.min(...nums)>=250?'surface':'surface-muted';
+  }
+  const darkDetailCss=scope=>`${scope}{${DARK_SURFACE_VARS}}
+${scope} .dil-root :is(.select-input,.cite-list){background:#252c36;color:#edf0f4;border-color:#454e5b}
+${scope} .dil-root button.seg-opt:not(.on):hover{color:#edf0f4;background:#303947}
+${scope} .dil-root .slider-input{background:#353d48}
+${scope} .dil-root .slider-input::-webkit-slider-thumb{background:#cbd5e1;border-color:#596575}
+${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-color:#596575}`;
+  function boxStyle(p,themeAware=false) {
     const s = [], length = v => typeof v === 'number' ? `${v * 4}px` : safeCss(v);
     for (const [prop, css] of [['maxWidth','max-width'],['width','width'],['minWidth','min-width'],['height','height'],['maxHeight','max-height'],['minHeight','min-height']]) {const v = p[prop] != null && (typeof p[prop] === 'number' ? `${p[prop]}px` : safeCss(p[prop]));if (v) s.push(`${css}:${v}`);}
     // size="10px" is a square (GPT-6.2 draws legend dots this way). Only a length counts: a
@@ -704,7 +792,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     else if (p.padding && typeof p.padding === 'object') s.push(`padding:${(p.padding.y ?? p.padding.top ?? 0) * 4}px ${(p.padding.x ?? p.padding.right ?? 0) * 4}px`);
     if (p.radius != null) {const v = RADIUS[p.radius] ?? (p.radius === true ? RADIUS.md : cssLength(p.radius));if (v) s.push(`border-radius:${v}`);}
     if (p.border) s.push('border:1px solid rgba(13,13,13,.1)');
-    if (p.background != null) {const v = BACKGROUND[p.background] ?? safeCss(p.background);if (v) s.push(`background:${v}`);}
+    if (p.background != null) {const v = Object.hasOwn(BACKGROUND,p.background)?BACKGROUND[p.background]:safeCss(p.background);const token=themeAware&&v?(Object.hasOwn(DARK_BACKGROUND_TOKEN,p.background)?DARK_BACKGROUND_TOKEN[p.background]:neutralSurface(v)):null;if(v)s.push(token?`background:var(--dil-${token},${v})`:`background:${v}`);}
     if (p.align && ALIGN[p.align]) s.push(`align-items:${ALIGN[p.align]}`);
     if (p.justify && JUSTIFY[p.justify]) s.push(`justify-content:${JUSTIFY[p.justify]}`);
     if (p.clip) s.push('overflow:hidden');
@@ -727,6 +815,16 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     return c.filter(Boolean).join(' ');
   };
   const textStyle = p => {const s = [];if (p.color && !/^[a-z-]+$/.test(p.color) && safeCss(p.color)) s.push(`color:${p.color}`);if (p.textAlign && ['left','right','center','start','end'].includes(p.textAlign)) s.push(`text-align:${p.textAlign}`);if (p.preserveWhitespace) s.push('white-space:pre-wrap');if (p.lineThrough) s.push('text-decoration:line-through');return s.length ? ` style="${s.join(';')}"` : '';};
+  const flowArrow = children => {
+    const plain = node => {
+      if (node == null || typeof node === 'boolean') return '';
+      if (Array.isArray(node)) return node.map(plain).join('');
+      if (typeof node !== 'object') return String(node);
+      if (node.type === 'icon' && ['arrow-down','chevron-down'].includes(node.props?.name)) return '↓';
+      return plain(node.children);
+    };
+    return /^(?:↓|⬇|⇩|↧|⤓|⇣)+$/.test(plain(children).trim());
+  };
   // Common LaTeX as readable text with sup/sub, so card images show formulas, not source.
   const TEX = {alpha:'α', beta:'β', gamma:'γ', delta:'δ', epsilon:'ε', varepsilon:'ε', eta:'η', theta:'θ', lambda:'λ', mu:'μ', pi:'π', rho:'ρ', sigma:'σ', tau:'τ', phi:'φ', varphi:'φ', omega:'ω', Delta:'Δ', Sigma:'Σ', Omega:'Ω', Pi:'Π', Phi:'Φ',
     cdot:'·', times:'×', div:'÷', pm:'±', mp:'∓', le:'≤', leq:'≤', ge:'≥', geq:'≥', neq:'≠', ne:'≠', approx:'≈', equiv:'≡', propto:'∝', infty:'∞', to:'→', rightarrow:'→', leftarrow:'←', Rightarrow:'⇒', sum:'∑', prod:'∏', int:'∫', partial:'∂', nabla:'∇', circ:'°', degree:'°', ldots:'…', cdots:'⋯', dots:'…', quad:' ', qquad:'  ', ',':' ', ';':' ', ':':' ', ' ':' ', '%':'%', '{':'{', '}':'}', '\\':' ', '_':'_', '$':'$'};
@@ -830,13 +928,19 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   // opts.live (the HTML export): working controls, real links and images, MathML formulas;
   // see liveHtml below. Without opts the output is unchanged (card images).
   function toHtml(tree, opts = {}) {
-    const live = opts.live ? liveHtml(opts) : null;
+    const live = opts.live ? liveHtml(opts) : null,style=p=>boxStyle(p,!!opts.live);
+    const textOnly=node=>typeof node==='string'||typeof node==='number'||node==null||Array.isArray(node)&&node.every(textOnly)||
+      !!node&&['text','bold','italic','strike','strikethrough','underline','code','link','Fragment','span','caption'].includes(node.type)&&!Object.keys(node.props?.__on||{}).length&&(node.children||[]).every(textOnly);
     function walk(node, ctx = {}) {
+      const path=Array.isArray(ctx.path)?ctx.path:(Array.isArray(opts.pathPrefix)?opts.pathPrefix:[]);
       if (node == null || node === false || node === true) return '';
-      if (typeof node !== 'object') return escapeHtml(node);
-      if (Array.isArray(node)) return node.map(n => walk(n, ctx)).join('');
+      if (typeof node !== 'object') {
+        const value=escapeHtml(node);
+        return opts.editorPreview && !ctx.svg && !ctx.interactive && typeof node==='string' ? '<span class="dil-editor-text" data-dil-text-path="'+escapeHtml(JSON.stringify(path))+'">'+value+'</span>' : value;
+      }
+      if (Array.isArray(node)) return node.map((n,index) => walk(n,{...ctx,path:[...path,index]})).join('');
       if (node.type === 'radio-group' && !ctx.svg && (node.children || []).some(isUnknown)) node = {...node, children:node.children.map(asRadio)};
-      const p = node.props || {}, kids = (c = ctx) => walk(node.children, c), inline = () => walk(node.children, {...ctx, inline:true});
+      const p = node.props || {}, interactive=!!ctx.interactive||['button','pressable','checkbox','radio-group','radio','slider','segmented-control','select','input','textarea','date-picker','form'].includes(node.type)||!!(p.__on&&Object.keys(p.__on).length), kids = (c = ctx) => walk(node.children,{...c,path,interactive}), inline = () => walk(node.children,{...ctx,path,inline:true,interactive});
       if (ctx.svg) {
         if (!SVG_TAGS.has(node.type)) return kids();
         return `<${node.type}${svgAttrs(p, false, !!live)}>${kids()}</${node.type}>`;
@@ -853,40 +957,48 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'input': case 'textarea': return `<span class="input${node.type === 'textarea' ? ' input-area' : ''}">${escapeHtml(p.value || p.placeholder || '')}</span>`;
         case 'date-picker': return `<span class="select date"${p.block ? ' style="display:flex;width:100%"' : ''}><span class="icon c-secondary">${ICON_SVG.calendar ? iconSvg(ICON_SVG.calendar) : ''}</span><span>${escapeHtml(dateText(p.value, p.placeholder))}</span></span>`;
         // A carousel is a strip of items at their own width; the card shows the first ones, as ChatGPT does.
-        case 'carousel': return `<div class="carousel"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
-        case 'carousel-item': return `<div class="carousel-item"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'carousel': return `<div class="carousel"${style(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'carousel-item': return `<div class="carousel-item"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         // A flow is a grid (a "bento" of tiles); its items span columns.
-        case 'flow': return `<div class="grid flow"${boxStyle({columns:2, ...p})}>${kids({...ctx, inline:false})}</div>`;
-        case 'flow-item': return `<div class="grid-item"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'flow': return `<div class="grid flow"${style({columns:2, ...p})}>${kids({...ctx, inline:false})}</div>`;
+        case 'flow-item': return `<div class="grid-item"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         case 'spacer': return '<div style="flex:1 1 auto"></div>';
-        case 'col': return `<div class="box"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'col': return `<div class="box"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         // A form with direction:"row" keeps its input and submit button on one line.
-        case 'form': return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'form': return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         // A clickable panel (a folding section's header) is a box; direction:"row" keeps its title and chevron on one line.
-        case 'pressable': return `<div class="box${p.direction === 'row' ? ' dir-row' : ''}"${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'pressable': return `<div class="box${p.direction === 'row' ? ' dir-row' : ''}"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         case 'favicon': return '';
         case 'cite': if (p.file) return `<span class="cite">${escapeHtml(p.file)}</span>`;return (Array.isArray(p.items) ? p.items : []).slice(0, 1).map(i => `<span class="cite">${escapeHtml(i.label)}${p.items.length > 1 ? ` +${p.items.length - 1}` : ''}</span>`).join('');
         case 'writing-block': return `<pre class="codeblk">${escapeHtml(String(p.value ?? '').trim())}</pre>`;
         case 'math': return p.block ? `<div class="math math-block">${texHtml(p.value ?? '')}</div>` : `<span class="math">${texHtml(p.value ?? '')}${inline()}</span>`;
         case 'title': return `<div class="${textClasses(p, 'title')}"${textStyle(p)}>${inline()}</div>`;
-        case 'text': {const body = p.highlight ? `<mark>${inline()}</mark>` : inline();return ctx.inline || p.inline ? `<span class="${textClasses(p, 't')}"${textStyle(p)}>${body}</span>` : `<p class="${textClasses(p, 't')}"${textStyle(p)}>${body}</p>`;}
-        case 'caption': return ctx.inline ? `<span class="caption">${inline()}</span>` : `<p class="caption"${textStyle(p)}>${inline()}</p>`;
+        case 'text': {const body = p.highlight ? `<mark>${inline()}</mark>` : inline();const arrow = !ctx.inline && !p.inline && flowArrow(node.children) ? ' flow-arrow' : '';return ctx.inline || p.inline ? `<span class="${textClasses(p, 't')}"${textStyle(p)}>${body}</span>` : `<p class="${textClasses(p, 't')}${arrow}"${textStyle(p)}>${body}</p>`;}
+        case 'caption': return ctx.inline ? `<span class="caption">${inline()}</span>` : `<p class="caption${flowArrow(node.children) ? ' flow-arrow' : ''}"${textStyle(p)}>${inline()}</p>`;
         case 'checkbox': return `<div class="cb"><span class="cb-box${p.checked ? ' on' : ''}">${p.checked ? '✓' : ''}</span><span>${inline()}</span></div>`;
         case 'radio-group': return `<div class="radios${p.direction === 'row' ? ' dir-row' : ''}">${kids({...ctx, radio:String(p.value ?? '')})}</div>`;
         case 'radio': {const on = ctx.radio !== undefined && String(p.value) === ctx.radio;return `<div class="cb"><span class="rb${on ? ' on' : ''}">${on ? '<span class="rb-dot"></span>' : ''}</span><span>${inline()}</span></div>`;}
         case 'divider': return '<hr class="hr"/>';
         case 'code-block': return `<pre class="codeblk"><code>${escapeHtml(String(p.value ?? '').replace(/^\n+|\n+$/g, ''))}</code></pre>`;
-        case 'card': return `<div class="card"${boxStyle(p)}>${kids()}</div>`;
+        case 'card': return `<div class="card"${style(p)}>${kids()}</div>`;
         case 'box': case 'row': case 'grid': case 'grid-item': {
           // An empty box is a bar segment or swatch: fill the row's height.
           const fill = !(node.children || []).some(c => c != null && c !== false && c !== '') && p.height == null && p.size == null ? ' data-fill="1"' : '';
-          return `<div class="${node.type}"${fill}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+          return `<div class="${node.type}"${fill}${style(p)}>${kids({...ctx, inline:false})}</div>`;
         }
         case 'table': return `<table class="tbl"><tbody>${kids({...ctx, table:'rows'})}</tbody></table>`;
         case 'table-row': return `<tr>${kids({...ctx, table:'cells'})}</tr>`;
         case 'table-cell': {const tag = p.header ? 'th' : 'td', cols = Math.floor(Number(p.colSpan)), align = p.align === 'end' || p.align === 'right' ? 'right' : p.align === 'center' ? 'center' : null;return `<${tag}${cols > 1 ? ` colspan="${Math.min(12, cols)}"` : ''}${align ? ` style="text-align:${align}"` : ''}>${kids({...ctx, inline:false, table:null})}</${tag}>`;}
-        case 'list': {const tag = p.marker === 'number' ? 'ol' : 'ul';return `<${tag} class="lst">${kids()}</${tag}>`;}
-        case 'list-item': return `<li>${kids({...ctx, inline:false})}</li>`;
+        case 'list': {
+          const tag=p.marker==='number'?'ol':'ul',items=node.children||[];
+          const editable=opts.editorPreview&&!interactive&&items.length&&items.every(child=>child?.type==='list-item'&&!Object.keys(child.props?.__on||{}).length&&(child.children||[]).every(textOnly));
+          return `<${tag} class="lst"${editable?` contenteditable="true" data-dil-edit-list="${escapeHtml(JSON.stringify(path))}"`:''}>${kids({...ctx,editList:!!editable})}</${tag}>`;
+        }
+        case 'list-item': {
+          if(!ctx.editList)return `<li>${kids({...ctx, inline:false})}</li>`;
+          const label=escapeHtml(opts.editorRemoveLabel||'Remove list item');
+          return `<li data-dil-list-index="${path.at(-1)}">${kids({...ctx,inline:false,editList:false})}<button type="button" contenteditable="false" class="dil-list-remove" data-dil-remove-list-item title="${label}" aria-label="${label}">×</button></li>`;
+        }
         case 'blockquote': return `<blockquote class="bq">${kids()}</blockquote>`;
         case 'badge': return `<span class="badge b-${String(p.color || 'default').replace(/[^\w-]/g, '')}">${inline()}</span>`;
         // Lucide's vector icon when it has the name; else the old symbol, else a small dot.
@@ -979,8 +1091,8 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'button': return `<button type="button" class="${btnClass(p)}"${on(p, 'onClick')}${p.submit ? ' data-submit=""' : ''}${p.disabled ? ' disabled=""' : ''}>${inline()}</button>`;
         // Not a <form>: the card frame's sandbox blocks form submission, so its onSubmit is called
         // directly, from a submit button or Enter in one of its inputs.
-        case 'form': {const sub = p.__on && Number.isInteger(p.__on.onSubmit) ? ` data-form="${p.__on.onSubmit}"` : '';return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${sub}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;}
-        case 'pressable': return `<div class="box pressable${p.direction === 'row' ? ' dir-row' : ''}" role="button" tabindex="0"${on(p, 'onClick')}${boxStyle(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'form': {const sub = p.__on && Number.isInteger(p.__on.onSubmit) ? ` data-form="${p.__on.onSubmit}"` : '';return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${sub}${boxStyle(p,true)}>${kids({...ctx, inline:false})}</div>`;}
+        case 'pressable': return `<div class="box pressable${p.direction === 'row' ? ' dir-row' : ''}" role="button" tabindex="0"${on(p, 'onClick')}${boxStyle(p,true)}>${kids({...ctx, inline:false})}</div>`;
         case 'input': return `<input type="text" class="input"${on(p, 'onChange')} value="${escapeHtml(p.value ?? '')}" placeholder="${escapeHtml(p.placeholder ?? '')}"/>`;
         case 'textarea': return `<textarea class="input input-area"${on(p, 'onChange')} placeholder="${escapeHtml(p.placeholder ?? '')}">${escapeHtml(p.value ?? '')}</textarea>`;
         // One day ("2026-11-24") is a date input that works; a range stays as drawn text.
@@ -1000,6 +1112,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   }
   const cardCss = () => CARD_CSS.replace('__CJK__', fonts());
   // Styles for the live components above, added to the card styles in the HTML export.
+  const DARK_THEME_CSS = "html,body{background:#171b22!important;color:#edf0f4}.dil-root{color:#edf0f4;background:#171b22}.dil-root .card{background:#202630;color:#edf0f4;border-color:#3b424d}.dil-root .caption,.dil-root .bq,.dil-root .chart-data,.dil-root .c-secondary,.dil-root .c-tertiary{color:#aab3bf}.dil-root .tbl th,.dil-root .tbl td{border-color:#3b424d}.dil-root .badge,.dil-root .cite,.dil-root code,.dil-root .codeblk{background:#2b323d;color:#e7ebf0}.dil-root .select,.dil-root .input{background:#252c36;color:#edf0f4;border-color:#454e5b}.dil-root .btn{background:#edf0f4;color:#171b22}.dil-root .btn-secondary{background:#343d49;color:#edf0f4}.dil-root .btn-outline{background:transparent;color:#edf0f4;border-color:#596575}.dil-root .btn-ghost{background:transparent;color:#edf0f4}.dil-root .slider{background:#353d48}.dil-root .slider-thumb{background:#edf0f4;border-color:#596575}.dil-root .seg-opt{color:#b8c0ca}.dil-root .seg-opt.on{background:#3a4350;color:#fff}.dil-root .cb-box.on,.dil-root .rb.on{background:#edf0f4;border-color:#edf0f4}.dil-root .rb-dot{background:#171b22}.dil-root .img-ph,.dil-root .widget{background:#252c36;border-color:#596575;color:#c3cbd5}.dil-root a.link{color:#8ab4f8}"+darkDetailCss('html');
   const LIVE_CSS = `.dil-root.live{width:auto;padding:0;background:transparent}
 .slider-input{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;width:100%;height:24px;margin:0;padding:2px;border-radius:9999px;background:rgba(0,0,0,.04);cursor:pointer;outline:none}
 .slider-input::-webkit-slider-runnable-track{height:20px;background:transparent}.slider-input::-moz-range-track{height:20px;background:transparent}
@@ -1209,11 +1322,12 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     });
     if (parent !== window) parent.postMessage({type:'ab:ready'}, '*');
   });
-  function appBlockFrameHtml(block) {
-    const script = `<script>(${APPBLOCK_BIND})();(${APPBLOCK_SIZE})();</script>`, html = standaloneHtml(block);
-    return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, m => m + script) : script + html;
+  function appBlockFrameHtml(block, theme='light') {
+    const script='<script>('+APPBLOCK_BIND+')();('+APPBLOCK_SIZE+')();addEventListener("message",e=>{if(e.source===parent&&e.data?.type==="ab:theme"){const s=document.getElementById("chat-export-theme");if(s)s.media=e.data.theme==="dark"?"all":"not all";}});</script>', html=standaloneHtml(block);
+    const themeStyle='<style id="chat-export-theme"'+(theme==='dark'?'':' media="not all"')+'>'+ ":root{color-scheme:dark}html,body{background:#111419!important;color:#edf0f4!important}body{--viz-text:#edf0f4;--viz-muted:#aab3bf;--viz-border:#3b424d;--viz-surface:#202630}body :is(p,span,div,li,label,h1,h2,h3,h4,h5,h6,th,td){color:inherit}body :is(input,textarea,select,button){background-color:#222833!important;color:#edf0f4!important;border-color:#454e5b!important}body a{color:#8ab4f8!important}"+'</style>';
+    return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + themeStyle + script) : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, m => m + themeStyle + script) : themeStyle + script + html;
   }
-  const appBlockFrame = (block, invocationId) => `<iframe class="ab-frame" title="${escapeHtml(block.title || t('dil.app'))}"${invocationId ? ` data-invocation="${escapeHtml(invocationId)}"` : ''} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="${escapeHtml(appBlockFrameHtml(block))}"></iframe>`;
+  const appBlockFrame = (block, invocationId, theme='light') => '<iframe class="ab-frame" title="'+escapeHtml(block.title || t('dil.app'))+'"'+(invocationId ? ' data-invocation="'+escapeHtml(invocationId)+'"' : '')+' sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="'+escapeHtml(appBlockFrameHtml(block,theme))+'"></iframe>';
   // A card's bind prop, as evaluate keeps it in the HTML export:
   // {name: {__appBlockBindEntry:'value', value:JSON text} | {__appBlockBindEntry:'callback', handler:n}}.
   function bindingsOf(bind, handlers = []) {
@@ -1259,13 +1373,15 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         openUrl:url => {if (safeUrl(url)) win.open(safeUrl(url), '_blank', 'noopener');}
       }, {get:(target, key) => key in target ? target[key] : (...args) => typeof args[0] === 'string' ? toast(t('dil.wouldRun', String(key))) : undefined})};
     const toast = text => {const t = doc.createElement('div');t.className = 'dil-toast';t.setAttribute('role', 'status');t.textContent = text;doc.querySelectorAll('.dil-toast').forEach(n => n.remove());doc.body.append(t);win.setTimeout(() => t.remove(), 3000);};
-    const style = doc.createElement('style');style.textContent = `${cardCss()}\n${LIVE_CSS}`;doc.head.append(style);
+    const listEditCss='\n[data-dil-edit-list]{outline:none}[data-dil-edit-list]:focus{outline:1px solid #86a9d8;outline-offset:3px}[data-dil-edit-list]>li{position:relative;padding-right:30px}.dil-list-remove{position:absolute;right:2px;top:0;border:0;border-radius:4px;background:transparent;color:inherit;cursor:pointer;opacity:0;font:16px/1.2 system-ui;padding:1px 4px}.dil-list-remove:focus-visible,[data-dil-edit-list]>li:hover>.dil-list-remove{opacity:1}';
+    const style = doc.createElement('style');style.id='chat-export-dil-style';style.textContent = cardCss()+'\n'+LIVE_CSS+(init.theme==='dark'?'\n'+DARK_THEME_CSS:'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');doc.head.append(style);
     const root = doc.getElementById('root') || doc.body.appendChild(doc.createElement('div'));
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
-    const opts = {live:true, image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id);}};
+    const opts = {live:true, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
+    function applyTheme(theme){const value=theme==='dark'?'dark':'light';init.theme=value;doc.documentElement.style.colorScheme=value;doc.documentElement.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.color=value==='dark'?'#edf0f4':'';style.textContent=cardCss()+'\n'+LIVE_CSS+(value==='dark'?'\n'+DARK_THEME_CSS:'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');for(const frame of appFrames())frame.contentWindow?.postMessage({type:'ab:theme',theme:value},'*');}
     function postBindings(only) {
       for (const f of only ? [only] : appFrames()) {
         const id = f.getAttribute('data-invocation');if (!binds.has(id)) continue;
@@ -1282,7 +1398,8 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     function render() {
       queued = false;live.handlers.length = 0;
       try {
-        const cards = segments(evaluate(init.dil, execute, {live})).filter(s => s.kind === 'card'), card = cards[init.card];
+        const tree=evaluate(init.dil,execute,{live}),cards=segments(tree).filter(s=>s.kind==='card'),card=cards[init.card];
+        opts.pathPrefix=cardPath(tree,init.card);
         binds.clear();
         morph(root, card ? `<div class="dil-root live">${toHtml(card.tree, opts)}</div>` : '', typing);typing = null;
         postBindings();
@@ -1294,12 +1411,64 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const valueOf = el => {try {return JSON.parse(el?.dataset?.value ?? 'null');} catch {return null;}};
     const submit = form => {const fn = live.handlers[Number(form?.dataset.form)];if (typeof fn === 'function') try {fn();} catch {}};
     root.addEventListener('click', e => {
+      if(e.target.closest?.('.dil-editor-text[contenteditable]'))return;
       const sub = e.target.closest?.('button[data-submit]');
       if (sub && !sub.disabled) submit(sub.closest('[data-form]'));
       const el = e.target.closest?.('[data-on]');
       if (!el || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || (e.target.closest('a') && el.contains(e.target.closest('a')))) return;
       fire(el, el.hasAttribute('data-value') ? valueOf(el) : undefined);
     });
+    if(init.editorPreview){
+      const listSessions=new WeakMap();let serial=0;
+      const listText=li=>{
+        const copy=li.cloneNode(true);copy.querySelectorAll('[data-dil-remove-list-item]').forEach(button=>button.remove());
+        return (copy.textContent||'').trim();
+      };
+      function listSession(list){
+        let edit=listSessions.get(list);if(edit)return edit;
+        let path;try{path=JSON.parse(list.dataset.dilEditList);}catch{return null;}
+        const old=new Map([...list.children].filter(el=>el.hasAttribute('data-dil-list-index')).map(el=>[Number(el.dataset.dilListIndex),listText(el)]));
+        edit={path,old,session:init.frame+':'+Date.now()+':'+(++serial),dirty:false};
+        listSessions.set(list,edit);return edit;
+      }
+      function saveList(list,edit){
+        if(!edit)return;
+        const seen=new Set(),items=[...list.children].flatMap(el=>{
+          const value=listText(el);if(!value)return [];
+          const index=el.hasAttribute('data-dil-list-index')?Number(el.dataset.dilListIndex):null;
+          if(!Number.isInteger(index)||seen.has(index)||!edit.old.has(index))return [{value}];
+          seen.add(index);
+          return [edit.old.get(index)===value?{index}:{index,value}];
+        });
+        const op={type:'set-list-items',path:edit.path,session:edit.session,items};
+        const ops=init.dil.visualEdits||(init.dil.visualEdits=[]),last=ops.at(-1);
+        if(last?.type===op.type&&last.session===op.session)ops[ops.length-1]=op;else ops.push(op);
+        edit.dirty=true;send({type:'dil:edit-list',path:edit.path,session:edit.session,items});
+      }
+      root.addEventListener('focusin',e=>{const list=e.target.closest?.('[data-dil-edit-list]');if(list)listSession(list);});
+      root.addEventListener('beforeinput',e=>{const list=e.target.closest?.('[data-dil-edit-list]');if(list)listSession(list);});
+      root.addEventListener('input',e=>{const list=e.target.closest?.('[data-dil-edit-list]');if(list)saveList(list,listSessions.get(list));});
+      root.addEventListener('mousedown',e=>{if(e.target.closest?.('[data-dil-remove-list-item]'))e.preventDefault();});
+      root.addEventListener('click',e=>{
+        const button=e.target.closest?.('[data-dil-remove-list-item]');
+        const list=e.target.closest?.('[data-dil-edit-list]');if(!list)return;
+        if(button){
+          e.preventDefault();
+          const edit=listSession(list);button.closest('li')?.remove();saveList(list,edit);
+          if(!list.contains(doc.activeElement)&&doc.activeElement!==list){listSessions.delete(list);schedule();send({type:'dil:edit-text-blur',path:edit?.path});}
+          else size();
+        }else if(!win.getSelection()?.toString())send({type:'dil:select-text',path:listSession(list)?.path});
+      });
+      root.addEventListener('focusout',e=>{
+        const list=e.target.closest?.('[data-dil-edit-list]');if(!list||list.contains(e.relatedTarget))return;
+        const edit=listSessions.get(list);listSessions.delete(list);
+        if(edit?.dirty)schedule();
+        send({type:'dil:edit-text-blur',path:edit?.path});
+      });
+      root.addEventListener('click',e=>{const el=e.target.closest?.('.dil-editor-text[data-dil-text-path]');if(!el||el.closest('[data-dil-edit-list]')||el.isContentEditable||e.button!==0||e.ctrlKey||e.metaKey||e.altKey||win.getSelection()?.toString())return;e.preventDefault();e.stopPropagation();el.setAttribute('contenteditable','plaintext-only');el.classList.add('editing');el.focus();const range=doc.createRange(),selection=win.getSelection();range.selectNodeContents(el);selection?.removeAllRanges();selection?.addRange(range);let path;try{path=JSON.parse(el.dataset.dilTextPath);}catch{return;}send({type:'dil:select-text',path});});
+      root.addEventListener('input',e=>{const el=e.target.closest?.('.dil-editor-text[contenteditable][data-dil-text-path]');if(!el)return;let path;try{path=JSON.parse(el.dataset.dilTextPath);}catch{return;}const value=el.textContent??'',ops=init.dil.visualEdits||(init.dil.visualEdits=[]),last=ops.at(-1),op={type:'set-text-node',path,value};if(last?.type===op.type&&JSON.stringify(last.path)===JSON.stringify(path))ops[ops.length-1]=op;else ops.push(op);send({type:'dil:edit-text',path,value});});
+      root.addEventListener('focusout',e=>{const el=e.target.closest?.('.dil-editor-text[contenteditable][data-dil-text-path]');if(!el)return;let path;try{path=JSON.parse(el.dataset.dilTextPath);}catch{return;}el.removeAttribute('contenteditable');el.classList.remove('editing');size();send({type:'dil:edit-text-blur',path});});
+    }
     // Typing that changes nothing the card shows (1. is still 1) draws nothing: then the mark goes at
     // once, so the next drawing (a reset by Enter, say) is not taken for typing.
     root.addEventListener('input', e => {const el = e.target;if (!el.dataset?.on || el.tagName === 'SELECT') return;typing = el;fire(el, el.type === 'range' ? Number(el.value) : el.value);if (!queued) typing = null;});
@@ -1313,6 +1482,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     });
     win.addEventListener('message', e => {
       const d = e.data;
+      if (d?.type === 'dil:theme' && e.source === host) {applyTheme(d.theme);return;}
       if (d?.type === 'dil:set' && e.source === host) {store.set(d.key, d.value);schedule();}
       else if (d?.type === 'ab:size') {const f = [...doc.querySelectorAll('iframe')].find(x => x.contentWindow === e.source);if (f) setFrameHeight(f, d.height);}
       // An AppBlock that has just loaded asks for the card's values; one may call a bound function.
@@ -1742,7 +1912,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
   const api = {evaluate, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
-    LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
+    LIVE_CSS, darkDetailCss, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, applyVisualEdits, cardPath, source:() => `(${dilRenderModule})(globalThis);`};
   root.ChatExportDilRender = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

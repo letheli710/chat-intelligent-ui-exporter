@@ -106,3 +106,19 @@ test('pdf-check: EDGE-10 prints with all text, links and images', {timeout:18000
   const out = execFileSync(process.execPath, ['scripts/pdf-check.cjs', 'tests/fixtures/edge-2026-10/EDGE-10.raw.json', '--out', 'tmp/pdf-test'], {encoding:'utf8', env:{...process.env, CHROME_PATH:chrome}});
   assert.match(out, /^ok {3}EDGE-10/m);assert.match(out, /0 with errors, 0 errors/);
 });
+test('PDF export carries the selected dark preview theme into the print document',async()=>{
+  const dom=new JSDOM('<!doctype html><html><head></head><body></body></html>',{pretendToBeVisual:true});
+  const previousI18n=globalThis.ChatExportI18n,previousMarked=globalThis.marked;
+  try{
+    globalThis.ChatExportI18n=require('../extension/i18n.js');
+    globalThis.marked=require('../extension/marked.min.js');
+    await pdf.render({locale:'en',md:'# Theme check\n\nReadable paragraph.',documentTitle:'Theme check',theme:'dark',assets:[],imageEdits:[]},dom.window.document);
+    const style=dom.window.document.getElementById('pdf-style');
+    assert.ok(style);assert.ok(style.textContent.includes('body{background:#111419'));assert.ok(style.textContent.includes('#pdf-doc{background:#111419'));assert.ok(style.textContent.includes('print-color-adjust:exact!important'));assert.ok(style.textContent.includes('-webkit-print-color-adjust:exact!important'));
+    assert.match(dom.window.document.getElementById('pdf-doc').textContent,/Theme check/);
+  }finally{
+    if(previousI18n===undefined)delete globalThis.ChatExportI18n;else globalThis.ChatExportI18n=previousI18n;
+    if(previousMarked===undefined)delete globalThis.marked;else globalThis.marked=previousMarked;
+    dom.window.close();
+  }
+});

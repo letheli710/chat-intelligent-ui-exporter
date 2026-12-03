@@ -400,11 +400,19 @@ test('nobody answers: the card counts 8 seconds once the pictures are searched f
 });
 test('没人回答时 一直等: the card has no countdown', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
-  let bar = null;
-  const answer = async card => {bar = card.querySelector('.cnt');card.querySelector('[data-a="no"]').click();};
+  let bar = null, asks = 0;
+  const answer = async card => {asks++;bar = card.querySelector('.cnt');card.querySelector('[data-a="no"]').click();};
   await runExport(vizChat(), {link:'share', ask:true, answer, storage:{'chatExport.learningWait':'"never"'}});
-  assert.equal(bar, null);
-});
+  assert.equal(bar, null);assert.equal(asks,1,'ZIP and its HTML companion reuse the same native-demo link decision');
+})
+
+test('ZIP export reuses the single native-demo link decision in its HTML companion', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  const r = await runExport(vizChat(), {link:'share', ask:true, answer:'yes'});
+  assert.equal(r.requests.filter(p => p === '/backend-api/share/post').length, 3, r.requests.join(' '));
+  assert.ok(r.md.includes('https://chatgpt.com/s/w_'));
+  assert.ok(r.html.includes('https://chatgpt.com/s/w_'));
+});;
 test('导出原生演示时 每次先问 asks whatever the link: 不生成 keeps the link setting (none stays none), 生成链接 makes shared links; 记住选择 keeps the answer and stops asking', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
   const none = await runExport(vizChat(), {link:'none', ask:true, answer:'no'});

@@ -133,7 +133,9 @@ async function main() {
   const args = process.argv.slice(2), flag = f => {const i = args.indexOf(f);if (i < 0) return false;args.splice(i, 1);return true;};
   const option = f => {const i = args.indexOf(f);if (i < 0) return null;const v = args[i + 1];args.splice(i, 2);return v;};
   const shots = flag('--shots'), keepGoing = flag('--keep-going'), out = path.resolve(option('--out') || path.join(root, 'tmp/pdf-check'));
+  if (!args.length && !fs.existsSync(path.join(root, 'tests/fixtures'))) {console.log('SKIP pdf-check: private PDF fixtures are not included');return;}
   const list = fixtures(args);
+  if (!list.length) {console.log('SKIP pdf-check: no PDF fixtures are available');return;}
   const executablePath = chromePath();if (!executablePath) throw Error('Chrome not found: set CHROME_PATH');
   fs.mkdirSync(out, {recursive:true});
   const browser = await puppeteer.launch({executablePath, headless:true, args:['--allow-file-access-from-files']});

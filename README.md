@@ -4,13 +4,15 @@
 
 <h1 align="center">Chat &amp; Intelligent UI Exporter for ChatGPT</h1>
 
+<p align="center">Maintained by <a href="https://github.com/rizetngan">Rizet Ngan</a> · Based on the upstream MIT project by <a href="https://github.com/letheli710">letheli710</a></p>
+
 <p align="center">
   Save ChatGPT conversations, including their interactive <b>Intelligent UI</b> cards,<br>
   as Markdown, HTML, PDF or straight into Obsidian. Everything happens on your computer.
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fletheli710%2Fchat-intelligent-ui-exporter%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=version&color=6f8f7f">
+  <img alt="Version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Frizetngan%2Fchat-intelligent-ui-exporter%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=version&color=6f8f7f">
   <img alt="Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white">
   <img alt="10 languages" src="https://img.shields.io/badge/UI-10%20languages-8a7f72">
   <img alt="No tracking" src="https://img.shields.io/badge/data-stays%20local-3f8f5f">
@@ -58,12 +60,26 @@ This extension reads the conversation the way the ChatGPT page does and writes i
 | Format | File | Best for |
 | --- | --- | --- |
 | **Markdown text only** | `.md` | Notes apps, quick copies. Markdown with tables, code, formulas and source links. |
-| **Markdown package** | `.zip` | Keeping everything: Markdown plus original images, card pictures, attached and generated files. |
+| **Markdown package** | `.zip` | Keeping everything: Markdown, original images, card pictures, attached files and an interactive HTML companion. |
 | **HTML page** | `.html` (or `.html.zip`) | Reading and sharing. Looks like ChatGPT, and the cards are interactive. |
 | **PDF (print)** | via the print dialog | Printing and handing in. Real text you can select and search, A4 layout. |
 | **Obsidian** | a note in your vault | Saves into a folder you pick and opens the note. |
 
 You can export a whole conversation or only the messages you tick, from saved chats (`/c/…`) and shared links (`/share/…`). Long conversations usually finish in about a second, even with the tab in the background.
+
+## Edit before you export
+
+Open **Edit & Export** from the selection sidebar to work on selected messages before creating a file. Edit text directly in the preview, or use the editor panel for Markdown, code, tables, DIL component trees and source.
+
+Images support alt text, captions, width, alignment, replacement, aspect-ratio crop presets and rotation. DIL cards can be edited visually or through source; AppBlock titles and embedded source can also be changed.
+
+Switch between **Light** and **Dark** preview themes. The choice is saved with the local draft and carried into HTML and PDF exports. Undo, redo and restore keep edits recoverable.
+
+Edited DIL cards and AppBlocks are re-rendered before export. HTML keeps them interactive, and Markdown ZIPs include a standalone interactive HTML companion alongside the Markdown and assets.
+
+![Preview-first editing with the editor panel collapsed by default](docs/images/editor-preview-default.png)
+
+![DIL, AppBlock and image editing in the dark-mode workbench](docs/images/editor-workbench-dark.png)
 
 ### Intelligent UI cards, kept two ways
 
@@ -95,7 +111,7 @@ Text that a card only shows in another state (another tab, an opened section) is
 > [!NOTE]
 > The Chrome Web Store listing is on its way. Until then, load the extension from this repository.
 
-1. Download this repository ([**Code → Download ZIP**](https://github.com/letheli710/chat-intelligent-ui-exporter/archive/refs/heads/main.zip)) and unzip it, or `git clone` it.
+1. Download this repository ([**Code → Download ZIP**](https://github.com/rizetngan/chat-intelligent-ui-exporter/archive/refs/heads/main.zip)) and unzip it, or `git clone` it.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose the `extension` folder.
 4. Open a conversation on [chatgpt.com](https://chatgpt.com). Two buttons appear beside the input box.
@@ -107,17 +123,13 @@ Made for Chrome. Other Chromium browsers with Manifest V3 (Edge, Brave) should w
 <img src="docs/images/popup.png" width="300" align="right" alt="The toolbar panel: the current chat, its export format and the Export HTML button, with settings below">
 
 1. **Open a ChatGPT conversation.**
-2. **Click the export button** beside the input box, or the extension icon in the toolbar.
-3. **Pick a format** from the menu next to it. That choice is remembered.
-4. Want only part of the chat? Open the **sidebar** (the list button, or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>), tick the messages, then **Export**.
+2. Choose **Select & Export** beside the input box. In the sidebar, tick the messages to keep and choose **Edit & Export**.
+3. Review or edit the selection in the workbench, then choose a format from **Export**.
+4. You can also open the sidebar with <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>, or start from the extension icon in the toolbar.
 
 The file goes to your Downloads folder (or wherever you choose, see *Settings*). For Obsidian, you pick your notes folder once; after that, **Save** writes the note and **Open** jumps to it.
 
 <br clear="right">
-
-<p align="center">
-  <img src="docs/images/buttons.png" width="680" alt="The two buttons beside the ChatGPT input box: select messages, and export">
-</p>
 
 ## How it works
 
@@ -222,7 +234,7 @@ The extension only talks to ChatGPT's website to read the conversation you asked
 ## Feedback
 
 - Something broke or could be better? Use **Report a problem** at the bottom of the toolbar panel. It opens a [short form](https://docs.google.com/forms/d/e/1FAIpQLSemj8AaDckqB2NJ_tsb3VW2jG1AxM-NIrmKJMom8IXtjUYgaQ/viewform) with your version and browser filled in.
-- Prefer GitHub? [Open an issue](https://github.com/letheli710/chat-intelligent-ui-exporter/issues). Please do not attach real conversations, HAR files or cookies.
+- Prefer GitHub? [Open an issue](https://github.com/rizetngan/chat-intelligent-ui-exporter/issues). Please do not attach real conversations, HAR files or cookies.
 - Pull requests are welcome; start with the [development guide](docs/DEVELOPMENT.md).
 
 ## Acknowledgements

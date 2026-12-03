@@ -1,7 +1,7 @@
 (function mount(again={}){
-  const version='1.3.7';
-  // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
-  // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
+  const version='1.5.0';
+  // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
+  // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
   // again: drawn anew in another language ({language, open, view}: open, the sidebar was open there).
   const resident=!!globalThis.ChatExportResident;
@@ -18,19 +18,17 @@
   const host=document.createElement('div');host.dataset.archiveOwned='fast-text';host.dataset.version=version;host.hidden=resident&&!again.open;
   globalThis.__fastTextPanel=host;document.documentElement.append(host);
   const ui=host.attachShadow({mode:'open'});
-  // The sidebar's list is narrow: each kind's short name there (kind.*.side); the settings list has the full one.
-  const kindSelect=UI.kindOptions.map(([v])=>`<option value="${v}">${esc(t(`kind.${v}.side`))}</option>`).join('');
   // The sidebar: pick messages, export them; ⚙ shows the same settings as the toolbar panel.
   ui.innerHTML=`<style>${UI.css}${UI.pageCss}:host([hidden]){display:none!important}</style><div class="cx sb" id="sb" lang="${I18n.tag}">
 <div class="sbh"><button class="ib" id="back" title="${esc(t('side.back'))}" hidden>${icon('back')}</button><div class="logo" id="logo">${icon('logo')}</div><div class="ht"><b id="sbTitle">${esc(t('side.title'))}</b><span class="vpill" data-tip="${esc(UI.TIPS.ver)}">v${version}</span></div><button class="ib" id="reload" title="${esc(t('side.reload'))}">${icon('refresh')}</button><button class="ib" id="gear" title="${esc(t('side.settings'))}">${icon('gear')}</button><button class="ib" id="close" title="${esc(t('side.close'))}">${icon('x')}</button></div>
 <div class="view" id="listView"><div class="sbf"><button class="fchip" id="all">${esc(t('side.all'))}</button><button class="fchip" id="mine">${esc(t('side.mine'))}</button><button class="fchip" id="answers">${esc(t('side.answers'))}</button><button class="fchip" id="invert">${esc(t('side.invert'))}</button><button class="fchip" id="none">${esc(t('side.none'))}</button></div>
 <div id="list"></div>
 <div class="sbfoot"><div class="stx" id="stx"><div id="status" role="status" aria-live="polite"></div><button id="stop" disabled title="${esc(t('side.stopTip'))}">${icon('stop')}${esc(t('side.stop'))}</button></div><textarea id="output" hidden readonly aria-label="${esc(t('side.previewLabel'))}"></textarea>
-<div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><select id="kind" aria-label="${esc(t('side.kind'))}">${kindSelect}</select><span class="opill" id="exportPill"><button id="export">${esc(t('side.export'))}</button><button class="oopen" id="obsOpen" hidden title="${esc(t('side.obsOpenTip'))}" aria-label="${esc(t('side.obsOpen'))}">${icon('ext')}<span>${esc(t('side.obsOpen'))}</span></button></span><button class="ib" id="gear2" title="${esc(t('side.settings'))}">${icon('gear')}</button></div>
-<div class="ftl"><button class="lnk" id="preview">${icon('eye')}<span>${esc(t('side.preview'))}</span></button><span class="fname" id="fname"></span><button class="lnk" id="useFolder" hidden>${esc(t('side.htmlBig'))}</button></div></div></div>
+<div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><span class="opill" id="exportPill"><button id="export">${esc(t('side.editExport'))}</button><button class="oopen" id="obsOpen" hidden title="${esc(t('side.obsOpenTip'))}" aria-label="${esc(t('side.obsOpen'))}">${icon('ext')}<span>${esc(t('side.obsOpen'))}</span></button></span></div>
+${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>'}<button class="lnk" id="useFolder" hidden>${esc(t('side.htmlBig'))}</button></div></div>
 <div class="view setview" id="setView" hidden></div></div>`;
   const $=id=>ui.getElementById(id),route=()=>location.origin+location.pathname,seconds=ms=>(ms/1000).toFixed(2);
-  let state=null,busyFlag=false,generation=0,controller,readRoute=null;
+  let state=null,busyFlag=false,generation=0,controller,readRoute=null,editorInstance=null,editorSandbox=null;
   const htmlCards=()=>cfg().htmlCards,escapeProseHtml=()=>cfg().proseHtml==='escape';
   // A saved chat (/c/id) or a shared link (/share/id), which has its own read endpoint.
   const target=()=>{const share=location.pathname.match(/\/share\/([^/]+)/)?.[1];return share?{id:share,share:true}:{id:location.pathname.match(/\/c\/([^/]+)/)?.[1],share:false};};
@@ -43,10 +41,10 @@
   const lastMessage=()=>{const n=onScreen('[data-message-id],[data-chatgpt-search-message-ids]').filter(n=>!n.closest('[hidden],[aria-hidden="true"]')).at(-1);return n?.getAttribute('data-message-id')||n?.getAttribute('data-chatgpt-search-message-ids')?.trim().split(/\s+/).at(-1);};
   // The stop button is now a plain aria-label="Stop" in the composer; a turn being written is data-talvt-turn-state="in_progress" in every language.
   const streaming=()=>onScreen('[data-testid="stop-button"],button[aria-label="Stop streaming"],button[aria-label="Stop generating"],button[aria-label="停止生成"],form[data-chatgpt-composer] button[aria-label="Stop"],[data-talvt-turn-state="in_progress"]')[0];
-  function busy(value){busyFlag=value;for(const id of ['reload','all','mine','answers','invert','none','preview','export','kind','raw','gear','gear2'])$(id).disabled=value;placeDock();if(!value&&host.hidden&&resident&&$('status').textContent)toast($('status').textContent);$('stop').disabled=!value;ui.querySelectorAll('#list input').forEach(n=>n.disabled=value);if(!value)relocalize();}
+  function busy(value){busyFlag=value;for(const id of ['reload','all','mine','answers','invert','none','export','raw','gear'])$(id).disabled=value;if($('preview'))$('preview').disabled=value;placeDock();if(!value&&host.hidden&&resident){const text=$('status').textContent;if(text&&text!==readSuccess)toast(text);}$('stop').disabled=!value;ui.querySelectorAll('#list input').forEach(n=>n.disabled=value);if(!value)relocalize();}
   function assertCurrent(){if(!state)throw Error(t('err.notRead'));if(state.url!==route())throw Error(t('err.switched'));if(streaming())throw Error(t('err.streaming'));const leaf=lastMessage();if(leaf&&state.leaf&&leaf!==state.leaf&&!state.messages.some(m=>m.id===leaf))throw Object.assign(Error(t('err.branchChanged')),{reread:true});controller?.signal.throwIfAborted();}
   function ids(){return [...ui.querySelectorAll('#list input:checked')].map(n=>n.dataset.messageId);}
-  async function load(){controller?.abort();controller=new AbortController();const current=++generation,url=route(),leaf=lastMessage(),where=target();readRoute=url;state=null;obsidianState();busy(true);$('list').replaceChildren();$('output').hidden=true;$('status').textContent=t('status.reading');const start=performance.now(),sandbox=startSandbox();try{
+  async function load(){controller?.abort();controller=new AbortController();const current=++generation,url=route(),leaf=lastMessage(),where=target();readRoute=url;state=null;obsidianState();readSuccess='';busy(true);$('list').replaceChildren();$('output').hidden=true;$('status').textContent=t('status.reading');const start=performance.now(),sandbox=startSandbox();try{
     if(!where.id)throw Error(t('err.openChat'));
     if(streaming()){readRoute=null;throw Error(t('err.streaming'));}// read again once the answer is finished
     const data=await api.loadConversation({...where,leafId:leaf,fetch:window.fetch.bind(window),signal:controller.signal,onProgress:p=>$('status').textContent=t('status.readingHistory',p.messages)});
@@ -54,7 +52,10 @@
     state={...data,url,leaf,conversationId:where.share?data.conversationId:where.id,timings:{readMs:performance.now()-start}};
     state.timings.render=await renderStatic(data.messages,sandbox);state.timings.renderMs=performance.now()-start-state.timings.readMs;
     $('list').append(...data.messages.map(messageRow));if(pending){pick(pending);pending=null;}else for(const id of chips)$(id).classList.toggle('on',id==='all');counted();syncSettings();
-    $('status').textContent=t('status.read',data.messages.length,seconds(state.timings.readMs))+staleNotice();redrawCards();
+    const warning=staleNotice();
+    const loaded=t('status.read',data.messages.length,seconds(state.timings.readMs))+warning;
+    readSuccess=warning?'':loaded;
+    $('status').textContent=loaded;redrawCards();
   }catch(e){if(current===generation){fail(e.message);counted();}}finally{sandbox?.client.close();if(current===generation)busy(false);}}
   // Created before the conversation is read so the sandbox page, fonts and
   // canvas are ready by the time the cards are drawn.
@@ -590,7 +591,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const canvas=new OffscreenCanvas(Math.max(1,Math.round(bitmap.width*k)),Math.max(1,Math.round(bitmap.height*k)));
     canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
     return canvas.convertToBlob({type:'image/jpeg',quality:.85});}
-  const dataUrl=blob=>new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>fail(reader.error);reader.readAsDataURL(blob);});
+  const dataUrl=async blob=>{let bytes=null;if(blob instanceof ArrayBuffer)bytes=new Uint8Array(blob);else if(ArrayBuffer.isView(blob))bytes=new Uint8Array(blob.buffer,blob.byteOffset,blob.byteLength);else if(blob&&typeof blob.arrayBuffer==='function')bytes=new Uint8Array(await blob.arrayBuffer());const encode=window.btoa||globalThis.btoa;if(bytes&&typeof encode==='function'){let binary='';for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));return 'data:'+(blob?.type||'application/octet-stream')+';base64,'+encode.call(window,binary);}return new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>fail(reader.error);try{reader.readAsDataURL(blob);}catch(error){fail(error);}});};
   // A row of search images ("|200" thumbnails, which only Obsidian sizes) becomes one strip image
   // that every Markdown viewer shows small; the originals stay listed in a folded note.
   async function stripGalleries(m,images,assets){let n=0;const lines=m.md.split('\n'),gallery=/!\[([^\]]*)\|200\]\((assets\/[^)\s]+)\)/g;
@@ -659,7 +660,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // Pictures already drawn in the card are left out of the folded text.
   // Every card's outcome (table, png or text, and why a table fell back) goes into manifest.json.
   // Cards without a picture are reported once per message: how many, and the first reason.
-  async function cardMarkdown(m,assets,warnings,cards,pdf){let n=0;const parts=[],failed=[];for(const s of m.segments)parts.push(await (async()=>{
+  async function cardMarkdown(m,assets,warnings,cards,pdf,options={}){let n=0;const parts=[],failed=[];for(const s of m.segments)parts.push(await (async()=>{
     let fallback;
     const html=htmlCards()&&!pdf,list=s.kind==='card'?(s.list||(html?s.looseList:null)):null;
     if(list){try{const out=await pictureTable(m,{...s,list},n+1,assets,html);cards.push({messageId:m.id,card:++n,layout:out.layout,pictures:list.length,...(out.fallback?{fallback:out.fallback}:{})});return out.md;}catch(e){fallback=e?.message||String(e);}}
@@ -672,7 +673,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     return `![${t('md.card')}](${path})${text}`;
   })());
   if(failed.length)warnings.push(`${m.id}: ${failed.length>1?t('warn.cardImagesFailed',failed.length,failed[0]):t('warn.cardImageFailed',failed[0])}`);
-  return parts.filter(Boolean).join('\n\n');}
+  return options.asParts?parts:parts.filter(Boolean).join('\n\n');}
   const blocksOf=m=>dilRender&&m.dil?dilRender.appBlocks(m.dil,m.contentReferences):[];
   // Text the cards show only in another state, folded under the answer (card images show the default state).
   function withVariants(m,md){if(!m.variants?.length)return md;const titles=new Map(blocksOf(m).map(b=>[b.invocationId,b.title]));
@@ -694,7 +695,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   async function send(message){const response=await chrome.runtime.sendMessage(message);if(response?.error)throw Error(response.error);return response;}
   // Recorded in the manifest so an export shows whether the tab went to the background.
   let hiddenDuringExport=false;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')hiddenDuringExport=true;});
-  async function build(zip,mode){const html=mode==='html',pdf=mode==='pdf';assertCurrent();const selected=ids();if(!selected.length)throw Error(t('err.selectOne'));
+  async function build(zip,mode,options={}){const html=mode==='html',pdf=mode==='pdf';assertCurrent();const selected=ids();if(!selected.length)throw Error(t('err.selectOne'));
     // Card pictures that failed while the tab was in the background are drawn again first.
     if(zip&&!html){const n=state.messages.filter(m=>selected.includes(m.id)&&m.dil?.code&&failedCards(m)).length;if(n&&document.visibilityState==='visible'){$('status').textContent=t('status.rendering',n);await redrawCards(selected);assertCurrent();}}
     hiddenDuringExport=document.visibilityState==='hidden';const started=performance.now(),messages=[],assets=[],warnings=[],cards=[];
@@ -709,15 +710,15 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       const md=!original.staticMd&&original.rescuedMd?`${text}\n\n${original.rescuedMd}`:text;
       // Components added by ChatGPT after this version: their text is kept, and the note says which ones.
       if(original.unknownComponents?.length)warnings.push(`${original.id}: ${t('warn.unknownComponents',original.unknownComponents.join(', '))}`);
-      if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,'')});
+      if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,''),...(options.editorDraft?{editorFallbackText:fallbackText}:{})});
     }
     // The shared links are made while the pictures are copied; the card that asks counts once they are found.
-    shotGap=0;const search=new Promise(r=>{searched=r;});const linking=learningLinks(messages,mode,search);linking.catch(()=>{});
+    shotGap=0;const search=new Promise(r=>{searched=r;});const linking=learningLinks(messages,options.preview?'preview':mode,search);linking.catch(()=>{});
     try{if(zip)await attachData(messages,assets,warnings,html);
     // Only the text: what the ZIP would hold is named where it was.
     else for(const m of messages)m.md=m.md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(m).find(b=>b.invocationId===id)?.title||id));
       searched();if(notice.asking())$('status').textContent=t('status.learningShareAsk');
-      putLearningLinks(messages,warnings,await linking);assertCurrent();}
+      if(!options.editorDraft)putLearningLinks(messages,warnings,await linking);assertCurrent();}
       // Pictures missed (a tab in the background) are said in the file, by placeholders; no card here.
     catch(e){sharing?.abort();notice.close();throw e;}
     const data={...state,messages,warnings:[...new Set([...state.warnings.filter(w=>selected.some(id=>w.startsWith(`${id}:`))),...warnings])]};
@@ -777,6 +778,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const learningShots=await shootLearning(messages);searched();
     for(const m of messages)if(!m.dil)await captureLearning(m,assets,warnings,learningShots);
     for(const {m,images} of uiData){
+      m.uiImages=images;
       const path=`ui/msg-${safe(m.id)}.json`,localAssets={};
       for(const image of images){if(image.blob){localAssets[image.url]=image.path;assets.push({path:image.path,blob:image.blob,messageId:m.id,kind:'ui-image'});m.md=m.md.split(`](${image.url})`).join(`](${image.path})`);}else warnings.push(`${m.id}: ${t('warn.uiImageFailed',image.error)}`);}
       if(!html)await stripGalleries(m,images,assets);await captureMaps(m,assets,warnings,html);await captureLearning(m,assets,warnings,learningShots);
@@ -803,10 +805,116 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // 整段对话导出为 HTML: the archive pass above, then html-export.js lays out the page. Card
   // segments stay tokens, which the page replaces with working cards.
   const htmlSegments=m=>m.segments.map((s,i)=>s.kind==='card'?`\u0000CARD:${i}\u0000`:s.md).filter(Boolean).join('\n\n');
+  async function refreshEditedUi(items,assets,strict=false){
+    const dirty=items.filter(item=>item.editorUiDirty&&item.dil?.code);
+    if(!dirty.length)return;
+    const owned=editorSandbox?null:startSandbox(),evaluator=globalThis.ChatExportDilEvaluate||editorSandbox?.client||owned?.client,snapshotter=globalThis.ChatExportDilSnapshot||evaluator?.snapshot,appBlockPreview=globalThis.ChatExportAppBlockPreview||evaluator?.appblock;
+    try{
+      if(typeof snapshotter!=='function')throw Error('The isolated UI renderer is unavailable.');
+      for(const item of dirty){
+        const dil={...item.dil,contentReferences:item.contentReferences,images:item.cardPictures||{}};
+        const result=await snapshotter.call(evaluator,dil);
+        if(result?.error)throw Error(result.error);
+        if(!Array.isArray(result?.segments))throw Error('The edited UI did not return renderable segments.');
+        const rendered=result.segments.map(segment=>({kind:segment.kind,tree:segment.tree,md:segment.tree?cardMd(segment.tree):'',png:segment.png,width:segment.width,height:segment.height,error:segment.error,list:segment.kind==='card'?pictureListOf(segment.tree):null,looseList:segment.kind==='card'?pictureListOf(segment.tree,true):null}));
+        item.segments=(item.editorBlocks||[]).filter(block=>block.kind==='card').map(block=>rendered[block.sourceSegmentIndex]).filter(Boolean);
+        item.staticMd=item.segments.map(segment=>segment.md).filter(Boolean).join('\n\n');
+        for(const block of dilRender.appBlocks(item.dil,item.contentReferences)){
+          try{
+            if(typeof appBlockPreview!=='function')continue;const shot=await appBlockPreview.call(evaluator,block);if(!shot?.png)continue;
+            const path='assets/appblock-'+safeName(item.id)+'-'+safeName(block.id)+'.png';
+            const asset={path,blob:new Blob([shot.png],{type:'image/png'}),messageId:item.id,width:shot.width,height:shot.height,kind:'appblock-preview'};
+            const index=assets.findIndex(existing=>existing.path===path);if(index>=0)assets[index]=asset;else assets.push(asset);
+          }catch(error){const path='assets/appblock-'+safeName(item.id)+'-'+safeName(block.id)+'.png',index=assets.findIndex(existing=>existing.path===path);if(index>=0)assets.splice(index,1);item.appBlockPreviewWarning=error?.message||String(error);if(strict&&(item.appBlocksEdited||item.dilEdited))throw Error('AppBlock preview failed: '+(error?.message||error));}
+        }
+        item.editorUiDirty=false;item.dilEdited=false;item.appBlocksEdited=false;
+      }
+    }catch(error){if(strict)throw error;}
+    finally{owned?.client?.close();}
+  }
+  async function buildEdited(draft,mode,previousLearningResult=null){
+    const html=mode==='html',pdf=mode==='pdf',staticCards=mode==='zip'||mode==='pdf'||mode==='obsidian';
+    const compose=globalThis.ChatExportEditor?.composeHtmlItems;
+    if(!compose)throw Error(t('err.editorModule'));
+    const htmlItems=compose(draft),assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
+    await refreshEditedUi(htmlItems,assets,true);
+    const baseById=new Map(htmlItems.map(item=>[item.id,item]));
+    for(const item of htmlItems){
+      const base=baseById.get(item.id)||item,blocks=draft.blocksByMessage?.[item.id]||[];
+      const retained=base.segments||[],editorBlockById=new Map((base.editorBlocks||[]).map(block=>[block.id,block]));
+      const cardParts=staticCards&&retained.length?await cardMarkdown({...item,segments:retained},assets,warnings,cards,pdf,{asParts:true}):[];
+      const parts=[];let cardIndex=0;
+      for(const block of blocks){
+        if(block.kind==='card'){
+          const segmentIndex=editorBlockById.get(block.id)?.segmentIndex??block.segmentIndex,segment=base.segments?.[segmentIndex];if(!segment)continue;
+          if(html)parts.push('\u0000CARD:'+cardIndex+'\u0000');
+          else if(staticCards)parts.push(cardParts[cardIndex]||segment.md||'');
+          else parts.push(segment.md||'');
+          cardIndex++;
+        }else if(block.kind==='appblock'){
+          if(block.token)parts.push(block.token);
+        }else if(String(block.raw||'').trim()){
+          parts.push(globalThis.ChatExportEditor?.composeBlockRaw?.(block)||block.raw);
+          if(!html)for(const edit of block.imageEdits||[])if(edit.caption?.trim())parts.push('*'+edit.caption.trim().replace(/\\*/g,'\\\\*')+'*');
+        }
+      }
+      let md=parts.filter(Boolean).join('\n\n');
+      if(!html&&staticCards){
+        const retainedSource=JSON.stringify(retained)+' '+md;
+        const appBlocks=blocksOf(item).filter(block=>retainedSource.includes(block.invocationId)).map(block=>({...block,path:'ui/appblock-'+safeName(item.id)+'-'+safeName(block.id)+'.html'}));
+        const linked=new Set();
+        md=md.replace(/^([> ]*)(.*?)\u0000APPBLOCK:([^\u0000]*)\u0000/gm,(_,quote,before,invocationId)=>{
+          const block=appBlocks.find(candidate=>candidate.invocationId===invocationId);
+          if(!block)return quote+before+t('md.appMissing',invocationId);
+          linked.add(block.path);
+          const previewPath=block.path.replace(/^ui\//,'assets/').replace(/\.html$/,'.png');
+          const lines=[];
+          if(assets.some(asset=>asset.path===previewPath))lines.push('!['+t('md.appPreview',block.title)+']('+previewPath+')','');
+          lines.push('> [!chatgpt-appblock] '+t('md.appLink',block.title,'['+block.path+']('+block.path+')'));
+          return quote+before+lines.join('\n'+quote);
+        });
+        const hidden=appBlocks.filter(block=>!linked.has(block.path)).map(block=>'\n> - '+t('md.hiddenApp',block.title,'['+block.path+']('+block.path+')')).join('');
+        if(hidden)md+='\n\n> [!chatgpt-appblock]- '+t('md.hiddenApps')+hidden+'\n';
+      }
+      if(staticCards&&retained.length&&!md.trim()&&item.editorFallbackText)md=item.editorFallbackText;
+      if(mode==='md')md=md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(item).find(block=>block.invocationId===id)?.title||id));
+      if(!html&&mode!=='md'){
+        const maps=item.mapImages||{};
+        md=md.replace(mapLink,(token,index)=>maps[index]?token.replace(`map:${index}`,maps[index]):'');
+        const gallery={...item,md};
+        if(item.uiImages?.length)await stripGalleries(gallery,item.uiImages,assets);
+        md=gallery.md;
+      }
+      items.push({...item,md,segments:retained});
+    }
+    const linkResult=previousLearningResult||await learningLinks(items,mode,Promise.resolve());
+    putLearningLinks(items,warnings,linkResult);
+    const imageEdits=[];for(const list of Object.values(draft.blocksByMessage||{}))for(const block of list||[]){const matches=String(block.raw||'').split('![').slice(1).map(value=>({path:(value.split(')')[0].split('](')[1]||'').split(' ')[0]}));for(let index=0;index<(block.imageEdits||[]).length;index++){const edit=block.imageEdits[index],match=matches[index];if(match?.path&&edit)imageEdits.push({path:match.path,...edit});}}
+    const messageIds=items.map(item=>item.id),references=new Set();
+    for(const item of items)for(const match of String(item.md||'').matchAll(/\]\(([^)\s]+)\)/g))references.add(match[1]);
+    const hasCard=new Set(items.filter(item=>item.segments?.length).map(item=>item.id));
+    const originallyHadCard=new Set(Object.entries(draft.originalBlocks||{}).filter(([,blocks])=>blocks.some(block=>block.kind==='card')).map(([id])=>id));
+    const keepUiData=id=>hasCard.has(id)||!originallyHadCard.has(id);
+    const keptAssets=assets.filter(asset=>{
+      if(asset.messageId&&!messageIds.includes(asset.messageId))return false;
+      if(asset.kind==='ui-data')return !!cfg().uiFolder&&keepUiData(asset.messageId);
+      if(asset.kind==='ui-image')return keepUiData(asset.messageId);
+      if(asset.kind==='card-image'||asset.kind==='card-thumb')return hasCard.has(asset.messageId);
+      return html||references.has(asset.path);
+    });
+    const warningsOut=[...new Set(warnings)];
+    const data={...state,title:draft.title,url:draft.url,messages:items,warnings:warningsOut};
+    const v=cfg(),md=api.markdown(data,messageIds,draft.url,pdf?{}:{
+      yaml:v.yaml,model:v.model,timestamps:v.timestamps,
+      roles:{user:Settings.role(v,'user'),assistant:Settings.role(v,'assistant')},
+      created:draft.created??state.raw?.create_time??state.messages[0]?.createTime,exportHeader:draft.exportHeader
+    });
+    return {md,assets:keptAssets,warnings:warningsOut,messages:messageIds,cards,items,imageEdits,learningResult:linkResult,exportHeader:draft.exportHeader,theme:draft.theme==='dark'?'dark':'light'};
+  }
   async function htmlBlob(result){const form=cfg().htmlForm,exporter=globalThis.ChatExportHtml;
     if(!exporter)throw Error(t('err.htmlModule'));
     $('status').textContent=t('status.buildingHtml');
-    const out=await exporter.build({title:state.title,url:state.url,version,form,roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:result.items,assets:result.assets,warnings:result.warnings,exportedAt:new Date().toISOString()});
+    const out=await exporter.build({title:state.title,url:state.url,version,form,roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:result.items,assets:result.assets,warnings:result.warnings,theme:result.theme,exportHeader:result.exportHeader,imageEdits:result.imageEdits,exportedAt:new Date().toISOString()});
     result.htmlStats=out.stats;
     if(form==='single')return new Blob([out.html],{type:'text/html;charset=utf-8'});
     const zip=new JSZip();zip.file('conversation.html',out.html);for(const f of out.files)zip.file(f.path,f.blob);
@@ -814,12 +922,14 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     return zip.generateAsync({type:'blob'});}
   // 文件名 settings: title and date in the chosen order, the version at the end only when asked.
   function filename(ext){return `${Settings.fileBase(cfg(),{title:state.title})}.${ext}`;}
-  async function run(mode,deliver){if(busyFlag)return;controller=new AbortController();busy(true);const started=performance.now();let done=false;try{await settings.ready;
-    const result=await build(mode==='zip'||mode==='html'||mode==='pdf'||mode==='obsidian',mode);if(mode!=='html'){$('output').value=result.md;if(mode==='preview')$('output').hidden=false;}
+  async function run(mode,deliver,draft=null){if(busyFlag)return;controller=new AbortController();busy(true);const started=performance.now();let done=false;try{await settings.ready;
+    const result=draft?await buildEdited(draft,mode):await build(mode==='zip'||mode==='html'||mode==='pdf'||mode==='obsidian',mode);if(mode!=='html'){$('output').value=result.md;if(mode==='preview')$('output').hidden=false;}
     if(mode==='pdf'||mode==='obsidian'){assertCurrent();await deliver(result);}
     else if(mode!=='preview'){let blob;if(mode==='html')blob=await htmlBlob(result);else if(mode==='zip'){
       const zip=new JSZip();zip.file('conversation.md',result.md);for(const asset of result.assets)zip.file(asset.path,asset.blob);
-      const manifest={version,loadedVersion:(()=>{try{return chrome.runtime.getManifest?.().version??null;}catch{return null;}})(),source:state.url,exportProfile:{profile:cfg().profile,htmlCards:htmlCards(),proseHtml:cfg().proseHtml,yaml:cfg().yaml,uiFolder:cfg().uiFolder},visibility:{hiddenDuringExport,atEnd:document.visibilityState},messages:result.messages,warnings:result.warnings,cards:result.cards,timings:{...state.timings,exportPrepareMs:performance.now()-started},assets:result.assets.map(({path,messageId,width,height,tiles,kind})=>({path,messageId,width,height,tiles,kind})),exportedAt:new Date().toISOString()};
+      const live=await buildEdited(draft,'html',result.learningResult),htmlOut=await globalThis.ChatExportHtml.build({title:state.title,url:state.url,version,form:'single',roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:live.items,assets:live.assets,warnings:live.warnings,theme:live.theme,exportHeader:live.exportHeader,exportedAt:new Date().toISOString()});
+      zip.file('conversation.html',htmlOut.html);for(const file of htmlOut.files||[])zip.file(file.path,file.blob);
+      const manifest={version,theme:result.theme,html:htmlOut.stats,loadedVersion:(()=>{try{return chrome.runtime.getManifest?.().version??null;}catch{return null;}})(),source:state.url,exportProfile:{profile:cfg().profile,htmlCards:htmlCards(),proseHtml:cfg().proseHtml,yaml:cfg().yaml,uiFolder:cfg().uiFolder},visibility:{hiddenDuringExport,atEnd:document.visibilityState},messages:result.messages,warnings:result.warnings,cards:result.cards,timings:{...state.timings,exportPrepareMs:performance.now()-started},assets:result.assets.map(({path,messageId,width,height,tiles,kind})=>({path,messageId,width,height,tiles,kind})),exportedAt:new Date().toISOString()};
       // The export record is for developers, like ui/: only with 高级 → 附带调试数据 (what went wrong is also at the end of the Markdown).
       if(cfg().uiFolder)zip.file('manifest.json',JSON.stringify(manifest,null,2));blob=await zip.generateAsync({type:'blob'});
     }else blob=new Blob([result.md],{type:'text/markdown;charset=utf-8'});
@@ -840,7 +950,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // tab is left behind. Once the frame says it is ready, it receives the Markdown and the images
   // (Blobs) of the export; it never reads the ChatGPT page. It says when the dialog has closed and is
   // removed then. Tests and the live bundle supply the frame's window (ChatExportPrintFrame).
-  function runPdf(){if(busyFlag)return;const page=chrome.runtime.getURL('print.html'),origin=chrome.runtime.getURL('').replace(/\/$/,'');
+  function runPdf(draft=null){if(busyFlag)return;const page=chrome.runtime.getURL('print.html'),origin=chrome.runtime.getURL('').replace(/\/$/,'');
     document.querySelectorAll('iframe[data-archive-owned="print"]').forEach(n=>n.remove());
     // Chrome names the PDF after the tab's title, not the print page's: while the print dialog is
     // open the tab is titled as the file name setting says, and gets its own title back afterwards.
@@ -859,8 +969,8 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       frame.style.cssText='position:fixed;left:0;top:0;width:900px;height:1200px;border:0;opacity:0;pointer-events:none;z-index:-1';document.documentElement.append(frame);tab=frame.contentWindow;}
     run('pdf',async result=>{if(!result){close();return;}await ready;
       pdfName=Settings.fileBase(cfg(),{title:state.title});pageTitle=document.title;document.title=pdfName;
-      tab.postMessage({type:'pdf:document',locale:I18n.locale,md:result.md,documentTitle:pdfName,version,source:state.url,exportedAt:new Date().toISOString(),warnings:result.warnings,
-        assets:result.assets.filter(a=>/\.(?:png|jpe?g|gif|webp|svg)$/i.test(a.path)).map(({path,blob,width,height,kind})=>({path,blob,width,height,kind}))},origin);});}
+      tab.postMessage({type:'pdf:document',locale:I18n.locale,md:result.md,documentTitle:pdfName,version,source:state.url,exportedAt:new Date().toISOString(),warnings:result.warnings,theme:result.theme,exportHeader:result.exportHeader,imageEdits:result.imageEdits,
+        assets:result.assets.filter(a=>/\.(?:png|jpe?g|gif|webp|svg)$/i.test(a.path)).map(({path,blob,width,height,kind})=>({path,blob,width,height,kind}))},origin);},draft);}
   // 保存到 Obsidian: the files of the ZIP go to a relay tab (obsidian.html), which writes them into
   // the 笔记文件夹 the user chose once. The tab connects back to this one by job id and receives them in
   // chunks (obsidian-send.js), so length and image count do not matter; it then names the note's
@@ -885,7 +995,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     if(!notesArea){try{localStorage.setItem(NOTES,JSON.stringify(notes));}catch{}return;}
     try{await notesArea.set({[NOTES]:{...(await notesArea.get(NOTES))?.[NOTES],[key]:url}});}catch{}}
   function savedNote(){return notes[target().id]||'';}
-  function obsidianState(){const url=savedNote();for(const b of [$('obsOpen'),D('dOpen')]){b.disabled=!url;b.title=url?t('side.obsOpenTip'):t('panel.obsOpenFirst');}}
+  function obsidianState(){const url=savedNote();const b=$('obsOpen');b.disabled=!url;b.title=url?t('side.obsOpenTip'):t('panel.obsOpenFirst');}
   function openSaved(){const url=savedNote();if(url.startsWith('obsidian://open?'))location.href=url;return url;}
   // The path is a link: clicking it opens the note in Obsidian, as 打开 does.
   function opened(m,key){const at=document.createElement('a');at.className='chip link';at.textContent=String(m.path).split('/').join(' / ');at.title=t('obs.openNote');
@@ -893,7 +1003,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     $('status').replaceChildren(t('status.obsSaved'),at,'\n'+t('status.obsOpening'));if(!String(m.url).startsWith('obsidian://open?'))return;
     if(key)saveNote(key,m.url);
     obsidianState();location.href=m.url;}
-  function runObsidian(){const key=target().id;return run('obsidian',async result=>{const sender=globalThis.ChatExportObsidian;
+  function runObsidian(draft=null){const key=target().id;return run('obsidian',async result=>{const sender=globalThis.ChatExportObsidian;
     if(!sender)throw Error(t('err.obsNoModule'));
     const id=crypto.randomUUID();
     const sent=new Promise((ok,reject)=>{const timer=setTimeout(()=>{obsidianJob=null;reject(Error(t('err.obsNoResponse')));},30000);
@@ -901,16 +1011,68 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
         port.onMessage.addListener(m=>{if(m.type==='received')ok();else if(m.type==='written')opened(m,key);});
         port.onDisconnect.addListener(()=>reject(Error(t('err.obsClosed'))));
         sender.sendJob(port,{meta:{title:Settings.fileBase(cfg(),{title:state.title}),source:state.url,version,exportedAt:new Date().toISOString(),warnings:result.warnings},md:result.md,files:result.assets}).catch(reject);}};});
-    await send({type:'obsidian:open',job:id});await sent;});}
+    await send({type:'obsidian:open',job:id});await sent;},draft);}
   $('obsOpen').onclick=openSaved;
   $('reload').onclick=()=>load();
   // 改用多文件 beside the large-file note: the same setting as HTML 网页的形式 → ZIP.
   $('useFolder').onclick=()=>settings.set({htmlForm:'folder'});
   // Debug: the unmodified API response, to inspect model_dil_v2 and image fields.
   async function rawExport(){if(busyFlag)return;try{assertCurrent();const url=URL.createObjectURL(new Blob([JSON.stringify(state.raw,null,2)],{type:'application/json'}));try{await send({type:'archive:download',url,filename:filename('raw.json'),saveAs:cfg().saveAs});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}$('status').textContent=t('status.rawDone');}catch(e){fail(e.message);}}
-  const exportAs=kind=>kind==='pdf'?runPdf():kind==='obsidian'?runObsidian():run(kind);
-  $('preview').onclick=()=>run('preview');$('export').onclick=()=>exportAs($('kind').value);
-  $('kind').onchange=()=>settings.set({exportKind:$('kind').value});
+  const exportFile=(kind,draft=null)=>kind==='pdf'?runPdf(draft):kind==='obsidian'?runObsidian(draft):run(kind,null,draft);
+  const exportAs=(kind,draft=null)=>draft?exportFile(kind,draft):openEditor();
+  async function openEditor(){
+    if(busyFlag)return;
+    let original=state;
+    try{
+      await ensureEditorSource();original=state;
+      assertCurrent();
+      const selected=ids();
+      if(!selected.length)throw Error(t('err.editorNoSelection'));
+      const Editor=globalThis.ChatExportEditor,Html=globalThis.ChatExportHtml;
+      if(!Editor||!Html)throw Error(t('err.editorModule'));
+      const selectedSet=new Set(selected);
+      const working={...original,messages:structuredClone(original.messages.filter(message=>selectedSet.has(message.id))),timings:{...(original.timings||{})}};
+      state=working;controller=new AbortController();busy(true);$('status').textContent=t('editor.preparing');
+      let prepared;
+      try{prepared=await build(true,'html',{preview:true,editorDraft:true});}
+      finally{state=original;}
+      assertCurrent();
+      const draft=Editor.createDraft({
+        url:original.url,title:original.title,conversationId:original.conversationId,
+        created:original.raw?.create_time??original.messages[0]?.createTime,version,
+        roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},
+        items:prepared.items,assets:prepared.assets,warnings:prepared.warnings
+      });
+      editorInstance?.close();
+      editorSandbox=startSandbox();await editorSandbox?.warm;
+      editorInstance=Editor.mount(draft,{
+        inspectCard:async(currentDraft,messageId,segmentIndex)=>{
+          const item=currentDraft.items.find(candidate=>candidate.id===messageId),evaluator=globalThis.ChatExportDilEvaluate||editorSandbox?.client;
+          if(!item?.dil?.code||!evaluator)throw Error('The isolated UI renderer is unavailable.');
+          const tree=await evaluator({...item.dil,contentReferences:item.contentReferences,images:item.cardPictures||{}});
+          const segment=dilRender.segments(tree)[segmentIndex];return segment?.kind==='card'?{tree:segment.tree,path:dilRender.cardPath(tree,dilRender.segments(tree).slice(0,segmentIndex).filter(s=>s.kind==="card").length)}:null;
+        },
+        renderPreview:async (currentDraft,focusMessageId,focusMessageOffset)=>{
+          const items=Editor.composeHtmlItems(currentDraft),assets=[...(currentDraft.assets||[])];
+          await refreshEditedUi(items,assets,true);currentDraft.assets=assets;
+          const out=await Html.build({
+            title:currentDraft.title,url:currentDraft.url,version,form:'single',
+            roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},
+            maps:cfg().htmlMap,items,assets,warnings:currentDraft.warnings,theme:currentDraft.theme,
+            editorPreview:true,exportHeader:currentDraft.exportHeader,focusMessageId,focusMessageOffset,exportedAt:new Date().toISOString()
+          });
+          return out.html;
+        },
+        onExport:(kind,currentDraft)=>exportAs(kind,currentDraft),
+        onClose:()=>{editorSandbox?.client?.close();editorSandbox=null;editorInstance=null;}
+      });
+      return {editorOpened:true};
+    }catch(error){fail(error?.message||String(error));return undefined;}
+    finally{if(original&&state?.url===original.url){state=original;busy(false);}}
+  }
+  // The non-resident bundle retains an internal preview hook; the sidebar exposes only the workbench.
+  if($('preview'))$('preview').onclick=()=>run('preview');
+  $('export').onclick=()=>openEditor();
   // Filters: all, my questions, the answers, invert, none.
   const boxes=()=>[...ui.querySelectorAll('#list input')],chips=['all','mine','answers','invert','none'];
   function pick(how){const roles=new Map((state?.messages||[]).map(m=>[m.id,m.role]));
@@ -932,7 +1094,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     body.append(top,text);label.append(box,body);return label;}
   // The sidebar's two views: the message list, and the settings (the toolbar panel's, in place).
   function showView(view){const set=view==='settings';$('listView').hidden=set;$('setView').hidden=!set;$('back').hidden=!set;$('logo').hidden=set;$('reload').hidden=set;$('gear').hidden=set;$('sbTitle').textContent=set?t('side.settings'):t('side.title');
-    if(set){const k=$('kind').value;panelSettings.setOpen(k==='html'?'def':k==='pdf'?'name':k==='obsidian'?'obs':'md',true);}}
+    if(set){const k=cfg().exportKind;panelSettings.setOpen(k==='html'?'def':k==='pdf'?'name':k==='obsidian'?'obs':'md',true);}}
   function openSidebar(view='list'){host.hidden=false;showView(view);placeDock();fitPill();if(!busyFlag&&route()!==readRoute&&!streaming())load();}
   // The settings, at one row: its group opened, the row in the middle and outlined for a moment.
   function showSetting(key){openSidebar('settings');
@@ -959,7 +1121,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     row.cxSpot=setTimeout(()=>{row.querySelectorAll(':scope>.cx-arc').forEach(a=>a.classList.add('gone'));Object.assign(row.style,{outline:'',outlineOffset:'',background:''});
       row.cxSpot=setTimeout(()=>{row.querySelectorAll(':scope>.cx-arc').forEach(a=>a.remove());row.classList.remove('cx-spot');row.style.borderRadius='';},400);},2900);}
   function closeSidebar(){host.hidden=true;placeDock();}
-  $('close').onclick=closeSidebar;$('gear').onclick=$('gear2').onclick=()=>showView('settings');$('back').onclick=()=>showView('list');
+  $('close').onclick=closeSidebar;$('gear').onclick=()=>showView('settings');$('back').onclick=()=>showView('list');
   const panelSettings=UI.mountSettings($('setView'),settings,{
     action:name=>{if(name==='raw')rawExport();else if(name==='obsFolder')send({type:'obsidian:setup'}).catch(e=>fail(e.message));else if(name==='reset')settings.reset();else if(name==='shortcut')send({type:'open:shortcuts'}).catch(e=>fail(e.message));},
     // A page script cannot open extension pages; the background opens the explanation in a new tab.
@@ -967,28 +1129,24 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     commands:()=>send({type:'commands:get'}).then(r=>r.commands)});
   UI.attachTips(ui,$('sb'));
   // Status lines that end an export with problems are marked; with the sidebar closed they show above the buttons.
-  let lastError='',lastWarn='';function fail(message){lastError=message;$('status').textContent=message;}
-  new MutationObserver(()=>{const text=$('status').textContent;$('stx').className='stx'+(text&&text===lastError?' err':text&&(text===lastWarn||text.includes('⚠'))?' warn':'');if(host.hidden&&resident&&text&&text!==quietStatus)toast(text,busyFlag);}).observe($('status'),{childList:true,characterData:true,subtree:true});
+  let lastError='',lastWarn='',readSuccess='';function fail(message){lastError=message;$('status').textContent=message;}
+  new MutationObserver(()=>{const text=$('status').textContent,readDone=!!text&&text===readSuccess;$('stx').hidden=readDone;$('stx').className='stx'+(text&&text===lastError?' err':text&&(text===lastWarn||text.includes('⚠'))?' warn':'');if(host.hidden&&resident){if(readDone){clearTimeout(toastTimer);D('toast').classList.remove('show');notice.place();}else if(text&&text!==quietStatus)toast(text,busyFlag);}}).observe($('status'),{childList:true,characterData:true,subtree:true});
 
-  // The two split buttons beside ChatGPT's input box. Fixed to the window (not inside ChatGPT's
+  // The single split button beside ChatGPT's input box. Fixed to the window (not inside ChatGPT's
   // input box, which changes with its redesigns): to the right of the input box, or the corner.
   const dockHost=document.createElement('div');dockHost.dataset.archiveOwned='fast-text-dock';dockHost.hidden=true;document.documentElement.append(dockHost);
   const dui=dockHost.attachShadow({mode:'open'}),D=id=>dui.getElementById(id);
   const kindMenu=[['md','file','dock.md.sub'],['zip','archive','dock.zip.sub'],['html','code',''],['pdf','printer','dock.pdf.sub'],['obsidian','gem','dock.obsidian.sub']];
   // Injected by hand (tests, the live bundle) the buttons stay hidden and need no styles.
   dui.innerHTML=`<style>${resident?UI.css+UI.pageCss:''}:host([hidden]){display:none!important}</style><div class="cx" id="droot" lang="${I18n.tag}"><div class="dock" id="dock">
-<div class="spl"><button class="main" id="dSelect" title="${esc(t('dock.selectTip'))}">${icon('list')}<span>${esc(t('dock.select'))}</span></button><button class="arr" data-menu="mSelect" title="${esc(t('dock.quick'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
-<div class="menu" id="mSelect" role="menu" hidden><div class="mlab">${esc(t('dock.quick'))}</div>${['all','mine','answers','none'].map(v=>`<button class="mi" role="menuitem" data-preset="${v}">${esc(t(`dock.preset.${v}`))}</button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="list">${icon('list')}${esc(t('dock.pickInSidebar'))}</button></div></div>
-<div class="spl pri"><button class="main" id="dExport" title="${esc(t('dock.exportTip'))}"></button><button class="oopen" id="dOpen" hidden title="${esc(t('side.obsOpenTip'))}" aria-label="${esc(t('dock.obsOpenLabel'))}">${icon('ext')}</button><button class="arr" data-menu="mExport" title="${esc(t('dock.kinds'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
-<div class="menu" id="mExport" role="menu" hidden><div class="mlab">${esc(t('dock.kindsHint'))}</div>${kindMenu.map(([v,ic,sub])=>`<button class="mi" role="menuitemradio" data-kind="${v}">${icon(ic)}${esc(t(`kind.${v}.menu`))}<small data-sub="${v}">${sub?esc(t(sub)):''}</small><span class="ok">${icon('check')}</span></button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="settings">${icon('gear')}${esc(t('dock.settings'))}</button><div class="mfoot">Chat &amp; Intelligent UI Exporter for ChatGPT v${version}</div></div></div>
+<div class="spl pri"><button class="main" id="dSelect" title="${esc(t('dock.selectTip'))}">${icon('list')}<span>${esc(t('dock.select'))}</span></button><button class="arr" data-menu="mSelect" title="${esc(t('dock.quick'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
+<div class="menu" id="mSelect" role="menu" hidden><div class="mlab">${esc(t('dock.quick'))}</div>${['all','mine','answers','none'].map(v=>`<button class="mi" role="menuitem" data-preset="${v}">${esc(t(`dock.preset.${v}`))}</button>`).join('')}<div class="msep"></div><div class="mlab">${esc(t('dock.kindsHint'))}</div>${kindMenu.map(([v,ic,sub])=>`<button class="mi" role="menuitemradio" data-kind="${v}">${icon(ic)}${esc(t(`kind.${v}.menu`))}<small data-sub="${v}">${sub?esc(t(sub)):''}</small><span class="ok">${icon('check')}</span></button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="settings">${icon('gear')}${esc(t('dock.settings'))}</button><div class="mfoot">Chat &amp; Intelligent UI Exporter for ChatGPT v${version}</div></div></div>
 </div><div class="toast" id="toast" role="status"></div></div>`;
   const closeMenus=()=>{for(const m of dui.querySelectorAll('.menu'))m.hidden=true;for(const b of dui.querySelectorAll('[data-menu]'))b.setAttribute('aria-expanded','false');};
   dui.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
     if(t.dataset.menu){const m=D(t.dataset.menu),open=m.hidden;closeMenus();m.hidden=!open;t.setAttribute('aria-expanded',String(open));if(open)m.querySelector('button')?.focus();return;}
     closeMenus();
     if(t.id==='dSelect')return host.hidden?openSidebar():closeSidebar();
-    if(t.id==='dExport')return quickExport();
-    if(t.id==='dOpen')return openSaved();
     if(t.dataset.kind)return settings.set({exportKind:t.dataset.kind});
     if(t.dataset.preset)return preset(t.dataset.preset);
     if(t.dataset.open)return openSidebar(t.dataset.open);});
@@ -996,23 +1154,43 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   document.addEventListener('click',e=>{if(!e.composedPath().includes(dockHost))closeMenus();},true);
   let toastTimer;
   function toast(text,keep=false){const t=D('toast'),s=$('status');if(text&&text===s.textContent&&s.querySelector('.chip'))t.replaceChildren(...[...s.childNodes].map(n=>n.cloneNode(true)));else t.textContent=text;t.classList.add('show');positionToast();notice.place();clearTimeout(toastTimer);if(!keep)toastTimer=setTimeout(()=>{t.classList.remove('show');notice.place();},3500);}
-  // ChatGPT's input box (only read for its position): the rounded box inside its composer form, as
-  // in 2026-10 (form[data-chatgpt-composer] > [data-composer-body]), or the older #prompt-textarea form.
-  // The rendered one: chats opened before keep a hidden input box of their own.
-  function composer(){
-    const input=onScreen('[data-composer-markdown][contenteditable="true"],div[contenteditable="true"][role="textbox"],#prompt-textarea')[0];
-    const form=onScreen('form[data-chatgpt-composer]')[0]||input?.closest('form')||onScreen('form[data-type="unified-composer"]')[0];
-    return form?.querySelector('[data-composer-body]')||form||input;}
+  const promptSelector='#prompt-textarea,[data-composer-markdown][contenteditable="true"],textarea[name="prompt-textarea"]';
+  let observedComposer=null,observedPrompt=null,dockFrame=0;
+  const queueDock=()=>{if(host.isConnected&&!dockFrame)dockFrame=requestAnimationFrame(()=>{dockFrame=0;placeDock();});};
+  const composerResize=typeof ResizeObserver==='function'?new ResizeObserver(queueDock):null;
+  const promptChanges=new MutationObserver(queueDock);
+  // Use the actual ChatGPT prompt before any other editable field in the page.
+  function composerBounds(){
+    const input=onScreen(promptSelector)[0];
+    const form=input?.closest('form[data-chatgpt-composer]')||onScreen('form[data-chatgpt-composer]')[0]||input?.closest('form,[data-type="unified-composer"]')||onScreen('[data-type="unified-composer"]')[0];
+    const entry=input||form?.querySelector('textarea,[contenteditable="true"]');
+    if(entry!==observedPrompt){promptChanges.disconnect();observedPrompt=entry;if(entry)promptChanges.observe(entry,{childList:true,subtree:true,characterData:true});}
+    const body=form?.querySelector('[data-composer-body]')||entry||form;
+    const measured=form||body;
+    if(measured!==observedComposer){composerResize?.disconnect();observedComposer=measured;if(measured)composerResize?.observe(measured);}
+    const base=body?.getBoundingClientRect();if(!base?.width||!base.height)return null;
+    const buttonSelector='#composer-submit-button,[data-testid="send-button"],[data-testid="stop-button"],[data-testid="composer-speech-button"],button[type="submit"]';
+    const scope=form||body.closest('[data-type="unified-composer"],[data-composer-body]')||body;
+    const controls=[...scope.querySelectorAll('button,[role="button"]'),...onScreen(buttonSelector)];
+    const rects=[base,entry?.getBoundingClientRect(),form?.getBoundingClientRect(),...controls.filter(rendered).map(el=>el.getBoundingClientRect())]
+      .filter(r=>r?.width&&r.height&&r.bottom>=base.top-12&&r.top<=base.bottom+96&&r.left<=base.right+192&&r.right>=base.left);
+    const left=Math.min(...rects.map(r=>r.left)),right=Math.max(...rects.map(r=>r.right)),top=Math.min(...rects.map(r=>r.top)),bottom=Math.max(...rects.map(r=>r.bottom));
+    const empty=entry?!String(entry.value??entry.textContent??'').trim():!form?.querySelector('#composer-submit-button,[data-testid="send-button"]');
+    return {left,right,top,bottom,empty};
+  }
   function placeDock(){const v=cfg(),dock=D('dock');dockHost.hidden=!resident||!v.dockShow;dock.classList.toggle('busy',busyFlag);if(dockHost.hidden)return;
-    const W=innerWidth,H=innerHeight,side=host.hidden?0:Math.min(372,W),s=dock.style;let box=composer()?.getBoundingClientRect();if(box&&!box.width)box=null;
+    const W=innerWidth,H=innerHeight,side=host.hidden?0:Math.min(372,W),s=dock.style;const box=composerBounds();
     s.left=s.right='';dock.classList.remove('narrow','compact');
     // Where they would cover the input box (its send and voice buttons): smaller, without the format, just above it.
     const above=right=>{dock.classList.add('compact');s.right=`${right}px`;s.bottom=`${Math.max(8,H-box.top+10)}px`;};
-    if(box&&v.dockPos==='input'){const room=W-side-box.right,bottom=`${Math.max(8,H-box.bottom)}px`,wide=Math.max(132,dock.scrollWidth)+24;
+    // In the collapsed empty state ChatGPT can swap Send and Voice in a gutter
+    // outside the measured body without resizing it. Keep that entire row clear.
+    if(box?.empty)above(Math.max(side+12,W-box.right));
+    else if(box&&v.dockPos==='input'){const room=W-side-box.right,bottom=`${Math.max(8,H-box.bottom)}px`,wide=Math.max(132,dock.scrollWidth)+24;
       // As icons the buttons fit in less room (about 80px in a 1285px-wide window).
       dock.classList.add('narrow');const narrow=dock.scrollWidth+16;dock.classList.remove('narrow');
-      if(room>=wide){s.left=`${box.right+12}px`;s.bottom=bottom;}
-      else if(room>=narrow){dock.classList.add('narrow');s.left=`${box.right+8}px`;s.bottom=bottom;}
+      if(room>=wide){s.left=`${box.right+16}px`;s.bottom=bottom;}
+      else if(room>=narrow){dock.classList.add('narrow');s.left=`${box.right+12}px`;s.bottom=bottom;}
       // No room beside it: above the input box's right end.
       else above(Math.max(side+12,W-box.right));}
     else{s.right=`${side+16}px`;s.bottom='24px';
@@ -1021,14 +1199,10 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   function positionToast(){const r=D('dock').getBoundingClientRect(),t=D('toast');t.style.right=`${Math.max(8,innerWidth-r.right)}px`;t.style.bottom=`${Math.max(8,innerHeight-r.top+8)}px`;}
   function theme(){const h=document.documentElement,dark=h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;$('sb').classList.toggle('dark',dark);D('droot').classList.toggle('dark',dark);}
   const extOf=kind=>({md:'md',zip:'zip',html:cfg().htmlForm==='single'?'html':'html.zip',pdf:'pdf',obsidian:'md'})[kind];
-  function syncSettings(){const v=cfg(),k=v.exportKind;$('kind').value=k;
-    // Obsidian: 「导出」 becomes the pill 保存到 Obsidian | 打开 (here, in the sidebar and the toolbar panel).
-    // Beside the input box and in the sidebar it reads ◆ 保存 | 打开 (the full words in the tooltip), so it
-    // keeps its text where 导出 · MD 压缩包 does.
+  function syncSettings(){const v=cfg(),k=v.exportKind;
     const obs=k==='obsidian';
-    D('dExport').innerHTML=obs?`${icon('gem')}<span>${esc(t('side.save'))}</span>`:`${icon(UI.kindIcon[k])}<span>${esc(t('side.export'))}</span><small>${esc(Settings.kinds[k].short)}</small>`;
-    D('dOpen').hidden=$('obsOpen').hidden=!obs;$('exportPill').classList.toggle('two',obs);fitPill();$('export').textContent=obs?t('side.save'):t('side.export');$('export').title=D('dExport').title=obs?Settings.kinds.obsidian.verb:'';obsidianState();
-    for(const b of dui.querySelectorAll('[data-kind]'))b.classList.toggle('on',b.dataset.kind===k);
+    $('obsOpen').hidden=!obs;$('exportPill').classList.toggle('two',obs);fitPill();obsidianState();
+    for(const b of dui.querySelectorAll('[data-kind]')){const active=b.dataset.kind===k;b.classList.toggle('on',active);b.setAttribute('aria-checked',String(active));}
     dui.querySelector('[data-sub="html"]').textContent=v.htmlForm==='single'?t('dock.html.singleSub'):t('dock.html.zipSub');
     for(const r of ui.querySelectorAll('#list .role'))r.textContent=Settings.role(v,r.classList.contains('a')?'assistant':'user');
     fileLine();placeDock();}
@@ -1037,12 +1211,9 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   function fileCount(messages){return messages.reduce((n,m)=>n+(m.images||[]).length+(m.attachments||[]).length+(m.tables||[]).length
     +new Set([...String(m.md||'').matchAll(sandboxLink)].map(x=>x[1])).size+(m.dil?uiImageUrls(m).length:0),0);}
   const chosen=()=>{const pick=new Set(ids());return (state?.messages||[]).filter(m=>pick.has(m.id));};
-  // The line under 导出 shows the file name. When one HTML file would carry many pictures and files,
-  // it shows instead the suggestion to use ZIP, which switches when clicked: the same one line, so
-  // nothing above it moves.
-  function fileLine(){const v=cfg(),k=v.exportKind,obs=k==='obsidian',n=state?fileCount(chosen()):0,big=k==='html'&&v.htmlForm==='single'&&n>Settings.bigHtmlFiles;
-    $('useFolder').hidden=!big;$('useFolder').title=big?t('side.htmlBigTip',n):'';
-    $('fname').textContent=big?'':k==='pdf'?t('side.pdfName'):obs?(state?`${v.obsidianFolder||'Obsidian'} / ${filename('md')}`:''):state?filename(extOf(k)):'';}
+  // Only show the suggestion when the selection is large for single-file HTML.
+  function fileLine(){const v=cfg(),n=state?fileCount(chosen()):0,big=v.exportKind==='html'&&v.htmlForm==='single'&&n>Settings.bigHtmlFiles;
+    $('useFolder').hidden=!big;$('useFolder').title=big?t('side.htmlBigTip',n):'';}
   settings.onChange(syncSettings);
   // Another language: the sidebar and the buttons are drawn again (after an export in progress),
   // and the chat is read again when the sidebar was open.
@@ -1054,11 +1225,19 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // Reads the chat if the sidebar has not, or if it changed since; waits for a read or export in progress.
   const idle=async()=>{for(let i=0;busyFlag&&i<6000;i++)await new Promise(r=>setTimeout(r,100));};
   async function ensureLoaded(){await idle();let fresh=!!state&&state.url===route();if(fresh)try{assertCurrent();}catch{fresh=false;}if(!fresh)await load();}
+  async function ensureEditorSource(){
+    await settings.ready;await idle();
+    if(!state||state.url!==route()){
+      if(streaming())throw Error(t('err.streaming'));
+      await load();if(!state)throw Error($('status').textContent||t('err.notRead'));return;
+    }
+    try{assertCurrent();}catch(error){if(error?.reread){await load();if(!state)throw Error($('status').textContent||t('err.notRead'));return;}throw error;}
+  }
   // A quick selection picked before the chat was read applies once it is.
   let pending=null;
-  async function preset(how){if(state&&state.url===route()&&!busyFlag)pick(how);else{pending=how;await ensureLoaded();}if(state)toast(t('dock.selected',ids().length,boxes().length));}
-  // 「导出」 beside the input box (or the toolbar panel): the current selection (all by default) in the default format.
-  async function quickExport(kind=cfg().exportKind){if(busyFlag)return;await settings.ready;await ensureLoaded();if(!state)return;return exportAs(kind);}
+  async function preset(how){if(host.hidden){pending=how;openSidebar();}if(state&&state.url===route()&&!busyFlag){pending=null;pick(how);}else{pending=how;await ensureLoaded();}if(state)toast(t('dock.selected',ids().length,boxes().length));}
+  // The browser toolbar popup still opens the editor for the current selection.
+  async function quickExport(kind=cfg().exportKind){if(busyFlag)return;await ensureEditorSource();if(!state)return;return exportAs(kind);}
   // The toolbar panel asks for the chat's summary, opens the sidebar and exports through these.
   async function summary(){if(!target().id)return {version,page:'other'};await settings.ready;await ensureLoaded();const ms=state?.messages||[];
     return {version,page:'chat',ok:!!state,title:state?.title||document.title,messages:ms.length,cards:ms.reduce((n,m)=>n+(m.segments||[]).filter(s=>s.kind==='card').length,0),images:ms.reduce((n,m)=>n+(m.images||[]).length,0),files:fileCount(chosen()),obsidianNote:!!savedNote(),selected:ids().length,status:state?'':$('status').textContent};}
@@ -1067,13 +1246,14 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     if(m?.type==='panel:summary')return respond(summary());
     if(m?.type==='panel:open'){openSidebar(m.view);reply({ok:true});return;}
     if(m?.type==='panel:toggle'){if(host.hidden)openSidebar();else closeSidebar();reply({ok:true});return;}
-    if(m?.type==='panel:export')return respond(quickExport(m.kind).then(()=>{const text=$('status').textContent;return {status:text,error:!!text&&text===lastError};}));
+    if(m?.type==='panel:export')return respond(quickExport(m.kind).then(result=>{if(result?.editorOpened)return {editorOpened:true};const text=$('status').textContent;return {status:text,error:!!text&&text===lastError};}));
     if(m?.type==='panel:obsidianOpen'){reply({ok:!!openSaved()});return;}
     if(m?.type==='panel:raw')return respond(ensureLoaded().then(rawExport).then(()=>({status:$('status').textContent})));});}catch{}
   // ChatGPT switches chats without reloading the page; while the sidebar is open,
   // read the new chat once (a failed read is not retried until the chat changes again).
-  const watch=setInterval(()=>{if(!host.isConnected)return clearInterval(watch);theme();placeDock();if(host.hidden||busyFlag||route()===readRoute||streaming())return;load();},800);
-  addEventListener('resize',placeDock);
+  const watch=setInterval(()=>{if(!host.isConnected){composerResize?.disconnect();promptChanges.disconnect();return clearInterval(watch);}theme();placeDock();if(host.hidden||busyFlag||route()===readRoute||streaming())return;load();},800);
+  addEventListener('resize',queueDock);
+  document.addEventListener('input',e=>{if(e.target.matches?.(promptSelector)||observedComposer?.contains(e.target))queueDock();},true);
   $('stop').onclick=()=>controller?.abort();document.addEventListener('keydown',e=>{if(e.key==='Escape'&&busyFlag&&host.isConnected)controller?.abort();});
 
   // A link from an export, 「回到 ChatGPT 原对话看这个原生演示」: the chat's address with

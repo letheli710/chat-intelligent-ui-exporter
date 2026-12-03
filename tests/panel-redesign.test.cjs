@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('fs');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const Settings=require('../extension/settings.js'),api=require('../extension/fast-text.js');
 // chrome.storage.local and its onChanged, shared by every store made from it (the sidebar, the toolbar panel, the settings tab).
@@ -140,7 +141,7 @@ async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversa
   w.chrome={storage:{local:s.area,onChanged:s.events},runtime:{id:'ext',getManifest:()=>({version:Settings.version}),getURL:p=>'chrome-extension://ext/'+p,
     sendMessage:async m=>{downloads.push(m);return {id:1};},onMessage:{addListener:l=>{listener=l;}}}};
   w.URL.createObjectURL=()=>'blob:https://chatgpt.com/x';w.URL.revokeObjectURL=()=>{};
-  for(const f of ['fast-text.js','settings.js','ui-kit.js','resident.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
+  installEditorHarness(w);for(const f of ['fast-text.js','settings.js','ui-kit.js','resident.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
   const ask=m=>new Promise(r=>{const sync=listener(m,{id:'ext'},r);if(sync!==true&&m.type!=='panel:open'&&m.type!=='panel:toggle')r(undefined);});
   const host=w.document.querySelector('[data-archive-owned="fast-text"]'),dock=w.document.querySelector('[data-archive-owned="fast-text-dock"]');
   await new Promise(r=>setTimeout(r,20));
@@ -149,16 +150,19 @@ async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversa
 test('on chatgpt.com the buttons are there, the sidebar opens from them, and nothing is read before it is needed',async()=>{
   const p=await residentPage(),{host,dock,w}=p,d=dock.shadowRoot;
   assert.ok(host.hidden,'the sidebar starts closed');assert.ok(!dock.hidden,'the buttons show');
-  assert.equal(d.getElementById('dExport').textContent,'导出MD 压缩包');assert.equal(d.querySelector('.vtag'),null,'no version under the buttons (the user, 2026-10-20)');assert.match(d.querySelector('.mfoot').textContent,new RegExp(`v${Settings.version.replace(/\./g,'\\.')}$`));
+  assert.equal(d.getElementById('dSelect').textContent,'选择&导出');
+  assert.equal(d.getElementById('dExport'),null,'only one primary entry beside the input');
+  assert.equal(d.querySelectorAll('[data-menu]').length,1,'selection presets and formats share one dropdown');
+  assert.equal(d.querySelector('.vtag'),null);
+  assert.ok(d.querySelector('.mfoot').textContent.endsWith('v'+Settings.version));
   assert.equal(host.shadowRoot.querySelectorAll('#list input').length,0,'not read yet');
-  // The export menu switches the default. Obsidian turns 「导出」 into the pill 保存到 Obsidian | 打开
-  // (打开 off until this chat has a saved note), here and in the sidebar.
   d.querySelector('[data-kind="md"]').click();await new Promise(r=>setTimeout(r));
-  assert.equal(p.s.data.exportKind,'md');assert.equal(d.getElementById('dExport').textContent,'导出MD 纯文字');assert.equal(d.querySelector('.mi.soon'),null);assert.ok(d.getElementById('dOpen').hidden);
+  assert.equal(p.s.data.exportKind,'md');assert.equal(d.querySelector('[data-kind="md"]').getAttribute('aria-checked'),'true');
   d.querySelector('[data-kind="obsidian"]').click();await new Promise(r=>setTimeout(r));
-  assert.equal(p.s.data.exportKind,'obsidian');assert.equal(d.getElementById('dExport').textContent,'保存');assert.equal(d.getElementById('dExport').title,'保存到 Obsidian');assert.ok(!d.getElementById('dOpen').hidden);assert.ok(d.getElementById('dOpen').disabled);
-  assert.equal(host.shadowRoot.getElementById('export').textContent,'保存');assert.ok(!host.shadowRoot.getElementById('obsOpen').hidden);
-  d.querySelector('[data-kind="md"]').click();await new Promise(r=>setTimeout(r));assert.ok(d.getElementById('dOpen').hidden);assert.equal(host.shadowRoot.getElementById('export').textContent,'导出');
+  assert.equal(p.s.data.exportKind,'obsidian');assert.equal(d.getElementById('dOpen'),null);
+  assert.equal(host.shadowRoot.getElementById('export').textContent,'编辑&导出');assert.ok(!host.shadowRoot.getElementById('obsOpen').hidden);
+  d.querySelector('[data-kind="md"]').click();await new Promise(r=>setTimeout(r));
+  assert.ok(host.shadowRoot.getElementById('obsOpen').hidden);
   // Opened from 选择, the sidebar reads the chat; a quick selection keeps only the answers.
   d.getElementById('dSelect').click();assert.ok(!host.hidden);
   const s=host.shadowRoot;for(let i=0;i<100&&!s.querySelectorAll('#list input').length;i++)await new Promise(r=>setTimeout(r,5));
@@ -166,29 +170,39 @@ test('on chatgpt.com the buttons are there, the sidebar opens from them, and not
   assert.match(s.querySelector('#list .smsg').textContent,/^我Question$|^我.*Question/);
   d.querySelector('[data-preset="answers"]').click();await new Promise(r=>setTimeout(r,20));
   assert.equal(s.getElementById('count').textContent,'已选 1 / 2');
+  assert.equal(s.getElementById('kind'),null,'the message picker has no export format selector');
+  assert.equal(s.getElementById('edit'),null);
+  assert.equal(s.getElementById('preview'),null);
+  assert.equal(s.getElementById('gear2'),null);assert.ok(s.getElementById('gear'));
+  assert.equal(s.getElementById('fname'),null);assert.ok(s.querySelector('.vpill'));
+  assert.equal(s.getElementById('stx').hidden,true,'successful reading status is hidden');
+  s.getElementById('export').click();
+  for(let i=0;i<100&&!w.__mountedEditor;i++)await new Promise(r=>setTimeout(r,5));
+  assert.equal(w.__mountedEditor?.draft.order.length,1,'Edit & export opens the workbench with the selected message');
+  assert.equal(p.downloads.some(m=>m.type==='archive:download'),false,'nothing downloads before editor confirmation');
   // 在输入框旁显示按钮 off hides them.
   await p.ask({type:'panel:open'});const other=Settings.create({area:p.s.area,events:p.s.events});await other.ready;await other.set({dockShow:false});
   assert.ok(dock.hidden);p.close();
 });
-test('with HTML as one file and more than 10 pictures and files, the file-name line becomes a clickable suggestion to use ZIP',async()=>{
+test('the sidebar shows the clickable HTML size suggestion without a provisional file name',async()=>{
   // A chat whose answer holds n generated pictures.
   const chat=n=>({title:'Posters',create_time:1790000000,current_node:'b',mapping:{a:{parent:null,children:['b'],message:{id:'a',create_time:1790000000,author:{role:'user'},content:{parts:['Make posters']}}},
     b:{parent:'a',children:[],message:{id:'b',create_time:1790000000,author:{role:'assistant'},content:{content_type:'multimodal_text',parts:['Here:',...Array.from({length:n},(_,i)=>({content_type:'image_asset_pointer',asset_pointer:`file-service://file-${i}`}))]}}}}});
-  const line=async p=>{await p.ask({type:'panel:open'});for(let i=0;i<100&&!p.host.shadowRoot.getElementById('fname').textContent;i++)await new Promise(r=>setTimeout(r,5));
-    const s=p.host.shadowRoot;const b=s.getElementById('useFolder');return {text:s.getElementById('fname').textContent,suggestion:b.hidden?'':b.textContent,title:b.hidden?'':b.title};};
+  const line=async p=>{await p.ask({type:'panel:open'});for(let i=0;i<100&&!p.host.shadowRoot.querySelector('#list input');i++)await new Promise(r=>setTimeout(r,5));
+    const s=p.host.shadowRoot;const b=s.getElementById('useFolder');assert.equal(s.getElementById('fname'),null);return {suggestion:b.hidden?'':b.textContent,title:b.hidden?'':b.title};};
   
   // 10 is not more than the limit; 11 is.
   const ten=await residentPage({stored:{exportKind:'html'},conversation:chat(10)});
-  assert.equal((await ten.ask({type:'panel:summary'})).files,10);assert.deepEqual(await line(ten),{text:'Posters - '+Settings.day()+'.html',suggestion:'',title:''});ten.close();
+  assert.equal((await ten.ask({type:'panel:summary'})).files,10);assert.deepEqual(await line(ten),{suggestion:'',title:''});ten.close();
   const p=await residentPage({stored:{exportKind:'html'},conversation:chat(11)}),I18n=p.w.ChatExportI18n,t=k=>I18n.t(k);
   assert.equal((await p.ask({type:'panel:summary'})).files,11);
-  // The file name gives way to one clickable suggestion; the count and what a click does are on hover.
-  assert.deepEqual(await line(p),{text:'',suggestion:t('side.htmlBig'),title:I18n.t('side.htmlBigTip',11)});assert.match(t('side.htmlBig'),/建议改用多文件/);
+  // The only extra footer line is the clickable suggestion; the count and what a click does are on hover.
+  assert.deepEqual(await line(p),{suggestion:t('side.htmlBig'),title:I18n.t('side.htmlBigTip',11)});assert.match(t('side.htmlBig'),/建议改用多文件/);
   // Only the selected messages count: with the answer unticked there is nothing to carry.
   const s=p.host.shadowRoot;s.getElementById('mine').click();await new Promise(r=>setTimeout(r,5));assert.equal((await line(p)).suggestion,'');s.getElementById('all').click();await new Promise(r=>setTimeout(r,5));
-  // 改用多文件 is the same setting as HTML 网页的形式; the line goes back to the file name.
+  // 改用多文件 is the same setting as HTML 网页的形式; the suggestion then disappears.
   s.getElementById('useFolder').click();await new Promise(r=>setTimeout(r,5));
-  assert.equal(p.s.data.htmlForm,'folder');assert.deepEqual(await line(p),{text:'Posters - '+Settings.day()+'.html.zip',suggestion:'',title:''});
+  assert.equal(p.s.data.htmlForm,'folder');assert.deepEqual(await line(p),{suggestion:'',title:''});
   // Other kinds never show it.
   const zip=await residentPage({stored:{exportKind:'zip'},conversation:chat(11)});assert.equal((await line(zip)).suggestion,'');zip.close();
   p.close();
@@ -222,12 +236,17 @@ test('the toolbar panel reads the chat\'s summary and exports through the page, 
   const summary=await p.ask({type:'panel:summary'});
   assert.deepEqual({...summary,status:undefined},{version:Settings.version,page:'chat',ok:true,title:'Sample',messages:2,cards:0,images:0,files:0,obsidianNote:false,selected:2,status:undefined});
   const r=await p.ask({type:'panel:export',kind:'md'});
-  assert.equal(r.error,false,r.status);const sent=p.downloads.find(m=>m.type==='archive:download');assert.equal(sent.filename,'Sample.md');assert.equal(sent.saveAs,false);
-  // With the sidebar open, 导出后自动关闭侧边栏 closes it after the export.
+  assert.equal(r.editorOpened,true);assert.equal(p.downloads.length,0,'the toolbar export opens the editor without creating a file');
+  await p.w.__mountedEditor.options.onExport('md',p.w.__mountedEditor.draft);
+  const sent=p.downloads.find(m=>m.type==='archive:download');assert.equal(sent.filename,'Sample.md');assert.equal(sent.saveAs,false);
+  // With the sidebar open, the editor still comes first; the original auto-close runs after its export.
   await p.ask({type:'panel:open'});assert.ok(!p.host.hidden);
-  const s=p.host.shadowRoot;s.getElementById('kind').value='md';s.getElementById('export').click();
+  const s=p.host.shadowRoot;const previous=p.w.__mountedEditor;s.getElementById('export').click();
+  for(let i=0;i<100&&(!p.w.__mountedEditor||p.w.__mountedEditor===previous);i++)await new Promise(r=>setTimeout(r,5));
+  assert.ok(p.w.__mountedEditor&&p.w.__mountedEditor!==previous);assert.equal(p.downloads.length,1,'opening the workbench is not itself an export');
+  await p.w.__mountedEditor.options.onExport('md',p.w.__mountedEditor.draft);
   for(let i=0;i<100&&!p.host.hidden;i++)await new Promise(r=>setTimeout(r,5));
-  assert.ok(p.host.hidden,'closed after the export');assert.equal(p.downloads.filter(m=>m.type==='archive:download').length,2);
+  assert.ok(p.host.hidden,'closed after the editor export');assert.equal(p.downloads.filter(m=>m.type==='archive:download').length,2);
   p.close();
   const home=await residentPage({url:'https://chatgpt.com/'});
   assert.deepEqual(JSON.parse(JSON.stringify(await home.ask({type:'panel:summary'}))),{version:Settings.version,page:'other'});home.close();
@@ -276,7 +295,7 @@ test('the toolbar panel and the settings tab are extension pages; the manifest k
 });
 test('a page opened with Obsidian already the kind shows the pill and 选择 still opens the sidebar',async()=>{
   const p=await residentPage({stored:{exportKind:'obsidian'}}),d=p.dock.shadowRoot,errors=[];p.w.addEventListener('error',e=>errors.push(e.message));
-  assert.equal(d.getElementById('dExport').textContent,'保存');assert.ok(!d.getElementById('dOpen').hidden);
+  assert.equal(d.getElementById('dSelect').textContent,'选择&导出');assert.ok(!p.host.shadowRoot.getElementById('obsOpen').hidden);
   d.getElementById('dSelect').click();assert.ok(!p.host.hidden,'选择 opens the sidebar');
   const s=p.host.shadowRoot;for(let i=0;i<100&&!s.querySelectorAll('#list input').length;i++)await new Promise(r=>setTimeout(r,5));
   assert.equal(s.querySelectorAll('#list input').length,2,s.getElementById('status').textContent);assert.deepEqual(errors,[]);

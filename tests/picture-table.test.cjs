@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const render=require('../extension/dil-render');
 const vmExecute=(code,scope)=>vm.runInNewContext(code,{...scope},{timeout:1000});
@@ -17,9 +18,9 @@ async function pictureTable(texts){
   w.ChatExportDilSnapshot=async d=>({segments:render.segments(render.evaluate(d,vmExecute)).map(s=>s.kind==='card'?{...s,png:new Uint8Array([137,80,78,71]).buffer,width:600,height:400}:s)});
   w.chrome={runtime:{sendMessage:async()=>({id:1})}};w.URL.createObjectURL=()=>'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
   w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
-  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
   const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);
-  (s.getElementById('kind').value='zip',s.getElementById('export').click());await idle(s);
+  await exportViaEditor(w,s,'zip');await idle(s);
   const md=files.find(f=>f.name==='conversation.md').data;dom.window.close();
   return md.split('\n').filter(l=>l.startsWith('| [!['));
 }

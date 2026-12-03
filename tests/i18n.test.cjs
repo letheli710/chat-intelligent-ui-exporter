@@ -77,7 +77,7 @@ test('the manifest words exist in all ten languages, within the store limits', (
 // Every key the code asks for is in English, and every English text is asked for somewhere.
 test('the code and the language files name the same texts', () => {
   const files = fs.readdirSync('extension').filter(f => f.endsWith('.js') && !/\.min\.js$|marked\.umd|jszip|^i18n\.js$/.test(f));
-  const used = new Set(), word = /['"`]((?:kind|fileName|md|tip|set|panel|count|side|dock|status|err|warn|card|fault|list|html|pdf|dil|bg|obs|help)\.[\w.\-]*\w)['"`]/g;
+  const used = new Set(), word = /['"`]((?:kind|fileName|md|tip|set|panel|count|side|dock|status|err|warn|card|fault|list|html|pdf|dil|bg|obs|help|editor)\.[\w.\-]*\w)['"`]/g;
   for (const f of files) for (const m of fs.readFileSync(path.join('extension', f), 'utf8').matchAll(word)) used.add(m[1]);
   // The extension pages name theirs in data-i18n / data-i18n-html (i18n.js fill()).
   for (const f of fs.readdirSync('extension').filter(f => f.endsWith('.html'))) for (const m of fs.readFileSync(path.join('extension', f), 'utf8').matchAll(/data-i18n(?:-html)?="([\w.\-]+)"/g)) used.add(m[1]);
@@ -89,6 +89,8 @@ test('the code and the language files name the same texts', () => {
   for (const k of ['aboveNoHtml', 'belowNoHtml']) used.add(`card.${k}`);
   for (const k of ['noTextAbove', 'noTextBelow', 'mismatchAbove', 'mismatchBelow']) used.add(`dil.v.${k}`);
   for (const k of ['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl']) used.add(`html.${k}`);
+  for (const k of ['md', 'zip', 'html', 'pdf', 'obsidian']) used.add(`editor.export.${k}`);
+  for (const k of ['text', 'code', 'table', 'list', 'image', 'quote', 'card', 'appblock']) used.add(`editor.type.${k}`);
   used.delete('html.zip');
   assert.deepEqual([...used].filter(k => !(k in en)).sort(), [], 'asked for but missing');
   assert.deepEqual(Object.keys(en).filter(k => !used.has(k)).sort(), [], 'written but never asked for');
@@ -166,8 +168,8 @@ test('picking another language draws the sidebar again in it; auto follows the b
   const select = root().getElementById('language');
   assert.equal(select.value, 'auto');assert.equal(select.options.length, 11);
   select.value = 'de';select.dispatchEvent(new w.Event('change', {bubbles:true}));
-  for (let i = 0; i < 200 && root().getElementById('export').textContent !== 'Exportieren'; i++) await new Promise(r => setTimeout(r, 5));
-  assert.equal(root().getElementById('export').textContent, 'Exportieren');
+  for (let i = 0; i < 200 && root().getElementById('export').textContent !== 'Bearbeiten & exportieren'; i++) await new Promise(r => setTimeout(r, 5));
+  assert.equal(root().getElementById('export').textContent, 'Bearbeiten & exportieren');
   assert.equal(w.document.querySelectorAll('[data-archive-owned="fast-text"]').length, 1, 'one sidebar');
   assert.equal(root().getElementById('setView').hidden, false, 'still on the settings view');
   // The chat is read again in the new language before the window goes.

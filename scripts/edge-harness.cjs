@@ -14,6 +14,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const env = require('./i18n-env.cjs'), {JSDOM} = env;
 const root = path.join(__dirname, '..');
 const render = require('../extension/dil-render');
+const Editor = require('../extension/editor-workbench.js');
 const exec = (code, scope) => vm.runInNewContext(code, {...scope}, {timeout:3000});
 
 // html: 'folder' | 'single' clicks the HTML export in that form instead (maps: the map option).
@@ -30,7 +31,7 @@ async function runExport(raw, {locale, ...options} = {}) {
 // hash: the page is opened with it (a 「回到原对话」 link, #cx-anim=…). setup(w): runs before the panel
 // code, to put the chat on the page or replace what the browser has. after(w): awaited once the
 // export is done, before the results are read (to wait for what goes on in the page meanwhile).
-async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after} = {}) {
+async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after, beforeEditorExport} = {}) {
   const id = raw.conversation_id || 'chat';
   const dom = new JSDOM('<div></div>', {url:`https://chatgpt.com/c/${id}${hash}`, runScripts:'outside-only', ...(visible ? {pretendToBeVisual:true} : {})}), w = dom.window;
   // ChatGPT titles the tab after the chat.
@@ -86,9 +87,25 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   if (html) {w.localStorage.setItem('chatExportHtmlForm', html);w.localStorage.setItem('chatExportHtmlMap', maps ? '1' : '0');}
   w.ChatExportDilRender = render;
   setup?.(w);
+  w.structuredClone ||= (value => {const seen=new Map();const clone=item=>{if(item===null||typeof item!=='object')return item;if(item instanceof w.Blob)return item;if(item instanceof ArrayBuffer)return item.slice(0);if(ArrayBuffer.isView(item))return new item.constructor(item);if(Object.prototype.toString.call(item)==='[object Date]')return new Date(item);if(Object.prototype.toString.call(item)==='[object Map]'){const out=new Map();for(const [k,v] of item)out.set(clone(k),clone(v));return out;}if(Object.prototype.toString.call(item)==='[object Set]')return new Set([...item].map(clone));if(seen.has(item))return seen.get(item);const out=Array.isArray(item)?[]:{};seen.set(item,out);for(const [key,entry] of Object.entries(item))out[key]=clone(entry);return out;};return clone(value);});
+  let editorExportMode = html ? 'html' : mode,editorExportPromise=null;
+  w.ChatExportEditor ||= {
+    createDraft:Editor.createDraft,
+    composeHtmlItems:Editor.composeHtmlItems,
+    mount(draft, options) {
+      // Integration tests exercise the normal entry point, then immediately choose the
+      // same export format in the workbench. Unit tests cover the real workbench UI.
+      editorExportPromise=new Promise(resolve=>w.setTimeout(async()=>{
+        try{await beforeEditorExport?.(draft,w);const task=options.onExport(editorExportMode,draft);if(editorExportMode==='obsidian')Promise.resolve(task).catch(()=>{});else await task;}
+        catch(error){errors.push('editor export: '+(error?.message||String(error)));}
+        finally{resolve();}
+      },0));
+      return {close() {}};
+    }
+  };
   w.eval(fs.readFileSync(path.join(root, 'extension/marked.min.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/fast-text.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/html-export.js'), 'utf8'));for (const file of ['settings.js', 'ui-kit.js', 'fast-content.js']) w.eval(fs.readFileSync(path.join(root, 'extension', file), 'utf8'));
   const s = w.document.querySelector('[data-archive-owned]').shadowRoot, status = () => s.getElementById('status').textContent;
-  const idle = async () => {for (let i = 0; i < 2000 && s.getElementById('preview').disabled; i++) await new Promise(r => setTimeout(r, 5));};
+  const idle = async () => {for (let i = 0; i < 2000 && s.getElementById('export').disabled; i++) await new Promise(r => setTimeout(r, 5));};
   await idle();
   // In every ChatGPT tab (resident) the chat is read only when asked: 重新读取对话.
   if (w.ChatExportResident) {s.getElementById('reload').click();await new Promise(r => setTimeout(r, 20));await idle();}
@@ -99,11 +116,11 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
     if (card && typeof answer === 'function') {asked = card.textContent;await answer(card, w);return;}
     if (card) {asked = card.textContent;const remember = answer === 'always' || answer === 'never';if (remember) card.querySelector('[data-a="mute"]').checked = true;
       card.querySelector(`button[data-a="${answer === 'always' ? 'yes' : answer === 'never' ? 'no' : answer}"]`).click();return;}await new Promise(r => setTimeout(r, 5));}})();
-  s.getElementById('kind').value = html ? 'html' : mode === 'pdf' ? 'pdf' : 'zip';s.getElementById(preview ? 'preview' : 'export').click();await new Promise(r => setTimeout(r, 20));await answering;await idle();
+  s.getElementById(preview ? 'preview' : 'export').click();await new Promise(r => setTimeout(r, 20));await answering;if(editorExportPromise)await editorExportPromise;await idle();
   const previewText = preview ? s.getElementById('output').value : null;
   // The reader closes what the first export left (×), then exports again.
   if (then) {w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('[data-a="x"]')?.click();await new Promise(r => setTimeout(r, 400));
-    s.getElementById('kind').value = then;s.getElementById('export').click();await new Promise(r => setTimeout(r, 20));await idle();}
+    editorExportMode=then;editorExportPromise=null;s.getElementById('export').click();await new Promise(r => setTimeout(r, 20));if(editorExportPromise)await editorExportPromise;await idle();}
   await after?.(w);
   if (mode === 'pdf') for (let i = 0; i < 400 && !printed; i++) await new Promise(r => setTimeout(r, 5));
   if (titles) {w.dispatchEvent(new w.MessageEvent('message', {data:{type:'pdf:done'}, origin:'chrome-extension://x', source:printPage}));titles.after = w.document.title;}

@@ -139,17 +139,20 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
       return out;
     }).join('\n');
   }
-  function markdownHtml(md, {resolve = () => null, math = true, breaks = false} = {}) {
+  function markdownHtml(md, {resolve = () => null, math = true, breaks = false, imageEdits = new Map(), imageCounts = new Map()} = {}) {
     const lib = root.marked || (typeof require === 'function' ? require('marked') : null);
     const marked = new lib.Marked({gfm:true, breaks});
     marked.use({extensions:math ? mathExtensions : [], renderer:{
       html({text}) {return /^<\/?(?:br|sup|sub)\s*\/?>$/i.test(text.trim()) ? text : escapeHtml(text);},
       image({href, text}) {
         const size = /\|(\d+)(?:x(\d+))?$/.exec(text), alt = text.replace(/\|\d+(?:x\d+)?$/, ''), found = resolve(href);
-        if (!found) return `<span class="missing">${escapeHtml(t('pdf.imageMissing', alt || href))}</span>`;
-        const a = found.asset || {}, card = /^(?:card-image|appblock-preview)$/.test(a.kind);
-        const width = card && a.width ? Math.min(a.width, Math.floor(contentWidth)) : size ? +size[1] : null;
-        return `<img class="${card ? 'card-img' : 'photo'}" src="${escapeHtml(found.url)}" alt="${escapeHtml(alt)}" data-path="${escapeHtml(href)}"${width ? ` style="width:${width}px"` : ''}>`;
+        if (!found) return '<span class="missing">'+escapeHtml(t('pdf.imageMissing', alt || href))+'</span>';
+        const a=found.asset||{},card=/^(?:card-image|appblock-preview)$/.test(a.kind),count=imageCounts.get(href)||0,edit=imageEdits.get(href)?.[count]||imageEdits.get(href)?.[0];imageCounts.set(href,count+1);
+        const width=edit?.width&&edit.width!=='auto'?edit.width:(card&&a.width?Math.min(a.width,Math.floor(contentWidth)):size?+size[1]:null);
+        const style=width?' style="width:'+escapeHtml(typeof width==='number'?width+'px':width)+';max-width:100%;height:auto"':'';
+        const image='<img class="'+(card?'card-img':'photo')+'" src="'+escapeHtml(found.url)+'" alt="'+escapeHtml(edit?.alt??alt)+'" data-path="'+escapeHtml(href)+'"'+style+'>';
+        if(edit&&(edit.caption||edit.align))return '<figure class="edited-image" style="text-align:'+(['left','center','right'].includes(edit.align)?edit.align:'left')+'">'+image+(edit.caption?'<figcaption>'+escapeHtml(edit.caption)+'</figcaption>':'')+'</figure>';
+        return image;
       },
       link({href, title, tokens}) {
         const text = this.parser.parseInline(tokens);
@@ -261,18 +264,22 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
       if (url) {urls.set(a.path, url);assets.set(a.path, a);}
     }
     const resolve = href => {let p = href;try {p = decodeURI(href);} catch {}return urls.has(p) ? {url:urls.get(p), asset:assets.get(p)} : null;};
+    const imageEdits=new Map(),imageCounts=new Map();for(const edit of payload.imageEdits||[]){if(!imageEdits.has(edit.path))imageEdits.set(edit.path,[]);imageEdits.get(edit.path).push(edit);}
     const parts = splitDocument(payload.md || '');
     doc.title = payload.documentTitle || parts.title || 'ChatGPT';
     let style = doc.getElementById('pdf-style');
     if (!style) {style = doc.createElement('style');style.id = 'pdf-style';doc.head.append(style);}
-    style.textContent = printCss();
+    style.textContent = printCss()+(payload.theme==='dark'?"body{background:#111419!important;color:#edf0f4!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}#pdf-doc{background:#111419!important;color:#edf0f4!important;box-shadow:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}.msg.user .bubble{background:#252b35!important;color:#edf0f4!important}.doc-head{border-color:#3a4350!important}.doc-meta{color:#aab3bf!important}.md blockquote{border-color:#596575!important;color:#c4ccd6!important}.md hr{border-color:#3a4350!important}.md code{background:#2b323d!important;color:#e7ebf0!important}.md .code{background:#1b2028!important;border-color:#3a4350!important}.md .code-lang{border-color:#3a4350!important;color:#aab3bf!important}.md pre{color:#e8edf4!important}.md th,.md td{border-color:#3a4350!important;color:#e8edf4!important}.md th{background:#252c36!important}.md .callout{background:#1d232c!important;color:#e8edf4!important;border-color:#596575!important}.md .callout-title{color:#aab3bf!important}.md .pic-row{background:#1d232c!important;border-color:#3a4350!important}.md .edited-image{margin:12px 0}.md .edited-image figcaption{color:#aab3bf!important}.md .local-link{border-color:#596575!important;color:#e8edf4!important}.md a{color:#8ab4f8!important}":'');
     let main = doc.getElementById('pdf-doc');
     if (!main) {main = doc.createElement('main');main.id = 'pdf-doc';doc.body.append(main);}
-    const meta = [parts.source && escapeHtml(t('md.source', '\u0001')).replace('\u0001', isExternal(parts.source) ? `<a href="${escapeHtml(parts.source)}">${escapeHtml(parts.source)}</a>` : escapeHtml(parts.source)),
-      payload.exportedAt && escapeHtml(t('html.exportedAt', new Date(payload.exportedAt).toLocaleString(I18n.tag, {hour12:false}))), payload.version && `Chat &amp; Intelligent UI Exporter for ChatGPT ${escapeHtml(payload.version)}`].filter(Boolean).join(' · ');
-    main.innerHTML = `<header class="doc-head"><h1>${escapeHtml(parts.title)}</h1><div class="doc-meta">${meta}</div></header>` + parts.sections.map(s => {
+    const header=payload.exportHeader||{},visibleTitle=header.title??parts.title;
+    const defaultSource=parts.source&&escapeHtml(t('md.source','\u0001')).replace('\u0001',isExternal(parts.source)?`<a href="${escapeHtml(parts.source)}">${escapeHtml(parts.source)}</a>`:escapeHtml(parts.source));
+    const defaultDetails=[payload.exportedAt&&escapeHtml(t('html.exportedAt',new Date(payload.exportedAt).toLocaleString(I18n.tag,{hour12:false}))),payload.version&&`Chat &amp; Intelligent UI Exporter for ChatGPT ${escapeHtml(payload.version)}`].filter(Boolean).join(' · ');
+    const meta=[typeof header.source==='string'?escapeHtml(header.source):defaultSource,typeof header.details==='string'?escapeHtml(header.details):defaultDetails].filter(Boolean).join(' · ');
+    const printHeader=visibleTitle||meta?`<header class="doc-head">${visibleTitle?`<h1>${escapeHtml(visibleTitle)}</h1>`:''}${meta?`<div class="doc-meta">${meta}</div>`:''}</header>`:'';
+    main.innerHTML = printHeader + parts.sections.map(s => {
       // User prompts keep their line breaks and are not read as formulas, as on the page.
-      const html = markdownHtml(s.md, {resolve, math:s.role !== 'user', breaks:s.role === 'user'});
+      const html = markdownHtml(s.md, {resolve, math:s.role !== 'user', breaks:s.role === 'user', imageEdits, imageCounts});
       return s.role === 'user' ? `<section class="msg user"><div class="role">${escapeHtml(s.label)}</div><div class="bubble md">${html}</div></section>`
         : s.role === 'assistant' ? `<section class="msg assistant"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`
           : `<section class="msg notes"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`;

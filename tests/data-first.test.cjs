@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const api=require('../extension/fast-text');
 const idle=async s=>{for(let i=0;i<200&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));};
@@ -40,10 +41,10 @@ test('ZIP is data-first: original images, ui JSON, raw debug export',async()=>{
   w.chrome={runtime:{sendMessage:async m=>{downloads.push(m);return {id:1};}}};w.URL.createObjectURL=b=>{downloads.blob=b;return 'blob:https://chatgpt.com/t';};w.URL.revokeObjectURL=()=>{};
   w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
   w.eval(fs.readFileSync('extension/fast-text.js','utf8'));// The ui/ folder (高级 → 附带界面数据) is checked here.
-  w.localStorage.setItem('chatExport.uiFolder','true');w.localStorage.setItem('chatExport.htmlManifest','true');w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);
+  w.localStorage.setItem('chatExport.uiFolder','true');w.localStorage.setItem('chatExport.htmlManifest','true');w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);
   assert.equal(s.getElementById('live'),null);assert.equal(s.getElementById('pick'),null);
   s.getElementById('preview').click();await idle(s);assert.match(s.getElementById('output').value,/〔图片：下载 ZIP 可获取原图〕/);
-  (s.getElementById('kind').value='zip',s.getElementById('export').click());await idle(s);
+  await exportViaEditor(w,s,'zip');await idle(s);
   const md=files.find(f=>f.name==='conversation.md').data;
   assert.match(md,/!\[图片\]\(assets\/file-ABC123\.png\)/);assert.match(md,/计算器 fallback/);assert.doesNotMatch(md,/chatgpt-ui/);
   assert.ok(files.some(f=>f.name==='assets/file-ABC123.png'));assert.ok(files.some(f=>f.name==='assets/ui-b-1.png'));

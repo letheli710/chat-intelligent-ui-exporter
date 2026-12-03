@@ -4,13 +4,15 @@
 
 <h1 align="center">Chat &amp; Intelligent UI Exporter for ChatGPT</h1>
 
+<p align="center">由 <a href="https://github.com/rizetngan">Rizet Ngan</a> 维护 · 基于 <a href="https://github.com/letheli710">letheli710</a> 的 MIT 开源项目</p>
+
 <p align="center">
   把 ChatGPT 对话连同其中可交互的 <b>Intelligent UI</b> 卡片，<br>
   保存为 Markdown、HTML、PDF，或直接存进 Obsidian。全程在你的电脑上完成。
 </p>
 
 <p align="center">
-  <img alt="版本" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fletheli710%2Fchat-intelligent-ui-exporter%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=version&color=6f8f7f">
+  <img alt="版本" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Frizetngan%2Fchat-intelligent-ui-exporter%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=version&color=6f8f7f">
   <img alt="Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white">
   <img alt="10 种语言" src="https://img.shields.io/badge/UI-10%20languages-8a7f72">
   <img alt="数据留在本地" src="https://img.shields.io/badge/data-stays%20local-3f8f5f">
@@ -60,12 +62,24 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 | 格式 | 文件 | 适合 |
 | --- | --- | --- |
 | **Markdown 纯文字** | `.md` | 笔记软件、快速复制。带表格、代码、公式和来源链接的 Markdown。 |
-| **Markdown 压缩包** | `.zip` | 什么都留着：Markdown 加原图、卡片图、上传的和生成的文件。 |
+| **Markdown 压缩包** | `.zip` | Markdown、原图、卡片图、上传和生成的文件，以及可交互 HTML 页面。 |
 | **HTML 网页** | `.html`（或 `.html.zip`） | 阅读和分享。外观接近 ChatGPT，卡片可以操作。 |
 | **PDF（打印）** | 通过打印对话框 | 打印、提交。文字能选中、能搜索，A4 排版。 |
 | **Obsidian** | 你笔记库里的一篇笔记 | 存进你选的文件夹，并打开这篇笔记。 |
 
 可以导出整段对话，也可以只导出勾选的消息；已保存的对话（`/c/…`）和分享链接（`/share/…`）都行。长对话通常一秒左右导完，标签页在后台也可以。
+
+## 导出前编辑
+
+普通导出默认先进入编辑预览工作台。消息列表、编辑器和预览同步定位，编辑长消息时保留预览阅读位置。
+
+在选择侧栏中点击 **编辑&导出**，即可先整理选中的消息：直接修改 Markdown、代码、表格和图片引用；新增、删除或调整区块顺序；调整消息顺序或移除消息；并在右侧实时预览最终结果。支持撤销、重做和恢复原文，草稿会保存在本地，之后可以继续编辑。
+
+支持在预览区直接编辑文本，或展开编辑面板修改 Markdown、代码、表格、DIL 组件树和源码。图片可编辑替代文本、说明、宽度和对齐方式，也支持替换、按比例裁剪和旋转。裁剪比例可选 1:1、4:3、3:2、16:9 和 9:16。
+
+预览可切换白色和黑色主题；主题会随本地草稿保存，并同步到 HTML 和 PDF 导出。
+
+交互式 Intelligent UI 卡片和嵌入式 AppBlock 会作为独立区块保留。DIL 卡片支持可视化编辑和源码编辑，AppBlock 标题及内部源码也可以修改；修改后的内容会在导出前重新渲染。HTML 导出保留交互能力，Markdown ZIP 还会包含可独立打开的交互式 HTML 页面。
 
 ### Intelligent UI 卡片，两种方式保存
 
@@ -97,7 +111,7 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 > [!NOTE]
 > Chrome 应用商店版本即将上架。在那之前，请从这个仓库加载。
 
-1. 下载本仓库（[**Code → Download ZIP**](https://github.com/letheli710/chat-intelligent-ui-exporter/archive/refs/heads/main.zip)）并解压，或用 `git clone`。
+1. 下载本仓库（[**Code → Download ZIP**](https://github.com/rizetngan/chat-intelligent-ui-exporter/archive/refs/heads/main.zip)）并解压，或用 `git clone`。
 2. 打开 `chrome://extensions`，打开右上角的**开发者模式**。
 3. 点**加载已解压的扩展程序**，选择 `extension` 文件夹。
 4. 在 [chatgpt.com](https://chatgpt.com) 打开一段对话，输入框旁会出现两个按钮。
@@ -109,17 +123,13 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 <img src="../images/popup.png" width="300" align="right" alt="工具栏面板：当前对话、导出格式和「导出 HTML」按钮，下面是设置">
 
 1. **打开一段 ChatGPT 对话。**
-2. **点输入框旁的导出按钮**，或工具栏上的扩展图标。
-3. 在旁边的菜单里**选格式**，选过会记住。
-4. 只想导出一部分？打开**侧边栏**（列表按钮，或 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>），勾选消息，再点**导出**。
+2. 点击输入框旁的 **选择&导出**。在侧栏勾选要保留的消息，再点 **编辑&导出**。
+3. 在工作台预览或编辑，确认后用 **导出** 选择最终格式。
+4. 也可以按 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> 打开侧边栏，或从工具栏上的扩展图标进入。
 
 文件存到「下载」文件夹（也可以每次自己选位置，见「设置」）。存进 Obsidian 时，第一次选好笔记文件夹，之后**保存**写入笔记，**打开**直接跳过去。
 
 <br clear="right">
-
-<p align="center">
-  <img src="../images/buttons.png" width="680" alt="ChatGPT 输入框旁的两个按钮：选择消息和导出">
-</p>
 
 ## 工作原理
 
@@ -224,7 +234,7 @@ Chrome 只在第一次安装扩展时分配建议的 <kbd>Alt</kbd>+<kbd>Shift</
 ## 反馈
 
 - 遇到问题或有建议？点工具栏面板底部的**问题反馈**，会打开一个[简短的表单](https://docs.google.com/forms/d/e/1FAIpQLSemj8AaDckqB2NJ_tsb3VW2jG1AxM-NIrmKJMom8IXtjUYgaQ/viewform)，并自动填好你的版本和浏览器。
-- 习惯用 GitHub？[提一个 issue](https://github.com/letheli710/chat-intelligent-ui-exporter/issues)。请不要附上真实对话、HAR 文件或 cookie。
+- 习惯用 GitHub？[提一个 issue](https://github.com/rizetngan/chat-intelligent-ui-exporter/issues)。请不要附上真实对话、HAR 文件或 cookie。
 - 欢迎提 Pull Request，先看看[开发指南](../DEVELOPMENT.md)。
 
 ## 致谢

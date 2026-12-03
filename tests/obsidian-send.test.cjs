@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const ob=require('../extension/obsidian-send.js');
 // A folder handle kept in memory, with the File System Access calls writeJob uses.
@@ -65,12 +66,12 @@ test('with Obsidian as the export kind, 保存到 Obsidian streams the ZIP\'s Ma
   w.Blob.prototype.arrayBuffer??=function(){return new Promise(ok=>{const r=new w.FileReader();r.onload=()=>ok(r.result);r.readAsArrayBuffer(this);});};
   if(!w.crypto.randomUUID)w.crypto.randomUUID=()=>'12345678-aaaa-bbbb-cccc-1234567890ab';
   w.localStorage.setItem('chatExport.exportKind',JSON.stringify('obsidian'));
-  for(const f of ['fast-text.js','settings.js','ui-kit.js','obsidian-send.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
+  installEditorHarness(w);for(const f of ['fast-text.js','settings.js','ui-kit.js','obsidian-send.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
   const s=w.document.querySelector('[data-archive-owned="fast-text"]').shadowRoot;for(let i=0;i<100&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));
   // The sidebar's 导出 is the pill 保存 | 打开; 打开 waits for a saved note.
-  assert.equal(s.getElementById('export').textContent,'保存');assert.equal(s.getElementById('export').title,'保存到 Obsidian');assert.ok(!s.getElementById('obsOpen').hidden);assert.ok(s.getElementById('obsOpen').disabled);
+  assert.equal(s.getElementById('export').textContent,'编辑&导出');assert.ok(!s.getElementById('obsOpen').hidden);assert.ok(s.getElementById('obsOpen').disabled);
   assert.equal(s.getElementById('obsOpen').parentElement,s.getElementById('export').parentElement);
-  s.getElementById('export').click();for(let i=0;i<100&&!opened.length;i++)await new Promise(r=>setTimeout(r,5));
+  await exportViaEditor(w,s,'obsidian');for(let i=0;i<100&&!opened.length;i++)await new Promise(r=>setTimeout(r,5));
   assert.equal(opened[0].type,'obsidian:open',s.getElementById('status').textContent);
   // The relay tab connects back with the job id; a port with another name is ignored.
   const [panelEnd,relayEnd]=portPair(),take=ob.receiver();let job=null;
@@ -98,7 +99,7 @@ test('saved note links move from the page\'s localStorage to chrome.storage.loca
   w.chrome={runtime:{sendMessage:async()=>({}),onConnect:{addListener(){}}},storage:{local:area,onChanged:{addListener:f=>changed.push(f)}}};
   w.localStorage.setItem('chatExportObsidianNotes',JSON.stringify({chat:'obsidian://open?file=old'}));
   w.localStorage.setItem('chatExport.exportKind',JSON.stringify('obsidian'));
-  for(const f of ['fast-text.js','settings.js','ui-kit.js','obsidian-send.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
+  installEditorHarness(w);for(const f of ['fast-text.js','settings.js','ui-kit.js','obsidian-send.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
   const s=w.document.querySelector('[data-archive-owned="fast-text"]').shadowRoot;
   for(let i=0;i<100&&s.getElementById('obsOpen').disabled;i++)await new Promise(r=>setTimeout(r,5));
   // The old link opens this chat's note, now from extension storage; the page no longer holds it.

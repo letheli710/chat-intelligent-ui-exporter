@@ -1,3 +1,4 @@
+const {installEditorHarness,exportViaEditor}=require('./editor-test-harness.cjs');
 const {test}=require('./private-fixtures.cjs');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const {JSDOM}=require('../scripts/i18n-env.cjs');
 const render=require('../extension/dil-render');
 // Real Intelligent UI messages from a public, non-private test conversation (ui/msg-*.json exports).
@@ -83,9 +84,9 @@ test('panel end to end: ZIP Markdown keeps widget code blocks and draws the widg
   w.ChatExportDilSnapshot=async dil=>({segments:render.segments(render.evaluate(JSON.parse(JSON.stringify(dil)),exec)).map(s=>s.kind==='card'?{...s,png:new Uint8Array([137,80,78,71]).buffer,width:10,height:10}:s)});
   w.chrome={runtime:{sendMessage:async()=>({id:1})}};w.URL.createObjectURL=()=> 'blob:https://chatgpt.com/t';w.URL.revokeObjectURL=()=>{};
   w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
-  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
+  w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));installEditorHarness(w);w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
   const s=w.document.querySelector('[data-archive-owned]').shadowRoot,idle=async()=>{for(let i=0;i<300&&s.getElementById('preview').disabled;i++)await new Promise(r=>setTimeout(r,5));};
-  await idle();(s.getElementById('kind').value='zip',s.getElementById('export').click());await idle();
+  await idle();await exportViaEditor(w,s,'zip');await idle();
   const md=files.find(f=>f.name==='conversation.md')?.data||s.getElementById('status').textContent;
   assert.doesNotMatch(md,/嵌入应用/);assert.match(md,/^```python\nfrom dataclasses import dataclass/m);assert.match(md,/^```text\nDay 1: battery=1\.12 kWh/m);
   assert.match(md,/> 不同日照情景下的每日发电量\n>\n> 概率分别为20%、50%、30%。\n>\n> \| hours \| 发电量 \|/);
