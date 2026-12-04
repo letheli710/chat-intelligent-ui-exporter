@@ -1,4 +1,4 @@
-const {test} = require('./private-fixtures.cjs');const assert = require('node:assert/strict');const fs = require('node:fs');const vm = require('node:vm');
+const {test, needPrivate} = require('./private-fixtures.cjs');const assert = require('node:assert/strict');const fs = require('node:fs');const vm = require('node:vm');
 const {JSDOM} = require('../scripts/i18n-env.cjs');
 const render = require('../extension/dil-render');
 const {runExport} = require('../scripts/edge-harness.cjs');
@@ -10,7 +10,7 @@ const exec = (code, scope) => vm.runInNewContext(code, {...scope}, {timeout:3000
 
 test('html-check passes on a spread of fixtures (cards, AppBlocks, map, lab cards)', async () => {
   for (const name of ['EDGE-01', 'EDGE-04', 'EDGE-05', 'EDGE-09', 'PRO-09', 'lab-survey']) {
-    const r = await checkFixture(fixtures().find(f => f.name === name));
+    const r = await checkFixture(needPrivate(fixtures().find(f => f.name === name), `tests/fixtures/${name}`));
     assert.deepEqual(r.errors, [], name);
   }
 });
@@ -178,7 +178,7 @@ test('the panel offers the HTML export, remembers its form and the background ac
   // One file is the default and comes first; its ⓘ opens help.html#html-form, which the background allows.
   const form = rows.find(r => r.key === 'htmlForm');
   assert.deepEqual(form.options, [['single', '单文件'], ['folder', 'ZIP']]);assert.equal(settings.defaults.htmlForm, 'single');
-  assert.equal(form.tip, 'htmlForm');assert.equal(form.help, 'html-form');assert.match(background, /'html-form', 'learning-link'\]\.includes\(message\.topic\)/);
+  assert.equal(form.tip, 'htmlForm');assert.equal(form.help, 'html-form');assert.match(background, /'html-form', 'learning-link', 'learning-ask'\]\.includes\(message\.topic\)/);
   assert.match(fs.readFileSync('extension/help.html', 'utf8'), /<section id="html-form">/);
   assert.equal(rows.find(r => r.key === 'htmlMap').tip, 'map');assert.equal(settings.legacy.htmlForm.key, 'chatExportHtmlForm');
   // The words (language files, then i18n.js) load before every script that shows them.

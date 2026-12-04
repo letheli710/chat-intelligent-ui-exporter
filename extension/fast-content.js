@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.3.7';
+  const version='1.4.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -154,6 +154,95 @@
   // turn out at a guessed height and lose its place, so the middle is never seen (2026-11-26). Only
   // to a turn on the page (its place is real), and to the end on the way back (11-28). ChatGPT draws
   // nothing new in a background tab, so there only what is on the page is copied.
+  // Since 1.3.9 the animations not on the page are looked for first without scrolling: the same chat is
+  // loaded in an iframe of this page that cannot be seen and is very tall, so ChatGPT takes every turn
+  // in it to be on the screen and draws them all (the older turns come by themselves, the newest
+  // first, ten about every 0.6 s; an 82-message chat with 10 animations took 9.7 s, 2026-12-01), and
+  // the pictures are copied from there. The chat the reader is looking at does not move. What the
+  // iframe does not give (and everything, when it is not used) is found by scrolling, as before.
+  //
+  // THE LIMIT. To ChatGPT's servers the iframe is the reader's browser opening the same chat once
+  // more: about fifty requests, most of them answered from the browser's cache. One export adds what
+  // opening one more tab adds. Dozens in a row would not look like a person any more. Nobody has shown
+  // that OpenAI slows down, limits or closes an account for that, and nobody has shown that it does
+  // not; so this is kept on the careful side: at most FRAME_LIMIT uses of the iframe in FRAME_WINDOW,
+  // counted over all tabs of this browser profile (chrome.storage.local), and after that the pictures
+  // are found by scrolling again, which a person has to keep in front and which is slow by itself.
+  // Nothing is told to the reader during the export; the export is the same, only slower (the
+  // settings show how many uses are left). The limit is the exporter's own, not a quota OpenAI gives.
+  // The numbers and the count are in settings.js (FRAME_LIMIT, FRAME_WINDOW, frameUses): the 10
+  // minutes start at the first use, and all uses come back together when they are over.
+  const {LIMIT:FRAME_LIMIT,KEY:FRAME_KEY}=Settings.frame;
+  const frameArea=(()=>{try{return chrome.storage?.local||null;}catch{return null;}})();
+  // One use is counted when it starts. Without chrome.storage (tests, the live bundle) there is no
+  // count over the tabs, so the iframe is not used. Reading the count and adding to it is one step
+  // for all ChatGPT tabs of a window kind (a lock of the page's origin): tabs asking in the same
+  // instant were otherwise all let through on the same count. A normal and an incognito window do not
+  // share the lock but write the one count: each time those two ask in the same instant, both are let
+  // through and one of the two times is lost (so more than 5 can pass if that keeps happening).
+  // 免滚动截图不限次数 (frameNoLimit, off by default, asked twice before it goes on) takes the limit
+  // away: nothing is counted then.
+  // still(): the export still wants it (in front, not skipped or stopped, the same chat). Looked at
+  // again once the lock is had, before the use is counted: the wait for the lock can be long enough
+  // for the tab to go to the background, where an iframe would be opened and a use spent for little.
+  async function frameAllowed(still){if(!frameArea)return false;if(cfg().frameNoLimit)return true;
+    const ask=async()=>{if(!still())return false;const now=Date.now(),{times}=Settings.frame.uses((await frameArea.get(FRAME_KEY))?.[FRAME_KEY],now);
+      if(times.length>=FRAME_LIMIT||!still())return false;await frameArea.set({[FRAME_KEY]:[...times,now]});return true;};
+    try{return navigator.locks?.request?await navigator.locks.request('chat-export-frame-shots',ask):await ask();}catch{return false;}}
+  // The animations of the messages in want that have no picture yet in shots, copied from the iframe.
+  // stop(): the reader skipped, another chat was opened, or the export was stopped. It ends when all
+  // are copied, when nothing has changed in the iframe for 5 seconds (no turn for 10 at the start), or
+  // after 90 seconds. The number of animations wanted comes from the chat as read, never from "the
+  // page has stopped changing": the oldest turn comes last.
+  async function frameShots(want,shots,done,pending,stop,told){
+    const f=document.createElement('iframe');f.dataset.archiveOwned='fast-text-frame';
+    // Out of sight by its place and opacity, not visibility:hidden: every element inside would
+    // inherit that, and the copies take each element's own visibility (a number's hidden digits, kept
+    // by ChatGPT for its width, came out under each value, 2026-12-01).
+    f.style.cssText='position:fixed;left:-20000px;top:0;width:1000px;height:40000px;border:0;opacity:0;pointer-events:none';
+    f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.inert=true;
+    // ChatGPT puts the caret in its message box when it loads, in the iframe too: about 1.5 s in, the
+    // reader's own message box lost the keyboard (inert and tabIndex do not stop it). Whatever had
+    // the keyboard gets it back at once: on the iframe's own focus events, on this window losing the
+    // keyboard, and by a look every 50 ms. Only page events and elements are used, which the
+    // extension's world shares with the page (the iframe's own functions cannot be changed from here).
+    // What has the keyboard is noted the moment it changes (focusin), not only at each look: the
+    // reader going to another box just before the iframe took the keyboard was put back in the old one.
+    const deep=()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return a;};
+    let had=deep(),seen=null;
+    const onFocus=()=>{if(document.activeElement!==f)had=deep();};
+    const back=()=>{if(document.activeElement!==f)return;if(had&&had!==document.body&&had.isConnected)try{had.focus({preventScroll:true});}catch{}if(document.activeElement===f)f.blur();};
+    const onBlur=()=>setTimeout(back,0);
+    const guard=setInterval(()=>{if(document.activeElement===f)back();else had=deep();
+      let d=null;try{d=f.contentDocument;}catch{}if(d&&d!==seen){seen=d;d.addEventListener('focusin',back,true);}},50);
+    addEventListener('blur',onBlur);document.addEventListener('focusin',onFocus,true);
+    // Only what is rendered, as on the page itself (onScreen): ChatGPT can keep a hidden copy of a
+    // chat's messages in the page (a project chat does), and its animations, counted in, moved the
+    // places of the real ones by one, so a picture that was taken went out as a placeholder.
+    const all=selector=>{try{return [...(f.contentDocument?.querySelectorAll(selector)||[])].filter(rendered);}catch{return [];}};
+    const blocks=id=>{id=String(id).replace(/["\\]/g,'\\$&');return [...new Set(all(['data-dil-message-id','data-response-body','data-chatgpt-selection-message-id'].map(a=>`[${a}="${id}"] [data-learning-block="true"]`).join(',')))];};
+    const turns=()=>all('[data-chatgpt-search-message-ids]').length;
+    // The chat is taller than the iframe: the iframe is made as tall as the chat (at most 8 times).
+    const scroller=()=>{try{const d=f.contentDocument,w=f.contentWindow;let n=d?.querySelector('[data-virtualized-turn],[data-turn-key]');
+      for(;n&&n!==d.body;n=n.parentElement)if(/(auto|scroll)/.test(w.getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight+1)return n;}catch{}return null;};
+    try{f.src=location.pathname;document.body.append(f);
+      const t0=performance.now();let state='',changed=t0,grown=0;
+      for(;;){if(stop())return;
+        for(const id of want.keys()){const list=shots.get(id)||[];shots.set(id,list);
+          // Each place is noted as it is seen, with its kind and no picture yet, as the page itself
+          // does (take): one still a preview, or whose picture fails, otherwise left no place, and the
+          // export gave it the picture of the next one of its kind.
+          for(const [i,b] of blocks(id).entries()){if(stop())return;if(list[i]?.blob)continue;
+          // Its kind can come after the place is first seen (a preview without one): it is noted
+          // whenever it is read while there is no picture, or the export passed this place over.
+            const kind=b.getAttribute('data-conversation-learning-type');if(!list[i])list[i]={kind,blob:null};else if(kind)list[i].kind=kind;if(pending(b))continue;
+            let blob=null;try{blob=await learningShot(b);}catch{}if(blob){list[i]={kind,blob};told();}}}
+        if(done())return;
+        const now=performance.now(),s=`${turns()}:${all('[data-learning-block="true"]').length}:${f.style.height}`;if(s!==state){state=s;changed=now;}
+        if(now-changed>(turns()?5000:10000)||now-t0>90000)return;
+        const box=turns()?scroller():null;if(box&&grown<8){grown++;f.style.height=`${Math.min(400000,box.scrollHeight+(f.offsetHeight-box.clientHeight)+2000)}px`;}
+        await pause(100);}}
+    finally{clearInterval(guard);removeEventListener('blur',onBlur);document.removeEventListener('focusin',onFocus,true);try{seen?.removeEventListener('focusin',back,true);}catch{}f.remove();}}
   // Gives, for each message, its animations in page order: {kind, blob} (blob null if not drawn).
   async function shootLearning(messages){shotSkipped=false;quietStatus='';
     // 原生演示截图 不要: nothing is searched for; only the names and links go in.
@@ -193,7 +282,7 @@
     // 跳过 comes 2 seconds in on its own timer too: a picture that takes long to copy would otherwise hold it
     // back until the count moves. The timer does nothing once the search is over or its card has gone.
     let skipped=false,since=null,over=false,skipTimer=0;const onSkip=()=>{if(!over)skipped=shotSkipped=true;};
-    const told=()=>{const text=t('status.learningScroll',count(),total);
+    let framing=false;const told=()=>{const text=t(framing?'side.skip.title':'status.learningScroll',count(),total);
       if(!skipped&&!moved()&&document.visibilityState==='visible'){if(since==null){since=performance.now();skipTimer=setTimeout(()=>{if(!over&&notice.skipping())told();},2050);}quietStatus=text;notice.skip(count(),total,onSkip,performance.now()-since>=2000);}
       else if(notice.skipping())quietStatus=text;
       if($('status').textContent!==text)$('status').textContent=text;};
@@ -209,8 +298,17 @@
     if(document.visibilityState==='visible')await ready({top:0,bottom:innerHeight});await take(null);told();
     // In a background tab (then or meanwhile) the animations not on the page cannot be drawn: their
     // number is kept for the warning after the export (shotGap).
-    const hidden=()=>document.visibilityState!=='visible';let away=hidden();
-    const box=count()<total&&!away?chatScroller():null;if(!box){over=true;clearTimeout(skipTimer);notice.skip(null);if(away)shotGap=total-count();searched();return shots;}
+    const hidden=()=>document.visibilityState!=='visible';
+    // First without scrolling, from the iframe (frameShots): in front, in a saved chat, within the
+    // limit. The status line then says the pictures are being found, not that the chat is scrolled.
+    // The tab going to the background meanwhile does not stop it, on purpose: an iframe that started
+    // in front still draws every turn (2026-12-01, 4 of 4), where stopping would lose the pictures. It
+    // ends by itself (all taken, nothing new for 5 s, 90 s at most) and is always removed.
+    const wanted=()=>count()<total&&!hidden()&&!skipped&&!moved()&&!stopped.aborted;
+    if(wanted()&&!target().share&&target().id&&await frameAllowed(wanted)&&wanted()){framing=true;told();
+      try{await frameShots(want,shots,()=>count()>=total,pending,()=>skipped||moved()||stopped.aborted,told);}catch{}framing=false;told();}
+    let away=hidden();
+    const box=count()<total&&!away&&!skipped&&!moved()&&!stopped.aborted?chatScroller():null;if(!box){over=true;clearTimeout(skipTimer);notice.skip(null);if(away)shotGap=total-count();searched();return shots;}
     const place=chatPlace(box),signal=controller.signal;
     // The places, in the chat, of the messages whose pictures are still missing.
     const short=([id,n])=>(shots.get(id)||[]).filter(s=>s?.blob).length<n;
@@ -318,6 +416,9 @@
     const order=[...new Set([...m.md.matchAll(learningLink)].map(x=>x[1]))];if(!order.length)return;
     const list=shots.get(String(m.id))||[],used=new Set(),paths=new Map();let n=0;
     for(const index of order){const kind=String(m.contentReferences?.[index]?.data?.matched_type||'');
+      // In the order they stand in the message, a place without a picture too: of two of one kind,
+      // the first not drawn and the second taken, the first is the placeholder (1.3.10 gave it the
+      // second's picture). The iframe counts the same places as the page (rendered ones only).
       let j=list.findIndex((s,i)=>s&&!used.has(i)&&s.kind===kind);if(j<0)j=list.findIndex((s,i)=>s&&!used.has(i)&&!s.kind);
       const shot=j>=0?list[j]:null;if(shot)used.add(j);
       if(shot?.blob){const path=`assets/learning-${safeName(m.id)}-${++n}.png`;assets.push({path,blob:shot.blob,messageId:m.id,kind:'learning-image'});paths.set(index,path);}
@@ -353,6 +454,8 @@
       +`<rect x="1" y="1" width="${W-2}" height="${H-2}" rx="14" fill="none" stroke="#E2E2DD" stroke-width="1.5"/><g font-family="${x(font)}">${body}</g></svg>`;}
   const SHOT_PROPS=['display','position','top','right','bottom','left','width','height','min-width','min-height','max-width','max-height','margin-top','margin-right','margin-bottom','margin-left','padding-top','padding-right','padding-bottom','padding-left','box-sizing','border-top','border-right','border-bottom','border-left','border-radius','background-color','background-image','color','font-family','font-size','font-weight','font-style','line-height','letter-spacing','text-align','text-transform','white-space','opacity','transform','transform-origin','visibility','overflow','z-index','flex-direction','flex-wrap','flex-grow','flex-shrink','flex-basis','align-items','justify-content','align-self','gap','row-gap','column-gap','grid-template-columns','grid-template-rows','vertical-align','fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','fill-opacity','stroke-opacity','stop-color','stop-opacity','text-anchor','dominant-baseline','box-shadow'];
   async function learningShot(block){
+    // The block's own document and window: it can be in the iframe (frameShots).
+    const document=block.ownerDocument,getComputedStyle=(el,pseudo)=>document.defaultView.getComputedStyle(el,pseudo);
     const r=block.getBoundingClientRect();if(!(r.width>0&&r.height>0))return null;
     const clone=block.cloneNode(true),from=[block,...block.querySelectorAll('*')],to=[clone,...clone.querySelectorAll('*')];
     const styleOf=cs=>{let style='';for(const p of SHOT_PROPS){const v=cs.getPropertyValue(p);if(v!=='')style+=`${p}:${v};`;}
@@ -369,7 +472,7 @@
       if(hidden||el.tagName==='CANVAS')style+='visibility:hidden;';
       to[i].setAttribute('style',style);to[i].removeAttribute('class');
       // ::before and ::after become real elements in the copy: a panel's grey tint is one of them.
-      if(el instanceof HTMLElement&&!hidden&&!/^(INPUT|TEXTAREA|SELECT|CANVAS)$/.test(el.tagName))for(const [pseudo,where] of [['::before','afterbegin'],['::after','beforeend']]){
+      if(el.namespaceURI==='http://www.w3.org/1999/xhtml'&&!hidden&&!/^(INPUT|TEXTAREA|SELECT|CANVAS)$/.test(el.tagName))for(const [pseudo,where] of [['::before','afterbegin'],['::after','beforeend']]){
         const cs=getComputedStyle(el,pseudo);if(cs.content==='none'||cs.content==='normal')continue;
         const part=document.createElement('span');part.setAttribute('style',styleOf(cs));
         const text=cs.content.match(/^"(.*)"$/)?.[1];if(text)part.textContent=text;to[i].insertAdjacentElement(where,part);}}
@@ -413,8 +516,8 @@
     // made and the export stops, so no shared link is left out of a file.
     try{assertCurrent();}catch{throw Error(t('err.shareChanged'));}
     // Stopped too when the export fails for another reason (build aborts it).
-    // One signal, which the export's own stop aborts too (AbortSignal.any is not in every Chrome).
-    sharing=new AbortController();const signal=sharing.signal,end=()=>sharing.abort();if(controller.signal.aborted)end();else controller.signal.addEventListener('abort',end,{once:true});
+    // One signal, which the export's own stop aborts too, with its reason (AbortSignal.any is not in every Chrome).
+    sharing=new AbortController();const signal=sharing.signal,end=()=>sharing.abort(controller.signal.reason);if(controller.signal.aborted)end();else controller.signal.addEventListener('abort',end,{once:true});
     notice.progress(0,items.length);
     // Checked again before each request (after its pause): another chat opened meanwhile stops the
     // rest, as the export will stop too.
@@ -871,17 +974,21 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // The links live in chrome.storage.local, which the ChatGPT page cannot read. Links that 0.11.33 and
   // earlier kept in the page's localStorage move over once and are removed there. Without
   // chrome.storage (tests, the live bundle) they stay in localStorage.
+  // In an incognito window the links are kept only in this page, until it is closed or reloaded:
+  // chrome.storage.local is one for normal and incognito windows, and a chat's id with the name of
+  // its note would stay there, readable from the normal windows, after the incognito ones are closed.
   const NOTES='chatExportObsidianNotes',notesArea=(()=>{try{return chrome.storage?.local||null;}catch{return null;}})();
+  const incognito=(()=>{try{return !!chrome.extension?.inIncognitoContext;}catch{return false;}})();
   let notes={};
   const pageNotes=()=>{try{return JSON.parse(localStorage.getItem(NOTES)||'{}')||{};}catch{return {};}};
-  (async()=>{const old=pageNotes();if(!notesArea){notes=old;return;}
+  (async()=>{if(incognito)return;const old=pageNotes();if(!notesArea){notes=old;return;}
     try{const stored=(await notesArea.get(NOTES))?.[NOTES]||{};notes={...old,...stored};
       if(Object.keys(old).length)await notesArea.set({[NOTES]:notes});
       try{localStorage.removeItem(NOTES);}catch{}
       obsidianState();}catch{if(!Object.keys(notes).length)notes=old;}})();
-  try{chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes[NOTES]){notes=changes[NOTES].newValue||{};obsidianState();}});}catch{}
+  try{chrome.storage.onChanged.addListener((changes,area)=>{if(!incognito&&area==='local'&&changes[NOTES]){notes=changes[NOTES].newValue||{};obsidianState();}});}catch{}
   // Read before writing, so a link saved meanwhile in another ChatGPT tab is kept.
-  async function saveNote(key,url){notes={...notes,[key]:url};
+  async function saveNote(key,url){notes={...notes,[key]:url};if(incognito)return;
     if(!notesArea){try{localStorage.setItem(NOTES,JSON.stringify(notes));}catch{}return;}
     try{await notesArea.set({[NOTES]:{...(await notesArea.get(NOTES))?.[NOTES],[key]:url}});}catch{}}
   function savedNote(){return notes[target().id]||'';}
@@ -920,15 +1027,18 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   $('list').addEventListener('change',()=>{for(const id of chips)$(id).classList.remove('on');counted();});
   // The count has little room: a short form, and the whole sentence when pointed at.
   function fitPill(){const p=$('exportPill');p.classList.remove('tight');if(!p.classList.contains('two'))return;(window.requestAnimationFrame||setTimeout)(()=>p.classList.toggle('tight',p.scrollWidth>p.clientWidth+1));}
-  function counted(){const n=ids().length,all=boxes().length;$('count').textContent=t('side.count',n,all);$('count').title=t('side.countTip',n,all);if(state)fileLine();}
+  function counted(){const n=ids().length,all=boxes().length;$('count').textContent=t('side.count',n,all);$('count').title=t('side.countTip',n,all);fitPill();if(state)fileLine();}
   const clock=t=>{const d=new Date(t*1000),now=new Date(),p=n=>String(n).padStart(2,'0'),hm=`${p(d.getHours())}:${p(d.getMinutes())}`;return d.toDateString()===now.toDateString()?hm:`${d.getFullYear()===now.getFullYear()?'':d.getFullYear()+'-'}${p(d.getMonth()+1)}-${p(d.getDate())} ${hm}`;};
+  // Pictures and links by their words, without the address (an id such as asset:file_… filled the four
+  // lines); called twice, for a picture that is a link.
+  const words=md=>md.replace(/!?\[((?:\\.|[^[\]\\])*)\]\([a-z][a-z-]*:[^()\s]*(?:\([^()]*\)[^()\s]*)*(?: "[^"]*")?\)/gi,'$1');
   // A message card: role, what it holds, time, and up to four lines of its text.
   function messageRow(m){const v=cfg(),label=document.createElement('label'),box=document.createElement('input'),body=document.createElement('div'),top=document.createElement('div'),text=document.createElement('div'),role=document.createElement('span');
     label.className='smsg';box.type='checkbox';box.checked=true;box.dataset.messageId=m.id;body.className='mbody';top.className='mtop';text.className='mtx';
     role.className=m.role==='user'?'role':'role a';role.textContent=Settings.role(v,m.role==='user'?'user':'assistant');top.append(role);
     for(const [n,key] of [[(m.segments||[]).filter(s=>s.kind==='card').length,'count.cards'],[(m.images||[]).length,'count.images'],[(m.attachments||[]).length,'count.attachments']])if(n){const b=document.createElement('span');b.className='bdg';b.textContent=t(key,n);top.append(b);}
     if(m.createTime){const t=document.createElement('span');t.className='time';t.textContent=clock(m.createTime);top.append(t);}
-    text.textContent=(m.staticMd||m.md||m.summary||'').replace(/\u0000[^\u0000]*\u0000/g,'').replace(/\*\*|^#{1,6}\s+|^>\s?/gm,'').replace(/\s+/g,' ').trim().slice(0,600);
+    text.textContent=words(words(m.staticMd||m.md||m.summary||'')).replace(/\u0000[^\u0000]*\u0000/g,'').replace(/\*\*|^#{1,6}\s+|^>\s?/gm,'').replace(/\s+/g,' ').trim().slice(0,600);
     body.append(top,text);label.append(box,body);return label;}
   // The sidebar's two views: the message list, and the settings (the toolbar panel's, in place).
   function showView(view){const set=view==='settings';$('listView').hidden=set;$('setView').hidden=!set;$('back').hidden=!set;$('logo').hidden=set;$('reload').hidden=set;$('gear').hidden=set;$('sbTitle').textContent=set?t('side.settings'):t('side.title');
@@ -967,7 +1077,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     commands:()=>send({type:'commands:get'}).then(r=>r.commands)});
   UI.attachTips(ui,$('sb'));
   // Status lines that end an export with problems are marked; with the sidebar closed they show above the buttons.
-  let lastError='',lastWarn='';function fail(message){lastError=message;$('status').textContent=message;}
+  let lastError='',lastWarn='';function fail(message){lastError=message===t('status.stopped')?'':message;$('status').textContent=message;}
   new MutationObserver(()=>{const text=$('status').textContent;$('stx').className='stx'+(text&&text===lastError?' err':text&&(text===lastWarn||text.includes('⚠'))?' warn':'');if(host.hidden&&resident&&text&&text!==quietStatus)toast(text,busyFlag);}).observe($('status'),{childList:true,characterData:true,subtree:true});
 
   // The two split buttons beside ChatGPT's input box. Fixed to the window (not inside ChatGPT's
@@ -1042,13 +1152,15 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // nothing above it moves.
   function fileLine(){const v=cfg(),k=v.exportKind,obs=k==='obsidian',n=state?fileCount(chosen()):0,big=k==='html'&&v.htmlForm==='single'&&n>Settings.bigHtmlFiles;
     $('useFolder').hidden=!big;$('useFolder').title=big?t('side.htmlBigTip',n):'';
-    $('fname').textContent=big?'':k==='pdf'?t('side.pdfName'):obs?(state?`${v.obsidianFolder||'Obsidian'} / ${filename('md')}`:''):state?filename(extOf(k)):'';}
+    $('fname').textContent=big?'':k==='pdf'?t('side.pdfName'):obs?(state?`${(!Settings.incognito&&v.obsidianFolder)||'Obsidian'} / ${filename('md')}`:''):state?filename(extOf(k)):'';}
   settings.onChange(syncSettings);
   // Another language: the sidebar and the buttons are drawn again (after an export in progress),
   // and the chat is read again when the sidebar was open.
   let relocalizing=false;
   function relocalize(){if(relocalizing||busyFlag||!host.isConnected||I18n.setLocale(cfg().language)===shown)return;relocalizing=true;
-    const open=!host.hidden,view=$('setView').hidden?'list':'settings';host.remove();dockHost.remove();globalThis.__fastTextPanel=null;mount({language:cfg().language,open,view});}
+    const open=!host.hidden,view=$('setView').hidden?'list':'settings';
+    // The old settings are taken down first: their timer and listeners went on in the removed sidebar.
+    try{panelSettings.destroy();}catch{}host.remove();dockHost.remove();globalThis.__fastTextPanel=null;mount({language:cfg().language,open,view});}
   settings.onChange((v,changed)=>{if(changed.includes('language'))relocalize();});
 
   // Reads the chat if the sidebar has not, or if it changed since; waits for a read or export in progress.
@@ -1074,7 +1186,9 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // read the new chat once (a failed read is not retried until the chat changes again).
   const watch=setInterval(()=>{if(!host.isConnected)return clearInterval(watch);theme();placeDock();if(host.hidden||busyFlag||route()===readRoute||streaming())return;load();},800);
   addEventListener('resize',placeDock);
-  $('stop').onclick=()=>controller?.abort();document.addEventListener('keydown',e=>{if(e.key==='Escape'&&busyFlag&&host.isConnected)controller?.abort();});
+  // The reason is what the status line says; without one it was the browser's own "signal is aborted without reason".
+  const halt=()=>controller?.abort(new DOMException(t('status.stopped'),'AbortError'));
+  $('stop').onclick=halt;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&busyFlag&&host.isConnected)halt();});
 
   // A link from an export, 「回到 ChatGPT 原对话看这个原生演示」: the chat's address with
   // #cx-anim=<message id>~<kind>, and ~<n> for the n-th (from 0) animation of that kind in the message

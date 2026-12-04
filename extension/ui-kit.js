@@ -32,7 +32,7 @@
   const kindIcon={md:'file',zip:'archive',html:'code',pdf:'printer',obsidian:'gem'};
   // The words are looked up when the settings are drawn, in the language picked then.
   const TIPS={};
-  for(const k of ['saveAs','profile','prose','cards','htmlForm','map','share','fver','yaml','pending','ui','htmlManifest','shortcut','obs','ver','language','animAsk','animShot','animMiss','animWait'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
+  for(const k of ['saveAs','profile','prose','cards','htmlForm','map','share','fver','yaml','pending','ui','htmlManifest','shortcut','obs','ver','language','animAsk','animShot','animMiss','animWait','frameLimit'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
   // An ⓘ with help also opens the explanation page (help.html#<help>) on click or Enter.
   const info=(key,help)=>`<span class="info" tabindex="0" role="${help?'button':'img'}" aria-label="${esc(TIPS[key])}${help?esc(t('set.helpHint')):''}" data-tip="${esc(TIPS[key])}"${help?` data-help="${help}"`:''}>${icon('info')}</span>`;
   const onOff=(on,off)=>(v,ctx,own)=>own?t(on):t(off||'set.off');
@@ -55,10 +55,15 @@
     // ChatGPT animations: 导出原生演示时 is a title bar over the three it governs (indented, a line on the
     // left); 没人回答时 is a title bar of its own (it only counts while the card asks).
     {key:'anim',title:t('set.anim'),summary:v=>`${v.learningAsk?t('set.learningAsk.ask'):t('set.learningAsk.goShort')} · ${t(`set.learningLink.${v.learningLink}Short`)}`,rows:[
-      {key:'learningAsk',label:t('set.learningAsk'),tip:'animAsk',head:true,bool:true,control:'seg',options:[['on',t('set.learningAsk.ask')],['off',t('set.learningAsk.go')]]},
+      {key:'learningAsk',label:t('set.learningAsk'),tip:'animAsk',help:'learning-ask',head:true,bool:true,control:'seg',options:[['on',t('set.learningAsk.ask')],['off',t('set.learningAsk.go')]]},
       {key:'learningLink',label:t('set.learningLinkShort'),tip:'share',help:'learning-link',tree:true,control:'seg',options:[['share',t('set.learningLink.shareShort')],['locate',t('set.learningLink.locateShort')],['none',t('set.learningLink.noneShort')]]},
-      {key:'learningShot',label:t('set.learningShot'),tip:'animShot',tree:true,control:'seg',options:[['on',t('set.learningShot.on')],['off',t('set.learningShot.off')]]},
+      {key:'learningShot',label:t('set.learningShot'),tip:'animShot',help:'learning-shot',tree:true,control:'seg',options:[['on',t('set.learningShot.on')],['off',t('set.learningShot.off')]]},
       {key:'learningMiss',label:t('set.learningMiss'),tip:'animMiss',tree:true,dim:v=>v.learningShot==='off',control:'seg',options:[['placeholder',t('set.learningMiss.placeholder')],['name',t('set.learningMiss.name')]]},
+      // Asked twice before it goes on (confirm): the row's ⓘ and the question under it say the risk.
+      {key:'frameNoLimit',label:t('set.frameNoLimit'),tip:'frameLimit',help:'learning-shot',tree:true,dim:v=>v.learningShot==='off',value:(v,ctx)=>{if(v.frameNoLimit)return t('set.frameNoLimit.on');const u=S.frame.uses(ctx.frameTimes);
+        return u.resetAt?t('set.frameNoLimit.reset',u.left,S.frame.LIMIT,Math.max(1,Math.ceil((u.resetAt-Date.now())/60000))):t('set.frameNoLimit.left',u.left,S.frame.LIMIT);},
+        // One mark for each use, lit while it is left; none while there is no limit.
+        pips:(v,ctx)=>v.frameNoLimit?null:S.frame.uses(ctx.frameTimes).left,control:'switch',confirm:{text:t('set.frameNoLimit.confirm'),yes:t('set.frameNoLimit.yes'),no:t('set.frameNoLimit.no')}},
       {key:'learningWait',label:t('set.learningWait'),tip:'animWait',head:true,dim:v=>!v.learningAsk,control:'seg',options:[['8',t('set.learningWait.seconds',8)],['15',t('set.learningWait.seconds',15)],['never',t('set.learningWait.never')]]},
     ]},
     {key:'name',title:t('set.name'),summary:v=>`${S.fileNames[v.fileName]}${v.fileVersion?t('set.name.withVersion'):''}`,rows:[
@@ -75,8 +80,9 @@
       {key:'sources',label:t('set.sources'),tip:'pending',value:onOff('set.sources.on'),control:'switch'},
       {key:'roles',label:t('set.roles'),control:'roles'},
     ]},
-    {key:'obs',title:'Obsidian',summary:v=>v.obsidianFolder?t('set.obs.summary',v.obsidianFolder):t('set.obs.none'),rows:[
-      {key:'obsFolder',label:t('set.obsFolder'),tip:'obs',value:v=>v.obsidianFolder?`${v.obsidianFolder} /`:t('set.obsFolder.none'),chip:v=>!!v.obsidianFolder,control:'button',text:t('set.obsFolder.button')},
+    // In an incognito window the folder is that window's own and its name is not kept (settings.js).
+    {key:'obs',title:'Obsidian',summary:v=>S.incognito?t('set.obsFolder.incognito'):v.obsidianFolder?t('set.obs.summary',v.obsidianFolder):t('set.obs.none'),rows:[
+      {key:'obsFolder',label:t('set.obsFolder'),tip:'obs',value:v=>S.incognito?t('set.obsFolder.incognito'):v.obsidianFolder?`${v.obsidianFolder} /`:t('set.obsFolder.none'),chip:v=>!S.incognito&&!!v.obsidianFolder,control:'button',text:t('set.obsFolder.button')},
     ]},
     {key:'btns',title:t('set.btns'),summary:v=>v.dockShow?t('set.btns.shown',v.dockPos==='corner'?t('set.dockPos.corner'):t('set.dockPos.input')):t('set.btns.hidden'),rows:[
       {key:'dockShow',label:t('set.dockShow'),value:onOff('set.dockShow.on','set.dockShow.off'),control:'switch'},
@@ -115,7 +121,7 @@
   }
   function rowElement(doc,row,ctx){
     const el=doc.createElement('div');el.className=`xrow${row.dep?' dep':''}${row.head?' head':''}${row.tree?' tree':''}`;el.dataset.row=row.key;
-    el.innerHTML=`<div class="lab"><b>${esc(row.label)}${row.beta?' <span class="beta">Beta</span>':''}${row.tip?info(row.tip,row.help):''}</b>${row.value?`<span class="val${row.mono?' mono':''}${row.wrap?' wrap':''}"></span>`:''}</div>`;
+    el.innerHTML=`<div class="lab"><b>${esc(row.label)}${row.beta?' <span class="beta">Beta</span>':''}${row.tip?info(row.tip,row.help):''}</b>${row.value?`<span class="val${row.mono?' mono':''}${row.wrap?' wrap':''}"></span>`:''}${row.pips?`<span class="pips" aria-hidden="true">${'<i></i>'.repeat(S.frame.LIMIT)}</span>`:''}</div>`;
     el.append(control(doc,row,ctx));return el;
   }
 
@@ -126,7 +132,11 @@
   function mountSettings(container,store,ctx={},{open=[],save=true}={}){
     const doc=container.ownerDocument,c={example:v=>exampleName(v),...ctx},rows=new Map(),heads=[];
     const wrap=doc.createElement('div');wrap.className='xset';
-    const addRow=(row,parent)=>{const el=rowElement(doc,row,c);rows.set(row.key,{row,el});parent.append(el);};
+    // confirm: a switch that asks under its row before it goes on, and is not on until the answer.
+    const addRow=(row,parent)=>{const el=rowElement(doc,row,c);let conf=null;parent.append(el);
+      if(row.confirm){conf=doc.createElement('div');conf.className='xconf';conf.dataset.confirm=row.key;conf.hidden=true;conf.setAttribute('role','alertdialog');conf.setAttribute('aria-label',row.label);
+        conf.innerHTML=`<p>${icon('info')}<span>${esc(row.confirm.text)}</span></p><div class="acts"><button type="button" data-answer="no">${esc(row.confirm.no)}</button><button type="button" class="yes" data-answer="yes">${esc(row.confirm.yes)}</button></div>`;parent.append(conf);}
+      rows.set(row.key,{row,el,conf});};
     if(save){const sec=doc.createElement('div');sec.className='xsec';addRow(saveRow(),sec);wrap.append(sec);}
     const gh=doc.createElement('div');gh.className='xgh';gh.textContent=t('set.heading');wrap.append(gh);
     for(const g of groups()){
@@ -147,14 +157,21 @@
     open.forEach(k=>setOpen(k,true));
     wrap.addEventListener('click',e=>{const help=e.target.closest('[data-help]');if(help){c.help?.(help.dataset.help);return;}
       const head=e.target.closest('.acch');if(head){const k=head.parentElement.dataset.group;setOpen(k,!head.parentElement.classList.contains('open'));return;}
+      const answer=e.target.closest('.xconf button[data-answer]');if(answer){const conf=answer.closest('.xconf');conf.hidden=true;
+        if(answer.dataset.answer==='yes')store.set({[conf.dataset.confirm]:true});rows.get(conf.dataset.confirm)?.el.querySelector('.tg')?.focus();return;}
       const b=e.target.closest('button.xlink');if(b)c.action?.(b.id,b);});
     wrap.addEventListener('keydown',e=>{const help=e.target.closest?.('[data-help]');if(help&&(e.key==='Enter'||e.key===' ')){e.preventDefault();c.help?.(help.dataset.help);return;}
       const head=e.target.closest?.('.acch');if(head&&(e.key==='Enter'||e.key===' ')){e.preventDefault();head.click();}});
     wrap.addEventListener('change',e=>{const el=e.target;if(!el.id)return;
-      if(el.classList.contains('tg'))store.set({[el.id]:el.checked});
+      if(el.classList.contains('tg')){const conf=rows.get(el.id)?.conf;
+        if(conf&&el.checked){el.checked=false;conf.hidden=false;conf.querySelector('[data-answer="no"]').focus();return;}
+        if(conf)conf.hidden=true;store.set({[el.id]:el.checked});}
       else if(rows.get(el.id)?.row.bool)store.set({[el.id]:el.value==='on'});
       else if(el.id in S.defaults)store.set({[el.id]:el.id==='roleUser'||el.id==='roleAssistant'||el.id==='filePrefix'?el.value.trim()||S.defaults[el.id]:el.value});},true);
+    // A wait was shown when the row was last drawn: it is drawn once more when the wait is over, even if it was over before the first look.
+    let frameLive=false;
     function refresh(v=store.values){
+      frameLive=!!S.frame.uses(c.frameTimes).resetAt;
       for(const {row,el} of rows.values()){
         const input=el.querySelector(`#${row.key}`);
         if(row.control==='switch'){input.checked=!!v[row.key];input.setAttribute('aria-checked',String(!!v[row.key]));}
@@ -163,12 +180,22 @@
         else if(row.control==='roles')for(const k of ['roleUser','roleAssistant']){const i=el.querySelector('#'+k);if(container.getRootNode().activeElement!==i)i.value=v[k];}
         const val=el.querySelector('.val');if(val&&row.value){val.textContent=row.value(v,c,v[row.key]);if(row.chip)val.classList.toggle('chip',!!row.chip(v));}
         el.classList.toggle('dim',!!row.dim?.(v));el.hidden=!!row.hidden?.(v);
+        const conf=rows.get(row.key).conf;if(conf&&(v[row.key]||row.dim?.(v)))conf.hidden=true;
+        const pips=el.querySelector('.pips');if(pips){const n=row.pips(v,c);pips.hidden=n==null;[...pips.children].forEach((x,i)=>x.classList.toggle('on',i<n));}
         for(const i of el.querySelectorAll('input,select,.seg2 button'))i.disabled=!!row.dim?.(v);
       }
       for(const {g,acc} of heads)acc.querySelector('.acch .val').textContent=g.summary(v);
     }
     refresh();const off=store.onChange(v=>refresh(v));
-    return {el:wrap,refresh,setOpen,destroy:()=>{off();doc.removeEventListener('visibilitychange',shown);wrap.remove();}};
+    // The uses of the pictures taken without scrolling (S.frame): read now, when another tab uses
+    // one, and looked at again every 15 seconds while some are counted (the minutes left go down),
+    // once more when they are back, and then no more: the old times stay stored until the next use.
+    const frameArea=(()=>{try{return root.chrome?.storage?.local||null;}catch{return null;}})(),frameEvents=(()=>{try{return root.chrome?.storage?.onChanged||null;}catch{return null;}})();
+    const onFrame=(changes,area)=>{if(area==='local'&&changes?.[S.frame.KEY]){c.frameTimes=changes[S.frame.KEY].newValue||[];refresh();}};
+    if(frameArea)Promise.resolve().then(()=>frameArea.get(S.frame.KEY)).then(got=>{c.frameTimes=got?.[S.frame.KEY]||[];refresh();},()=>{});
+    try{frameEvents?.addListener(onFrame);}catch{}
+    const frameTick=setInterval(()=>{if(frameLive||S.frame.uses(c.frameTimes).resetAt)refresh();},15000);
+    return {el:wrap,refresh,setOpen,destroy:()=>{off();clearInterval(frameTick);try{frameEvents?.removeListener?.(onFrame);}catch{}doc.removeEventListener('visibilitychange',shown);wrap.remove();}};
   }
   function exampleName(v){const ext={md:'md',zip:'zip',html:v.htmlForm==='single'?'html':'html.zip',pdf:'pdf',obsidian:'md'}[v.exportKind];return `${S.fileBase(v,{title:t('set.exampleTitle')})}.${ext}`;}
 
@@ -270,6 +297,16 @@
 .cx .xlink:hover{background:color-mix(in srgb,var(--pri) 10%,transparent)}
 .cx .beta{font-size:10px;font-weight:800;letter-spacing:.03em;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--warn) 22%,var(--surface));color:#9a6500;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);line-height:15px}
 .cx.dark .beta{color:#ffcf6b}
+.cx .xrow .lab>span.pips{display:flex;gap:3px;margin-top:5px;overflow:visible}
+.cx .pips i{width:16px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--text) 16%,transparent)}
+.cx .pips i.on{background:var(--pri)}
+.cx .xconf{margin:2px 8px 8px 16px;padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.55;background:color-mix(in srgb,var(--warn) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--warn) 50%,transparent)}
+.cx .xconf p{margin:0 0 8px;display:flex;gap:7px;align-items:flex-start}
+.cx .xconf p .ic{width:15px;height:15px;margin-top:2px;color:color-mix(in srgb,var(--warn) 70%,var(--text))}
+.cx .xconf .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.cx .xconf button{border:1px solid color-mix(in srgb,var(--text) 22%,transparent);background:var(--surface);border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:600}
+.cx .xconf button.yes{border-color:color-mix(in srgb,var(--err) 60%,transparent);color:var(--err)}
+.cx .xconf button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 .cx .info{cursor:help;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;color:var(--muted)}
 .cx .info .ic{width:14px;height:14px}
 .cx .info:hover,.cx .info:focus-visible{color:var(--pri);outline:none}
@@ -318,13 +355,14 @@
 #stop .ic{width:12px;height:12px}
 #stop:disabled{display:none}
 .sbrow{display:flex;align-items:center;gap:8px}
-#count{font-size:12px;color:var(--muted);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#count{font-size:12px;color:var(--muted);flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #kind{width:112px;flex:none;font-size:12.5px;border:1px solid color-mix(in srgb,var(--text) 30%,transparent);border-radius:6px;background:transparent;color:var(--text);padding:6px 2px}
 #kind option{background:var(--surface)}
 #export{border:0;background:var(--pri);color:var(--onpri);border-radius:999px;padding:9px 16px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 #export:hover{filter:brightness(1.06)}
 #export:disabled,#kind:disabled{opacity:.5;cursor:default}
-#exportPill{width:124px;flex:none}
+/* Gives its width to the count (已选 14 / 14 was cut off), down to 96px. */
+#exportPill{flex:0 1000 124px;min-width:96px}#exportPill.two{min-width:112px}
 #exportPill>#export{flex:1;justify-content:center;padding-left:10px;padding-right:10px}
 #exportPill>.oopen{padding-left:10px;padding-right:12px}
 #exportPill.tight>.oopen span{display:none}

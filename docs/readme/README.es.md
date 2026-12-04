@@ -32,18 +32,22 @@
 
 <p align="center">
   <a href="#instalación">Instalación</a> ·
-  <a href="#qué-obtienes">Qué obtienes</a> ·
   <a href="#primeros-pasos">Primeros pasos</a> ·
+  <a href="#funciones">Funciones</a> ·
+  <a href="#ajustes">Ajustes</a> ·
   <a href="#preguntas-frecuentes">Preguntas frecuentes</a> ·
   <a href="../../PRIVACY.md">Privacidad</a> ·
-  <a href="#comentarios">Comentarios</a>
+  <a href="#comentarios-y-contribuciones">Comentarios</a>
 </p>
 
 <p align="center">
   <img src="../images/sidebar.png" width="860" alt="La barra lateral de exportación abierta junto a una conversación de ChatGPT, con todos los mensajes marcados y Página HTML como formato">
 </p>
 
-> Las capturas muestran la interfaz en inglés; la extensión sigue el idioma de tu navegador.
+> Las animaciones y capturas muestran la interfaz en inglés; la extensión sigue el idioma de tu navegador.
+
+> [!NOTE]
+> **Novedades de la 1.4.0:** las imágenes de las demos nativas de ChatGPT se toman primero sin desplazar tu chat, la extensión funciona en ventanas de incógnito y los tramos de las barras apiladas de las tarjetas quedan uno junto a otro, como en ChatGPT ([#15](https://github.com/letheli710/chat-intelligent-ui-exporter/issues/15)). Consulta las [notas de la versión](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.4.0).
 
 ## Por qué existe
 
@@ -51,11 +55,86 @@ Las respuestas de ChatGPT ya no son solo texto. Tienen tablas, fórmulas, imáge
 
 Esta extensión lee la conversación igual que la página de ChatGPT y la guarda completa:
 
-- **No se pierde nada.** El texto sigue siendo editable, las imágenes y archivos originales se descargan, y cada tarjeta se guarda como imagen *y* como texto, así que se puede buscar.
-- **Las tarjetas siguen funcionando.** En la exportación HTML vuelven a ejecutarse: cambia de pestaña, mueve el deslizador y mira cómo cambian los números.
-- **Privada desde el diseño.** Sin servidor, sin cuenta, sin analítica, sin llamadas a IA. Consulta [PRIVACY.md](../../PRIVACY.md) (en inglés y chino).
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <b>No se pierde nada</b><br><br>
+      El texto sigue siendo editable, las imágenes y archivos originales se descargan, y cada tarjeta se guarda como imagen <i>y</i> como texto, así que se puede buscar.
+    </td>
+    <td width="33%" valign="top">
+      <b>Las tarjetas siguen funcionando</b><br><br>
+      En la exportación HTML vuelven a ejecutarse: cambia de pestaña, mueve el deslizador y mira cómo cambian los números.
+    </td>
+    <td width="33%" valign="top">
+      <b>Privada desde el diseño</b><br><br>
+      Sin servidor, sin cuenta, sin analítica, sin llamadas a IA. Consulta <a href="../../PRIVACY.md">PRIVACY.md</a> (en inglés y chino).
+    </td>
+  </tr>
+</table>
 
-## Qué obtienes
+## Instalación
+
+**[Añádela desde Chrome Web Store](https://chromewebstore.google.com/detail/ihafokdfebfimnngnbkcafbpajkkloef)** y abre una conversación en [chatgpt.com](https://chatgpt.com). Aparecen dos botones junto al cuadro de texto.
+
+La versión de la tienda se actualiza tras la revisión de Google, así que puede ir unos días por detrás de la versión más reciente publicada aquí.
+
+<details>
+<summary><b>Instalar desde GitHub</b></summary>
+<br>
+
+1. Descarga `chat-intelligent-ui-exporter-<version>.zip` de la [última versión](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/latest) y descomprímelo. (O descarga este repositorio y usa su carpeta `extension`.)
+2. Abre `chrome://extensions` y activa el **Modo de desarrollador** (arriba a la derecha).
+3. Pulsa **Cargar descomprimida** y elige la carpeta descomprimida.
+
+</details>
+
+**Navegadores.** Hecha para **Google Chrome** y probada en él. **Microsoft Edge**, **Brave**, **Opera** y **Vivaldi** están basados en Chromium y admiten extensiones Manifest V3, así que debería funcionar también en ellos, pero no están probados. Firefox y Safari no son compatibles.
+
+## Primeros pasos
+
+Abre una conversación en [chatgpt.com](https://chatgpt.com). Aparecen dos botones a la derecha del cuadro de texto: **Seleccionar** (el icono de lista) arriba y **Exportar** abajo, que muestra el icono del formato actual. Cada uno tiene una pequeña flecha que abre su menú.
+
+<p align="center">
+  <img src="../images/buttons.png" width="680" alt="Los dos botones a la derecha del cuadro de texto de ChatGPT: Seleccionar arriba, Exportar abajo, cada uno con una flecha para su menú">
+</p>
+
+### Exportar todo el chat
+
+1. **Elige primero el formato.** Pulsa la flecha junto a **Exportar** y elige Markdown solo texto, Paquete Markdown, Página HTML, PDF u Obsidian. La elección se recuerda y el botón muestra su icono.
+2. **Pulsa Exportar.** El chat se exporta enseguida en ese formato: todos los mensajes, salvo que hayas marcado solo algunos (ver más abajo). Si nunca elegiste un formato, se usa el Paquete Markdown (`.zip`).
+
+<p align="center">
+  <img src="../images/export-html.gif" width="860" alt="Se pulsa la flecha junto a Exportar, se elige Página HTML y luego se pulsa Exportar; un mensaje indica que el HTML se exportó">
+</p>
+
+### Exportar solo algunos mensajes
+
+1. Pulsa **Seleccionar** (o <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). La barra lateral se abre con todos los mensajes marcados.
+2. Desmarca lo que no quieras. Los botones de arriba (Todos / Solo preguntas / Solo respuestas) marcan todos los mensajes, solo tus preguntas o solo las respuestas.
+3. Pulsa **Exportar** al pie de la barra lateral. El menú de formato también está ahí.
+
+Para elegir rápido sin la barra lateral, usa la flecha junto a **Seleccionar**: *Todos los mensajes*, *Solo preguntas* o *Solo respuestas*. Después pulsa **Exportar** junto al cuadro de texto.
+
+<p align="center">
+  <img src="../images/export-flow.gif" width="860" alt="Se pulsa Seleccionar, se desmarcan dos mensajes en la barra lateral y luego se pulsa Exportar con Página HTML elegida">
+</p>
+
+### Desde la barra de herramientas
+
+<img src="../images/popup.png" width="300" align="right" alt="El panel de la barra de herramientas: el chat actual, su formato de exportación y el botón Exportar HTML, con los ajustes debajo">
+
+Pulsa el icono de la extensión en la barra de herramientas de Chrome. El panel muestra el chat en el que estás, su formato y un botón **Exportar**, además de **Seleccionar mensajes…**, que abre la barra lateral. Los ajustes están debajo.
+
+<br clear="right">
+
+### Adónde va el archivo
+
+- Los archivos van a tu carpeta de **Descargas**. Para elegir una carpeta cada vez, activa **Elegir dónde guardar en cada exportación** (arriba del todo en el panel de la barra de herramientas y en los ajustes).
+- **Obsidian:** elige *Obsidian* en el menú de formato. La primera vez se abre una página donde eliges tu carpeta de notas (Chrome pide permiso una vez). Después, **Guardar** escribe la nota en esa carpeta y **Abrir** la abre en Obsidian. La carpeta se cambia en *Ajustes → Obsidian → Carpeta de notas*.
+
+## Funciones
+
+### Formatos de exportación
 
 | Formato | Archivo | Ideal para |
 | --- | --- | --- |
@@ -63,21 +142,30 @@ Esta extensión lee la conversación igual que la página de ChatGPT y la guarda
 | **Paquete Markdown** | `.zip` | Conservarlo todo: Markdown más imágenes originales, imágenes de tarjetas y archivos adjuntos o generados. |
 | **Página HTML** | `.html` (o `.html.zip`) | Leer y compartir. Se parece a ChatGPT y las tarjetas son interactivas. |
 | **PDF (imprimir)** | desde el diálogo de impresión | Imprimir y entregar. Texto real que se puede seleccionar y buscar, en A4. |
-| **Obsidian** | una nota en tu bóveda | Guarda en la carpeta que elijas y abre la nota. |
+| **Obsidian** | una nota, con `assets/` y `files/`, en tu bóveda | Guardar los chats en Obsidian. El mismo contenido que el Paquete Markdown, guardado directamente en la carpeta de notas que elijas. |
 
-Puedes exportar la conversación entera o solo los mensajes que marques, tanto de chats guardados (`/c/…`) como de enlaces compartidos (`/share/…`). Las conversaciones largas suelen tardar alrededor de un segundo, aunque la pestaña esté en segundo plano.
+**Cómo es la nota de Obsidian.** Es Markdown que Obsidian lee de forma nativa: propiedades arriba (título, fuente, hora y modelo), la mayoría de las tarjetas como imagen seguida de su texto en un callout plegado (`> [!note]-`), y las imágenes junto a la nota en `assets/`. El HTML que ChatGPT escribe dentro de una respuesta, como un bloque `<details>` o un pequeño dibujo `<svg>`, depende del ajuste **Pensado para**. Con *Obsidian*, se mantiene en el Markdown como HTML, así que Obsidian lo muestra funcionando: el bloque se abre y se cierra, el dibujo aparece. Con *Genérico* (el predeterminado), se muestra como texto, igual que en ChatGPT, así que el archivo se lee igual en cualquier app. Consulta [Markdown genérico u Obsidian](../export-formats.md#generic-or-obsidian-markdown) (en inglés).
+
+Puedes exportar la conversación entera o solo los mensajes que marques, tanto de chats guardados (`/c/…`) como de enlaces compartidos (`/share/…`). Las conversaciones largas suelen tardar alrededor de un segundo, aunque la pestaña esté en segundo plano. Los detalles de cada formato están en [docs/export-formats.md](../export-formats.md) (en inglés).
 
 ### Tarjetas de Intelligent UI, guardadas de dos maneras
+
+**¿Qué es Intelligent UI?** Cada vez más respuestas de ChatGPT incluyen una tarjeta interactiva en lugar de texto simple: un presupuesto que ajustas con botones y un deslizador, un gráfico con pestañas, un cuestionario, una lista de lugares. Estas tarjetas son pequeños programas que ChatGPT ejecuta dentro de la respuesta. Al copiar la respuesta se pierden, y la exportación de datos de ChatGPT solo tiene sus datos sin procesar. Esta extensión conserva cada tarjeta por completo, de dos maneras:
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <b>Página HTML: la tarjeta sigue funcionando</b><br><br>
-      <img src="../images/html-export.png" alt="Una página HTML exportada con la tarjeta de presupuesto de un viaje a Kioto: selector de nivel, deslizador de días y tabla de costes">
+      <i>1. En ChatGPT, elige Página HTML y pulsa Exportar.</i><br>
+      <img src="../images/export-html.gif" alt="En ChatGPT: se elige Página HTML en el menú junto a Exportar y luego se pulsa Exportar"><br><br>
+      <i>2. Abre el archivo <code>.html</code> exportado en Chrome, sin conexión. La tarjeta vuelve a funcionar: Budget / Comfort / Luxury y el deslizador de días cambian los totales.</i><br>
+      <img src="../images/html-card.gif" alt="El archivo HTML exportado abierto en Chrome: al cambiar entre Budget, Comfort y Luxury y mover el deslizador de días, cambian los totales">
     </td>
     <td width="50%" valign="top">
       <b>Markdown: una imagen y texto que se puede buscar</b><br><br>
-      <img src="../images/markdown-card.png" alt="La tarjeta dibujada como imagen para la exportación Markdown">
+      <i>La imagen de la tarjeta <code>assets/card-a2-1.png</code> del Paquete Markdown. Es una imagen fija del estado predeterminado de la tarjeta: no se puede pulsar nada en ella.</i><br>
+      <img src="../images/markdown-card.png" alt="La tarjeta dibujada como imagen fija para la exportación Markdown"><br><br>
+      <i>En <code>conversation.md</code>, la imagen va seguida del texto de la tarjeta en un callout plegado, para que puedas buscarlo y copiarlo:</i>
 <pre lang="markdown">![Tarjeta interactiva](assets/card-a2-1.png)
 
 &gt; [!note]- Texto de la tarjeta
@@ -90,36 +178,42 @@ Puedes exportar la conversación entera o solo los mensajes que marques, tanto d
   </tr>
 </table>
 
-El texto que una tarjeta solo muestra en otro estado (otra pestaña, una sección abierta) aparece en *Contenido de la tarjeta en otros estados*, así que nada queda escondido tras un clic. Los detalles de cada formato están en [docs/export-formats.md](../export-formats.md) (en inglés).
+- El texto que una tarjeta solo muestra en otro estado (otra pestaña, una sección abierta) aparece en *Contenido de la tarjeta en otros estados*, así que nada queda escondido tras un clic.
+- En la página HTML se pueden enviar los formularios de las tarjetas, las apps incrustadas siguen los controles de la tarjeta y los tramos de las barras apiladas quedan uno junto a otro, como en ChatGPT.
 
-## Instalación
+### Demos nativas de ChatGPT
 
-> [!NOTE]
-> La ficha en Chrome Web Store está en camino. Mientras tanto, carga la extensión desde este repositorio.
+Algunas respuestas de ChatGPT incluyen una demo nativa: una visualización interactiva ya hecha por OpenAI, como la ley de Ohm o la ley de Hooke. Solo funciona dentro de ChatGPT, así que la exportación guarda una **imagen** de ella, su **nombre** y un **enlace**.
 
-1. Descarga este repositorio ([**Code → Download ZIP**](https://github.com/letheli710/chat-intelligent-ui-exporter/archive/refs/heads/main.zip)) y descomprímelo, o haz `git clone`.
-2. Abre `chrome://extensions` y activa el **Modo de desarrollador** (arriba a la derecha).
-3. Pulsa **Cargar descomprimida** y elige la carpeta `extension`.
-4. Abre una conversación en [chatgpt.com](https://chatgpt.com). Aparecen dos botones junto al cuadro de texto.
-
-Hecha para Chrome. Otros navegadores Chromium con Manifest V3 (Edge, Brave) deberían funcionar, pero no están probados.
-
-## Primeros pasos
-
-<img src="../images/popup.png" width="300" align="right" alt="El panel de la barra de herramientas: el chat actual, su formato de exportación y el botón Exportar HTML, con los ajustes debajo">
-
-1. **Abre una conversación de ChatGPT.**
-2. **Pulsa el botón de exportar** junto al cuadro de texto, o el icono de la extensión en la barra de herramientas.
-3. **Elige un formato** en el menú de al lado. La elección se recuerda.
-4. ¿Solo una parte? Abre la **barra lateral** (el botón de lista, o <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>), marca los mensajes y pulsa **Exportar**.
-
-El archivo va a tu carpeta de Descargas (o donde elijas; ver *Ajustes*). Para Obsidian, eliges tu carpeta de notas una vez; después, **Guardar** escribe la nota y **Abrir** salta a ella.
-
-<br clear="right">
+**Imágenes, sin desplazar antes tu chat**
 
 <p align="center">
-  <img src="../images/buttons.png" width="680" alt="Los dos botones junto al cuadro de texto de ChatGPT: seleccionar mensajes y exportar">
+  <img src="../images/no-scroll.en.gif" width="640" alt="Izquierda: se carga una copia oculta del chat y las imágenes se toman allí mientras tu chat no se mueve. Derecha: el método de respaldo, que desplaza tu chat y luego vuelve">
 </p>
+
+- Las demos nativas que ya están en pantalla se toman directamente. Para las demás, la extensión carga una copia oculta del mismo chat dentro de la página y toma allí las imágenes, así que el chat que estás leyendo no se mueve.
+- Lo que así no se consigue se busca desplazando el chat, como antes, y el chat vuelve a donde estabas.
+- Por defecto, las imágenes sin desplazar están limitadas a 5 veces en 10 minutos. En las [preguntas frecuentes](#preguntas-frecuentes) se explica por qué y cómo cambiarlo.
+
+**Enlaces, después de preguntarte**
+
+<p align="center">
+  <img src="../images/ask-card.en.gif" width="640" alt="La pequeña tarjeta abajo a la derecha: Crear enlaces, No crear o esperar 8 segundos, Recordar mi elección y Omitir">
+</p>
+
+| Enlace | Quién puede abrirlo | Qué ve |
+| --- | --- | --- |
+| **Compartido** | Cualquiera que tenga el enlace | Solo esa demo nativa, no tu chat |
+| **En el chat** | Solo tú: con tu sesión de ChatGPT iniciada, en Chrome con esta extensión | La demo nativa en tu propio chat |
+| **Ninguno** | Sin enlace | — |
+
+- Por defecto, una pequeña tarjeta pregunta en cada exportación si crear enlaces compartidos. Si no respondes en 8 segundos después de que se encuentren las imágenes, no se crea ningún enlace compartido y las demos nativas enlazan a su lugar en tu chat.
+- Los enlaces compartidos se crean en tu propia cuenta de ChatGPT. Puedes eliminarlos en ChatGPT, en Configuración → Controles de datos → Enlaces compartidos.
+- Si encontrar las imágenes tarda más de 2 segundos, puedes pulsar **Omitir**. Una imagen que no se puede tomar se convierte en un marcador con el nombre de la demo nativa.
+
+### Ventanas de incógnito
+
+La exportación, el panel de la barra de herramientas, los ajustes y **Guardar en Obsidian** también funcionan en ventanas de incógnito. Antes, activa **Permitir en incógnito** en los detalles de la extensión. Cuando se cierran todas las ventanas de incógnito, hay que volver a elegir la carpeta de Obsidian.
 
 ## Cómo funciona
 
@@ -129,13 +223,14 @@ flowchart LR
     B -->|"Markdown · ZIP · HTML · PDF · Obsidian"| C[("Tu ordenador")]
 ```
 
-- La extensión pide la conversación al propio sitio de ChatGPT, con la sesión que tu navegador ya tiene. No desplaza la página ni hace capturas de ella.
+- La extensión pide la conversación al propio sitio de ChatGPT, con la sesión que tu navegador ya tiene. Leer el chat no desplaza la página.
 - Las tarjetas se dibujan ejecutando su programa en una página aislada (sandbox) dentro de la extensión, así que la imagen coincide con lo que muestra ChatGPT.
+- Las demos nativas de ChatGPT solo funcionan en la página de ChatGPT, así que sus imágenes se copian de allí, como se describe [más arriba](#demos-nativas-de-chatgpt).
 - Nada va a un servidor nuestro, porque no lo hay.
 
 ## Ajustes
 
-Ábrelos desde el engranaje de la barra lateral, el panel de la barra de herramientas o la página de opciones de la extensión. El ⓘ junto a cada ajuste lo explica; algunos abren una página con ejemplos.
+Ábrelos desde el engranaje de la barra lateral, el panel de la barra de herramientas o la página de opciones de la extensión. El ⓘ junto a cada ajuste lo explica; algunos abren una página con ejemplos y pequeñas animaciones.
 
 <details>
 <summary><b>Ver la página de ajustes</b></summary>
@@ -150,7 +245,7 @@ flowchart LR
 | **Formato del nombre** | Título, título y fecha, fecha y título, o un prefijo propio. |
 | **Contenido Markdown** | Propiedades de Obsidian (título, fuente, hora, modelo), hora de los mensajes, nombres de los roles. |
 | **Tarjetas con imágenes como HTML** (Beta) | Escribe las tarjetas de lista con imagen y texto como HTML lado a lado en vez de tabla. |
-| **Demos nativas de ChatGPT**: preguntar cada vez o exportar directamente; enlace (Compartido / En el chat / Ninguno); imágenes; sin imagen, marcador o solo el nombre | Las demos nativas de ChatGPT solo funcionan dentro de ChatGPT, así que se exportan como imagen con un enlace debajo: un enlace compartido creado en tu ChatGPT, el lugar en tu propio chat (solo tú puedes abrirlo) o ninguno. Por defecto una tarjeta pregunta cada vez; si nadie responde en 8 segundos, no se crea ningún enlace compartido. Una imagen que no se puede tomar se convierte en un marcador con el nombre de la demo nativa. [Más](../export-formats.md#markdown-package) |
+| **Demos nativas de ChatGPT** | Preguntar cada vez o exportar directamente; cuánto espera la tarjeta; el enlace (Compartido / En el chat / Ninguno); imágenes; marcador o solo el nombre; imágenes sin desplazar, sin límite. Consulta [Demos nativas de ChatGPT](#demos-nativas-de-chatgpt). |
 | **Elegir dónde guardar en cada exportación** | Pregunta la carpeta cada vez en lugar de usar Descargas. |
 | **Idioma** | Sigue a tu navegador, o elige uno de 10 idiomas. |
 
@@ -160,7 +255,7 @@ La extensión nunca envía tus conversaciones a ningún sitio. La política comp
 
 | Permiso | Para qué |
 | --- | --- |
-| `chatgpt.com`, `chat.openai.com` | Mostrar los botones y leer la conversación que estás viendo. |
+| `chatgpt.com`, `chat.openai.com` | Mostrar los botones, leer la conversación que estás viendo y, solo cuando tú lo eliges, crear enlaces compartidos para las demos nativas. |
 | `images.openai.com` | Descargar las imágenes de los resultados de búsqueda, sin cookies. |
 | `scripting` | Añadir el panel a las pestañas de ChatGPT que ya estaban abiertas al instalar o actualizar la extensión. |
 | `downloads` | Guardar el archivo exportado. |
@@ -208,9 +303,23 @@ Sí. Chats guardados y enlaces compartidos, con cualquier plan. Para tus propios
 </details>
 
 <details>
+<summary><b>¿Por qué las imágenes de las demos nativas a veces se obtienen sin desplazar el chat y otras veces desplazándolo?</b></summary>
+
+Las demos nativas de ChatGPT que no están en pantalla se copian primero desde una copia oculta del mismo chat, cargada dentro de la página, así que tu chat no se mueve. Para ChatGPT es como si tu navegador abriera ese chat una vez más. La extensión lo hace, de forma predeterminada, como máximo 5 veces en 10 minutos, contando todas tus pestañas (una ventana normal y otra de incógnito que exporten a la vez pueden superarlo); después busca las imágenes como antes, desplazando el chat, que es más lento y necesita la pestaña en primer plano. La exportación es la misma en los dos casos.
+
+Este límite es una precaución de la propia extensión, no una cuota de OpenAI. No hay pruebas de que abrir muchos chats en poco tiempo haga que una cuenta sea ralentizada, limitada o cerrada, ni pruebas de que no lo haga. Los dos números están en `extension/settings.js` (`FRAME_LIMIT`, `FRAME_WINDOW`). Si los subes en tu propia copia, el riesgo es tuyo. El límite también se puede quitar en los ajustes («Imágenes sin desplazar, sin límite», desactivado de forma predeterminada). Los ajustes preguntan otra vez antes de activarlo, y el riesgo es igualmente tuyo.
+</details>
+
+<details>
+<summary><b>Algunas demos nativas no tienen imagen, solo su nombre.</b></summary>
+
+Mantén la pestaña de ChatGPT en primer plano mientras exportas. En una pestaña en segundo plano solo se pueden tomar las demos nativas que ya están dibujadas en la página. Una demo nativa que aun así no se puede tomar, o que omitiste, recibe un marcador con su nombre, o solo su nombre si pones **Sin imagen** en *Solo el nombre*.
+</details>
+
+<details>
 <summary><b>¿Se envía algo a OpenAI o a ti?</b></summary>
 
-La extensión solo habla con el sitio de ChatGPT para leer la conversación que pediste exportar, igual que hace la propia página. No se envía nada al desarrollador. El enlace *Informar de un problema* abre un formulario de Google, y no se envía nada si no lo envías tú.
+La extensión solo habla con el sitio de ChatGPT para leer la conversación que pediste exportar, igual que hace la propia página, y para crear enlaces compartidos para las demos nativas cuando tú lo eliges. No se envía nada al desarrollador. El enlace *Informar de un problema* abre un formulario de Google con tu versión, idioma, Chrome y sistema ya rellenados (Google los recibe al abrirlo); el desarrollador solo recibe lo que escribas si lo envías tú y, si has iniciado sesión en Google, Google puede guardar un borrador antes.
 </details>
 
 ## Documentación
@@ -219,9 +328,10 @@ La extensión solo habla con el sitio de ChatGPT para leer la conversación que 
 - [Qué elimina la exportación HTML y por qué](../html-filter.md) (en inglés)
 - [Política de privacidad](../../PRIVACY.md) (en inglés y chino)
 - [Guía de desarrollo](../DEVELOPMENT.md) (en inglés): compilación, pruebas y comprobaciones, cómo se hacen las capturas de arriba.
+- [Notas de las versiones](https://github.com/letheli710/chat-intelligent-ui-exporter/releases)
 - [Avisos de terceros](../../extension/THIRD_PARTY_NOTICES.md)
 
-## Comentarios
+## Comentarios y contribuciones
 
 - ¿Algo falla o podría ir mejor? Usa **Informar de un problema** al pie del panel de la barra de herramientas. Abre un [formulario breve](https://docs.google.com/forms/d/e/1FAIpQLSemj8AaDckqB2NJ_tsb3VW2jG1AxM-NIrmKJMom8IXtjUYgaQ/viewform) con tu versión y navegador ya rellenados.
 - ¿Prefieres GitHub? [Abre un issue](https://github.com/letheli710/chat-intelligent-ui-exporter/issues). Por favor, no adjuntes conversaciones reales, archivos HAR ni cookies.
@@ -229,7 +339,9 @@ La extensión solo habla con el sitio de ChatGPT para leer la conversación que 
 
 ## Agradecimientos
 
-Hecha con [marked](https://github.com/markedjs/marked) (Markdown a HTML), [JSZip](https://stuk.github.io/jszip/) (archivos comprimidos) y [Lucide](https://lucide.dev) (iconos de las tarjetas). El cálculo de las vallas de código y la extracción de anotaciones KaTeX se basan en [otaliptus/chatgpt-markdown-exporter](https://github.com/otaliptus/chatgpt-markdown-exporter). Las licencias están en [extension/licenses](../../extension/licenses).
+**Colaboradores.** Gracias a [@cancel-cloud](https://github.com/cancel-cloud) por informar del problema de las barras apiladas en las tarjetas y corregirlo ([#15](https://github.com/letheli710/chat-intelligent-ui-exporter/issues/15), [#16](https://github.com/letheli710/chat-intelligent-ui-exporter/pull/16)), y a todas las personas que informaron de un problema o intentaron una solución.
+
+**Código abierto.** Hecha con [marked](https://github.com/markedjs/marked) (Markdown a HTML), [JSZip](https://stuk.github.io/jszip/) (archivos comprimidos) y [Lucide](https://lucide.dev) (iconos de las tarjetas). El cálculo de las vallas de código y la extracción de anotaciones KaTeX se basan en [otaliptus/chatgpt-markdown-exporter](https://github.com/otaliptus/chatgpt-markdown-exporter). Las licencias están en [extension/licenses](../../extension/licenses).
 
 ## Licencia
 

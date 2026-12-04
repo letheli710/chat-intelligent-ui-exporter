@@ -1,7 +1,7 @@
 // Components ChatGPT may add after this renderer was written. Their words must reach the
 // Markdown, the card image and the HTML export, and the export must say which ones it did not know.
 // (Simulated on the real quiz card of 2026-11-24: radio renamed, or its text moved into a prop.)
-const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');require('../scripts/i18n-env.cjs');
+const {test}=require('./private-fixtures.cjs');const assert=require('node:assert/strict');const vm=require('node:vm');require('../scripts/i18n-env.cjs');
 const render=require('../extension/dil-render');
 const exec=(code,scope)=>vm.runInNewContext(code,{...scope},{timeout:1000});
 const card=(body,constants={},states='')=>({constants,code:`DIL.render(__dil.jsx(()=>{const C=DIL.useConstants();${states}return ${body}},{}))`});

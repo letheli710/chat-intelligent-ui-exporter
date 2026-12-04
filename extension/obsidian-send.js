@@ -125,7 +125,10 @@
   // tells the ChatGPT tab (which opens the note in Obsidian) and closes itself.
   // The folder's name goes into the shared settings (obsidianFolder), which the toolbar panel, the
   // settings tab and the sidebar show under Obsidian → 笔记文件夹.
-  const remember = name => {try {chrome.storage?.local?.get('obsidianFolder', v => {if (v?.obsidianFolder !== name) chrome.storage.local.set({obsidianFolder: name});});} catch {}};
+  // Not from an incognito window: the settings are one with the normal windows, whose own folder
+  // (another one, or none) would then be shown under this name, and the name would stay after the
+  // incognito windows are closed.
+  const remember = name => {try {if (chrome.extension?.inIncognitoContext) return;chrome.storage?.local?.get('obsidianFolder', v => {if (v?.obsidianFolder !== name) chrome.storage.local.set({obsidianFolder: name});});} catch {}};
   function boot(doc) {
     const $ = id => doc.getElementById(id), win = doc.defaultView, started = performance.now();
     // The shared look (ui-kit.js). Extension pages run no inline scripts, so it is added here.

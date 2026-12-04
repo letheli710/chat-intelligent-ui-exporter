@@ -318,7 +318,9 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
     for (let i = 1; i < cuts.length; i++) {
       const h = cuts[i] - cuts[i - 1], piece = doc.createElement('canvas');piece.width = img.naturalWidth;piece.height = h;
       piece.getContext('2d').drawImage(canvas, 0, cuts[i - 1], img.naturalWidth, h, 0, 0, img.naturalWidth, h);
-      const url = await new Promise(r => piece.toBlob(b => r(doc.defaultView.URL.createObjectURL(b)), 'image/png'));
+      // Synchronous encode, as for the cards (dil-render.js): toBlob() waits for browser idle time, about
+      // a second for each slice while the window is covered (an 81-page chat: 100 s instead of 10).
+      const url = piece.toDataURL('image/png');
       const part = doc.createElement('img');part.src = url;part.alt = t('pdf.slice', img.alt, i, cuts.length - 1);part.className = 'card-img card-slice';
       part.dataset.path = img.dataset.path;part.style.width = `${shown}px`;pieces.push(part);info.slices.push(h);
     }

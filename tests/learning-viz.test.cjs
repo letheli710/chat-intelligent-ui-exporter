@@ -457,3 +457,147 @@ test('a place link waiting behind an export, then another chat opened in the tab
   await runExport(vizChat(), {link:'share', ask:true, answer, respond, setup:page.setup, after});
   assert.deepEqual(page.centred, ['m2']);assert.equal(hash, '');
 });
+// 1.3.9: the animations not on the page are copied from an iframe of the same chat that cannot be seen,
+// at most 5 times in 10 minutes over all tabs (chrome.storage.local); after that, by scrolling as before.
+const frameSetup = (times, seen, more = {}, inside = null) => w => {
+  const store = {chatExportFrameShots:times, ...more};seen.store = store;seen.frames = 0;
+  w.chrome.storage = {local:{get:async k => k == null ? {...store} : typeof k === 'string' ? {[k]:store[k]} : Object.fromEntries([].concat(k).map(x => [x, store[x]])), set:async o => {Object.assign(store, o);}, remove:async k => {for (const x of [].concat(k)) delete store[x];}}, onChanged:{addListener() {}}};
+  w.HTMLImageElement.prototype.decode = async () => {};
+  // ChatGPT in the iframe: every turn of the chat, each animation drawn.
+  new w.MutationObserver(() => {const f = w.document?.querySelector('iframe[data-archive-owned="fast-text-frame"]');if (!f || f.dataset.filled) return;
+    f.dataset.filled = '1';seen.frames++;seen.src = f.getAttribute('src');seen.inert = f.inert ?? f.hasAttribute('inert');seen.style = f.getAttribute('style');
+    setTimeout(() => {const d = f.contentDocument;if (!d) return;
+      const html = d.documentElement || d.appendChild(d.createElement('html')), body = d.body || html.appendChild(d.createElement('body'));
+      body.innerHTML = inside || '<div data-turn-key="t1" data-chatgpt-search-message-ids="m1"><div data-dil-message-id="m1"><div data-learning-block="true" data-conversation-learning-type="CHEMIOSMOSIS"></div><div data-learning-block="true" data-conversation-learning-type="HOOKES_LAW"></div></div></div><div data-turn-key="t2" data-chatgpt-search-message-ids="m2"><div data-dil-message-id="m2"><div data-learning-block="true" data-conversation-learning-type="OHMS_LAW"></div></div></div>';
+      for (const b of d.querySelectorAll('[data-learning-block]')) b.getBoundingClientRect = () => b.hasAttribute('data-flat') ? {width:0, height:0, top:0, bottom:0, left:0, right:0} : {width:600, height:200, top:0, bottom:200, left:0, right:600};}, 50);
+  }).observe(w.document.documentElement, {childList:true, subtree:true});
+};
+test('animations not on the page are copied from the hidden iframe of the same chat: all three pictures, one use counted, the iframe gone after', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), seen = {};
+  let left = null;
+  const r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([], seen), after:async w => {left = w.document.querySelectorAll('iframe[data-archive-owned="fast-text-frame"]').length;}});
+  assert.equal(seen.frames, 1);assert.equal(seen.src, '/c/c1');assert.match(seen.style, /opacity:\s*0/);assert.doesNotMatch(seen.style, /visibility/);
+  assert.deepEqual([...r.files.keys()].filter(n => /learning-.*\.png$/.test(n)).sort(), ['assets/learning-m1-1.png', 'assets/learning-m1-2.png', 'assets/learning-m2-1.png']);
+  assert.equal(left, 0, 'the iframe is removed');
+  assert.equal(seen.store.chatExportFrameShots.length, 1);
+  assert.deepEqual(r.warnings.filter(x => /原生演示/.test(x)), []);assert.deepEqual(r.errors, []);
+});
+test('the limit: five uses in ten minutes, over all tabs; a sixth export opens no iframe, and uses older than ten minutes do not count', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), now = Date.now();
+  const full = {}, r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([1, 2, 3, 4, 5].map(i => now - i * 60000), full)});
+  assert.equal(full.frames, 0);assert.equal(full.store.chatExportFrameShots.length, 5, 'nothing counted');
+  assert.equal([...r.files.keys()].filter(n => /learning-.*\.png$/.test(n)).length, 0);assert.equal([...r.files.keys()].filter(n => /learning-.*\.svg$/.test(n)).length, 3, 'placeholders, as before');
+  const old = {}, again = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([1, 2, 3, 4, 5].map(i => now - 11 * 60000 - i), old)});
+  assert.equal(old.frames, 1);assert.equal(old.store.chatExportFrameShots.length, 1, 'the old ones are dropped');
+  assert.equal([...again.files.keys()].filter(n => /learning-.*\.png$/.test(n)).length, 3);
+});
+test('no iframe in a background tab, with 原生演示截图 off, or without chrome.storage (no count over the tabs)', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  const back = {};await runExport(vizChat(), {link:'none', setup:frameSetup([], back)});assert.equal(back.frames, 0);
+  const off = {};await runExport(vizChat(), {link:'none', visible:true, storage:{'chatExport.learningShot':'"off"'}, setup:frameSetup([], off)});assert.equal(off.frames, 0);
+  let frames = 0;await runExport(vizChat(), {link:'none', visible:true, setup:w => {new w.MutationObserver(() => {if (w.document?.querySelector('iframe[data-archive-owned="fast-text-frame"]')) frames++;}).observe(w.document.documentElement, {childList:true, subtree:true});}});
+  assert.equal(frames, 0);
+});
+// 1.3.10. ChatGPT can keep a hidden copy of a chat's messages in the page (a project chat does). Its
+// animations are not counted in the iframe either: with the first one still a preview on the page
+// itself, the picture taken in the iframe went out as a placeholder.
+test('a hidden copy of the messages in the iframe is not counted: with the first animation still a preview on the page, all three come out as pictures', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), seen = {}, fill = frameSetup([], seen);
+  const setup = w => {fill(w);
+    w.document.body.insertAdjacentHTML('beforeend', '<div data-dil-message-id="m1"><div data-learning-block="true" data-conversation-learning-type="CHEMIOSMOSIS" data-learning-block-pending="true"></div></div>');
+    const timer = w.setInterval(() => {const d = w.document?.querySelector('iframe[data-archive-owned="fast-text-frame"]')?.contentDocument;
+      if (!d?.body?.querySelector('[data-turn-key]') || d.body.querySelector('[data-copy]')) return;w.clearInterval(timer);
+      d.defaultView.Element.prototype.checkVisibility = function () {return !this.closest('[data-copy]');};
+      d.body.insertAdjacentHTML('afterbegin', '<div data-copy style="display:none"><div data-dil-message-id="m1"><div data-learning-block="true" data-conversation-learning-type="CHEMIOSMOSIS"></div><div data-learning-block="true" data-conversation-learning-type="HOOKES_LAW"></div></div></div>');}, 5);};
+  const r = await runExport(vizChat(), {link:'none', visible:true, setup});
+  assert.equal(seen.frames, 1);
+  assert.deepEqual([...r.files.keys()].filter(n => /learning-.*\.(png|svg)$/.test(n)).sort(), ['assets/learning-m1-1.png', 'assets/learning-m1-2.png', 'assets/learning-m2-1.png']);
+  assert.deepEqual(r.warnings.filter(x => /原生演示/.test(x)), []);
+});
+test('免滚动截图不限次数 on: the iframe is used although five uses are counted, and nothing more is counted', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), now = Date.now(), seen = {};
+  const r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([1, 2, 3, 4, 5].map(i => now - i * 60000), seen, {frameNoLimit:true})});
+  assert.equal(seen.frames, 1);assert.equal(seen.store.chatExportFrameShots.length, 5);
+  assert.equal([...r.files.keys()].filter(n => /learning-.*\.png$/.test(n)).length, 3);
+});
+// The reader goes to another box, and the iframe takes the keyboard before the next look (every
+// 50 ms): the keyboard goes back to the box the reader went to, not to the one from before.
+test('the keyboard taken by the iframe goes back to the box the reader last went to', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), seen = {}, fill = frameSetup([], seen);
+  let got = null;
+  const setup = w => {fill(w);
+    w.document.body.insertAdjacentHTML('beforeend', '<input id="boxA"><input id="boxB">');w.document.getElementById('boxA').focus();
+    const timer = w.setInterval(() => {const f = w.document?.querySelector('iframe[data-archive-owned="fast-text-frame"]');if (!f) return;w.clearInterval(timer);
+      w.document.getElementById('boxB').focus();f.focus();seen.took = w.document.activeElement === f;
+      const look = w.setInterval(() => {if (w.document.activeElement !== f) {got = w.document.activeElement?.id;w.clearInterval(look);}}, 5);}, 1);};
+  await runExport(vizChat(), {link:'none', visible:true, setup});
+  assert.equal(seen.took, true, 'the iframe had the keyboard');assert.equal(got, 'boxB');
+});
+test('the count is read and added to under one lock for all ChatGPT tabs', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), seen = {}, fill = frameSetup([], seen), locks = [];
+  await runExport(vizChat(), {link:'none', visible:true, setup:w => {fill(w);Object.defineProperty(w.navigator, 'locks', {configurable:true, value:{request:async (name, fn) => {locks.push(name);return fn();}}});}});
+  assert.deepEqual(locks, ['chat-export-frame-shots']);assert.equal(seen.frames, 1);assert.equal(seen.store.chatExportFrameShots.length, 1);
+});
+// 1.3.11. Each picture stays at its own place: of two animations of one kind in a message, the first
+// still a preview and the second drawn, the first is the placeholder and the second the picture.
+test('two animations of one kind, the first not drawn and the second taken: the placeholder is at the first place, the picture at the second', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  const a = {...vizRef('HOOKES_LAW'), matched_text:'First spring demo.'}, b = {...vizRef('HOOKES_LAW'), matched_text:'Second spring demo.'};
+  const say = (id, parent, role, text, refs = []) => ({parent, children:[], message:{id, author:{role}, recipient:'all', content:{content_type:'text', parts:[text]}, metadata:{content_references:refs}}});
+  const chat = {conversation_id:'c1', title:'动画', current_node:'m1', mapping:{q:say('q', null, 'user', '讲讲'), m1:say('m1', 'q', 'assistant', `第一段\n\n${a.matched_text}\n\n第二段\n\n${b.matched_text}`, [a, b])}};
+  const setup = w => {w.HTMLImageElement.prototype.decode = async () => {};
+    w.document.body.insertAdjacentHTML('beforeend', '<div data-dil-message-id="m1"><div data-learning-block="true" data-conversation-learning-type="HOOKES_LAW" data-learning-block-pending="true"></div><div data-learning-block="true" data-conversation-learning-type="HOOKES_LAW"></div></div>');
+    for (const el of w.document.querySelectorAll('[data-learning-block]')) el.getBoundingClientRect = () => ({width:600, height:200, top:0, bottom:200, left:0, right:600});};
+  const r = await runExport(chat, {link:'none', setup});
+  const pictures = [...r.md.matchAll(/\]\((assets\/learning-[^)]+)\)/g)].map(x => x[1]);
+  assert.equal(pictures.length, 2);assert.match(pictures[0], /\.svg$/, 'the first place has no picture');assert.match(pictures[1], /\.png$/, 'the second place has its own picture');
+  assert.ok(r.md.indexOf('第一段') < r.md.indexOf(pictures[0]) && r.md.indexOf(pictures[0]) < r.md.indexOf('第二段') && r.md.indexOf('第二段') < r.md.indexOf(pictures[1]));
+});
+// The use is not counted, and no iframe opened, when the tab went to the background while the lock was waited for.
+test('the tab goes to the background while the lock is waited for: no iframe, no use counted', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), seen = {}, fill = frameSetup([], seen);
+  await runExport(vizChat(), {link:'none', visible:true, setup:w => {fill(w);
+    Object.defineProperty(w.navigator, 'locks', {configurable:true, value:{request:async (name, fn) => {await new Promise(r => setTimeout(r, 60));Object.defineProperty(w.document, 'visibilityState', {configurable:true, get:() => 'hidden'});return fn();}}});}});
+  assert.equal(seen.frames, 0);assert.equal(seen.store.chatExportFrameShots.length, 0);
+});
+// 1.3.12. The same in the iframe, where the message is not on the page at all: the first of two of one
+// kind stays a preview, or its picture fails (no size); the second's picture stays at the second place.
+for (const [how, first] of [['still a preview', 'data-learning-block-pending="true"'], ['with no size, so its picture fails', 'data-flat']]) {
+  test(`in the iframe, two animations of one kind, the first ${how}: the placeholder is at the first place, the picture at the second`, async () => {
+    const {runExport} = require('../scripts/edge-harness.cjs'), seen = {};
+    const a = {...vizRef('HOOKES_LAW'), matched_text:'First spring demo.'}, b = {...vizRef('HOOKES_LAW'), matched_text:'Second spring demo.'};
+    const say = (id, parent, role, text, refs = []) => ({parent, children:[], message:{id, author:{role}, recipient:'all', content:{content_type:'text', parts:[text]}, metadata:{content_references:refs}}});
+    const chat = {conversation_id:'c1', title:'动画', current_node:'m1', mapping:{q:say('q', null, 'user', '讲讲'), m1:say('m1', 'q', 'assistant', `第一段\n\n${a.matched_text}\n\n第二段\n\n${b.matched_text}`, [a, b])}};
+    const inside = `<div data-turn-key="t1" data-chatgpt-search-message-ids="m1"><div data-dil-message-id="m1"><div data-learning-block="true" data-conversation-learning-type="HOOKES_LAW" ${first}></div><div data-learning-block="true" data-conversation-learning-type="HOOKES_LAW"></div></div></div>`;
+    const r = await runExport(chat, {link:'none', visible:true, setup:frameSetup([], seen, {}, inside)});
+    assert.equal(seen.frames, 1);
+    const pictures = [...r.md.matchAll(/\]\((assets\/learning-[^)]+)\)/g)].map(x => x[1]);
+    assert.equal(pictures.length, 2);assert.match(pictures[0], /\.svg$/, 'the first place has no picture');assert.match(pictures[1], /\.png$/, 'the second place has its own picture');
+    assert.ok(r.md.indexOf('第一段') < r.md.indexOf(pictures[0]) && r.md.indexOf(pictures[0]) < r.md.indexOf('第二段') && r.md.indexOf('第二段') < r.md.indexOf(pictures[1]));
+  });
+}
+// 1.3.13: the ten minutes start at the first use: once they are over, the later uses do not count either.
+test('the limit starts at the first use: five uses with the first ten minutes old are all back, and the new use is the only one counted', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), now = Date.now(), seen = {};
+  const r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([now - 10 * 60000 - 500, now - 60000, now - 50000, now - 40000, now - 30000], seen)});
+  assert.equal(seen.frames, 1);assert.equal(seen.store.chatExportFrameShots.length, 1);
+  assert.equal([...r.files.keys()].filter(n => /learning-.*\.png$/.test(n)).length, 3);
+  const full = {};await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([now - 9 * 60000, now - 60000, now - 50000, now - 40000, now - 30000], full)});
+  assert.equal(full.frames, 0, 'within the ten minutes of the first use the five are used up');
+});
+// 1.3.14. The kind of the first one comes after it is first seen (a preview without a kind), and its
+// picture then fails: it is still the first place of its kind.
+test('in the iframe, the first of two animations gets its kind after it is first seen and its picture fails: the placeholder is at the first place, the picture at the second', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), seen = {};
+  const a = {...vizRef('HOOKES_LAW'), matched_text:'First spring demo.'}, b = {...vizRef('HOOKES_LAW'), matched_text:'Second spring demo.'};
+  const say = (id, parent, role, text, refs = []) => ({parent, children:[], message:{id, author:{role}, recipient:'all', content:{content_type:'text', parts:[text]}, metadata:{content_references:refs}}});
+  const chat = {conversation_id:'c1', title:'动画', current_node:'m1', mapping:{q:say('q', null, 'user', '讲讲'), m1:say('m1', 'q', 'assistant', `第一段\n\n${a.matched_text}\n\n第二段\n\n${b.matched_text}`, [a, b])}};
+  const inside = '<div data-turn-key="t1" data-chatgpt-search-message-ids="m1"><div data-dil-message-id="m1"><div id="late" data-learning-block="true" data-learning-block-pending="true" data-flat></div><div data-learning-block="true" data-conversation-learning-type="HOOKES_LAW"></div></div></div>';
+  const fill = frameSetup([], seen, {}, inside);
+  const r = await runExport(chat, {link:'none', visible:true, setup:w => {fill(w);
+    const timer = w.setInterval(() => {const el = w.document?.querySelector('iframe[data-archive-owned="fast-text-frame"]')?.contentDocument?.getElementById('late');if (!el) return;w.clearInterval(timer);
+      w.setTimeout(() => {el.setAttribute('data-conversation-learning-type', 'HOOKES_LAW');el.removeAttribute('data-learning-block-pending');}, 400);}, 5);}});
+  const pictures = [...r.md.matchAll(/\]\((assets\/learning-[^)]+)\)/g)].map(x => x[1]);
+  assert.equal(pictures.length, 2);assert.match(pictures[0], /\.svg$/, 'the first place has no picture');assert.match(pictures[1], /\.png$/, 'the second place has its own picture');
+  assert.ok(r.md.indexOf('第一段') < r.md.indexOf(pictures[0]) && r.md.indexOf(pictures[0]) < r.md.indexOf('第二段') && r.md.indexOf('第二段') < r.md.indexOf(pictures[1]));
+});

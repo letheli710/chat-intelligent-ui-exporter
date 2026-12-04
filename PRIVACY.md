@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Chat & Intelligent UI Exporter for ChatGPT · Last updated: 2026-11-28
+Chat & Intelligent UI Exporter for ChatGPT · Last updated: 2026-12-03
 
 [中文版见下方](#隐私政策)
 
@@ -35,13 +35,15 @@ Your exported files and the extension's settings stay on your computer:
 - **Exported files** (Markdown, ZIP, HTML, PDF) go to the folder you choose, through Chrome's normal downloads or print dialog.
 - **Settings** (export kind, file names, language and similar) are stored in the extension's own storage (`chrome.storage.local`).
 - **Obsidian**: if you use "Save to Obsidian", the note folder you pick is remembered in the extension's own storage (IndexedDB) so Chrome can ask once for permission, and the link to the note saved for each chat is kept in `chrome.storage.local` so the "Open" button can open it again. Notes are written only inside the folder you picked.
+- **Pictures of native demos**: to take the pictures of native demos that are not on the screen without scrolling your chat, the extension may load the same chat once more inside the page, where you do not see it, and remove it when the pictures are taken. ChatGPT's page then makes its own requests to chatgpt.com, the same as if you opened that chat in another tab. The extension keeps the times of these loads in `chrome.storage.local` (times only, nothing about the chat), to slow this down: by default, 5 times in 10 minutes, counted over your tabs (a normal and an incognito window that export at the same time can go over). The 10 minutes start at the first of these loads; once they are over, the times no longer count and are removed the next time one is recorded. The settings show how many are left. If you turn on "No limit on no-scroll pictures" in the settings (off by default; the settings ask you to confirm), no new times are recorded while it is on.
+- **Incognito windows**: Chrome keeps one `chrome.storage.local` for normal and incognito windows, so the settings and the times above are the same in both. From an incognito window the extension does not keep the links to notes saved to Obsidian or the name of the note folder; the folder has to be picked again once the incognito windows are closed.
 
 The developer never receives any of this.
 
 ## Network requests
 
 - The extension itself contacts only chatgpt.com / chat.openai.com and images.openai.com, as described above (including making shared links for ChatGPT native demos, when you choose that).
-- **Feedback** opens a Google Form in a new tab, with the extension version, language, Chrome version and operating system filled in. Nothing is sent unless you submit the form yourself, and the form is handled by Google under its own privacy policy.
+- **Feedback** opens a Google Form in a new tab, with the extension version, language, Chrome version and operating system filled in. These are part of the form's address, so Google gets them when the form opens. The developer gets your feedback only if you submit the form yourself; if you are signed in to Google, Google may save what you have filled in before that. The form is handled by Google under its own privacy policy.
 - **Exported HTML pages and previews behave like ordinary web pages.** If the conversation or a generated component refers to resources on the web (pictures, embedded apps that load libraries or data, links), your browser requests them from those websites when you preview or open the export, which shows those sites your IP address, like any page visit. The map in an exported HTML page shows a picture taken at export; only if you click "view the online map" does it load map tiles from OpenStreetMap.
 
 ## How to delete your data
@@ -63,7 +65,7 @@ The extension is not affiliated with OpenAI.
 
 # 隐私政策
 
-Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-11-28
+Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-12-03
 
 ## 概要
 
@@ -96,13 +98,15 @@ Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-11-28
 - **导出文件**（Markdown、ZIP、HTML、PDF）通过 Chrome 的下载或打印对话框保存到你选择的位置。
 - **设置**（导出方式、文件名、语言等）保存在扩展自己的存储（`chrome.storage.local`）里。
 - **Obsidian**：使用“保存到 Obsidian”时，你选的笔记文件夹记在扩展自己的存储（IndexedDB）里，这样 Chrome 只需请求一次授权；每段对话保存的笔记链接记在 `chrome.storage.local` 里，供“打开”按钮再次打开。笔记只会写进你选的那个文件夹。
+- **原生演示的截图**：为了不滚动你正在看的对话就截到不在屏幕上的原生演示，扩展可能在页面里把同一条对话再加载一次（你看不到它），截完就移除。这时 ChatGPT 的页面会向 chatgpt.com 发出它自己的请求，和你在另一个标签页打开这条对话一样。扩展把这种加载的时间记在 `chrome.storage.local` 里（只有时间，没有对话的任何内容），用来限速：默认 10 分钟内 5 次，所有标签页合起来算（普通窗口和无痕窗口同时导出时可能超过）。这 10 分钟从第一次这样加载时算起；到点之后这些时间不再计数，下一次记录时会被清掉。设置里会显示还剩几次。如果你在设置里打开「免滚动截图不限次数」（默认关闭，打开前会再问一次），打开期间不再记录新的时间。
+- **无痕窗口**：Chrome 让普通窗口和无痕窗口共用同一份 `chrome.storage.local`，所以设置和上面这些时间在两边是同一份。在无痕窗口里，扩展不保存「保存到 Obsidian」的笔记链接，也不保存笔记文件夹的名字；关闭所有无痕窗口后，文件夹要重新选择。
 
 开发者收不到以上任何内容。
 
 ## 联网请求
 
 - 扩展自己只会访问 chatgpt.com / chat.openai.com 和 images.openai.com，用途如上（包括你选择时，为 ChatGPT 原生演示生成分享链接）。
-- **反馈**会在新标签页打开一个 Google 表单，并预先填好扩展版本、语言、Chrome 版本和操作系统。你不自己提交就不会发送任何内容；表单由 Google 按其隐私政策处理。
+- **反馈**会在新标签页打开一个 Google 表单，并预先填好扩展版本、语言、Chrome 版本和操作系统。这几项写在表单的网址里，打开表单时 Google 就会收到。你自己提交后，开发者才会收到反馈；如果你登录了 Google，提交前 Google 可能会保存填写进度。表单由 Google 按其隐私政策处理。
 - **导出的 HTML 页面和预览就像普通网页。** 如果对话或生成的组件引用了网上的资源（图片、会加载库或数据的嵌入应用、链接），预览或打开导出文件时，浏览器会向这些网站请求它们，和访问任何网页一样，对方会看到你的 IP 地址。导出 HTML 里的地图显示导出时截取的画面；只有你点“联网查看可拖动地图”时，才会从 OpenStreetMap 加载地图图块。
 
 ## 如何删除数据

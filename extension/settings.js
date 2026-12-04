@@ -5,7 +5,7 @@
 // localStorage holds them, the five older options under the keys they always had.
 (root => {
   const I18n=root.ChatExportI18n||(typeof module!=='undefined'?require('./i18n.js'):null),t=I18n.t;
-  const version='1.3.7';
+  const version='1.4.0';
   const defaults={
     saveAs:false,
     exportKind:'zip', profile:'generic', htmlForm:'single', htmlMap:true, autoClose:false,
@@ -17,6 +17,9 @@
     // that asks waits, counted once the pictures are found; then it goes as 不生成.
     // learningFlow: set once the settings above were moved over from 1.2 (see create).
     learningAsk:true, learningLink:'share', learningShot:'on', learningMiss:'placeholder', learningWait:'8', learningFlow:'',
+    // 免滚动截图不限次数: the pictures taken from a hidden copy of the chat (fast-content.js, frameShots)
+    // are limited to 5 times in 10 minutes; on, they are not. The settings ask twice before it goes on.
+    frameNoLimit:false,
     fileName:'title-date', filePrefix:'ChatGPT', fileVersion:false,
     yaml:true, model:true, proseHtml:'escape', htmlCards:false, timestamps:false, sources:false, roleUser:'', roleAssistant:'ChatGPT',
     dockShow:true, dockPos:'input',
@@ -77,8 +80,10 @@
         const stored=await area.get(null)||{};
         // The first time the page's older settings are seen, they move over (only where nothing is
         // stored yet) and are removed from the page, so they are not moved again after a reset.
+        // frameNoLimit is never taken from the page: it goes on only by the answer to the settings'
+        // question, and a value left in the page turned it on at the first load, and again after a reset.
         const old=readPage(page),moved={};
-        for(const [key,value] of Object.entries(old))if(!(key in stored)&&clean(key,value)!==undefined)moved[key]=value;
+        for(const [key,value] of Object.entries(old))if(key!=='frameNoLimit'&&!(key in stored)&&clean(key,value)!==undefined)moved[key]=value;
         if(Object.keys(moved).length)await area.set(moved);
         if(page)for(const l of Object.values(legacy))safe(()=>page.removeItem(l.key));
         // Before 1.3 the card asked only for shared links: whoever had picked the link to their place or
@@ -151,7 +156,22 @@
   // With more than this many, the sidebar and the toolbar panel suggest the ZIP form (the fixtures have
   // at most 10, a set of small CSV tables).
   const bigHtmlFiles=10;
-  const api={version,defaults,choices,profiles,legacy,create,open,kinds,fileNames,fileBase,day,role,bigHtmlFiles};
+  // The limit on pictures taken without scrolling (fast-content.js, frameShots): FRAME_LIMIT uses in
+  // FRAME_WINDOW, counted over all tabs under FRAME_KEY in chrome.storage.local (the time of each
+  // use). The 10 minutes start at the first use and end for all the uses together: nothing runs while
+  // it is not used, and when they are over every use is back at once. frameUses gives the uses that
+  // count now, how many are left and when they come back (0: nothing is counted). The settings show
+  // it; whoever raises the numbers in their own copy does so at their own risk.
+  const FRAME_LIMIT=5,FRAME_WINDOW=10*60*1000,FRAME_KEY='chatExportFrameShots';
+  function frameUses(stored,now=Date.now()){
+    const times=(Array.isArray(stored)?stored:[]).filter(at=>typeof at==='number'&&at<=now).sort((a,b)=>a-b);
+    const live=times.length&&now-times[0]<FRAME_WINDOW?times:[];
+    return {times:live,left:Math.max(0,FRAME_LIMIT-live.length),resetAt:live.length?live[0]+FRAME_WINDOW:0};
+  }
+  // An incognito window (manifest "incognito": "split"): chrome.storage.local is one with the normal
+  // windows, the Obsidian folder is not. The folder's name is neither written there nor shown from it.
+  const incognito=!!safe(()=>root.chrome?.extension?.inIncognitoContext);
+  const api={version,incognito,frame:{LIMIT:FRAME_LIMIT,WINDOW:FRAME_WINDOW,KEY:FRAME_KEY,uses:frameUses},defaults,choices,profiles,legacy,create,open,kinds,fileNames,fileBase,day,role,bigHtmlFiles};
   root.ChatExportSettings=api;
   if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

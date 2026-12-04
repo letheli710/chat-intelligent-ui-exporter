@@ -132,7 +132,7 @@ test('settings rows change in place: same elements, focus kept, values and summa
 });
 
 // The page as the manifest's content scripts leave it: buttons beside the input box, the sidebar closed.
-async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversation=null}={}){
+async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversation=null,scripts=[]}={}){
   const dom=new JSDOM('<form><div id="prompt-textarea"></div></form><div data-message-id="b">answer</div>',{url,runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
   const s=fakeStorage(stored),downloads=[];let listener=null;
   const data=conversation||{title:'Sample',create_time:1790000000,current_node:'b',mapping:{a:{parent:null,children:['b'],message:{id:'a',create_time:1790000000,author:{role:'user'},content:{parts:['Question']}}},b:{parent:'a',children:[],message:{id:'b',create_time:1790000060,author:{role:'assistant'},metadata:{model_slug:'gpt-6'},content:{parts:['Answer']}}}}};
@@ -140,7 +140,7 @@ async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversa
   w.chrome={storage:{local:s.area,onChanged:s.events},runtime:{id:'ext',getManifest:()=>({version:Settings.version}),getURL:p=>'chrome-extension://ext/'+p,
     sendMessage:async m=>{downloads.push(m);return {id:1};},onMessage:{addListener:l=>{listener=l;}}}};
   w.URL.createObjectURL=()=>'blob:https://chatgpt.com/x';w.URL.revokeObjectURL=()=>{};
-  for(const f of ['fast-text.js','settings.js','ui-kit.js','resident.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
+  for(const f of [...scripts,'fast-text.js','settings.js','ui-kit.js','resident.js','fast-content.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
   const ask=m=>new Promise(r=>{const sync=listener(m,{id:'ext'},r);if(sync!==true&&m.type!=='panel:open'&&m.type!=='panel:toggle')r(undefined);});
   const host=w.document.querySelector('[data-archive-owned="fast-text"]'),dock=w.document.querySelector('[data-archive-owned="fast-text-dock"]');
   await new Promise(r=>setTimeout(r,20));
@@ -239,14 +239,46 @@ test('the ⓘ of 折叠块等特殊标签, 图文卡片用 HTML and HTML 网页�
   box.querySelector('[data-row="htmlCards"] .info').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   box.querySelector('[data-row="htmlForm"] .info').click();
   box.querySelector('[data-row="htmlMap"] .info').click();
-  box.querySelector('[data-row="learningLink"] .info').click();
-  assert.deepEqual(opened,['prose-html','html-cards','html-form','learning-link']);
+  box.querySelector('[data-row="learningLink"] .info').click();box.querySelector('[data-row="learningAsk"] .info').click();
+  box.querySelector('[data-row="learningShot"] .info').click();box.querySelector('[data-row="frameNoLimit"] .info').click();
+  assert.deepEqual(opened,['prose-html','html-cards','html-form','learning-link','learning-ask','learning-shot','learning-shot']);
   assert.equal(box.querySelector('[data-row="htmlForm"] .info').dataset.tip,w.ChatExportI18n.t('tip.htmlForm'));
   assert.equal(box.querySelector('[data-row="proseHtml"] .info').getAttribute('role'),'button');assert.equal(box.querySelector('[data-row="htmlMap"] .info').getAttribute('role'),'img');
   // The page has a section for each, and the background opens only those.
   const help=fs.readFileSync('extension/help.html','utf8'),background=fs.readFileSync('extension/background.js','utf8');
-  for(const topic of opened){assert.match(help,new RegExp(`<section id="${topic}">`));assert.ok(background.includes(`'${topic}'`),topic);}
+  for(const topic of opened){assert.match(help,new RegExp(`<(?:section|div)(?: class="[^"]*")? id="${topic}">`));assert.ok(background.includes(`'${topic}'`),topic);}
   for(const s of ['settings.js','ui-kit.js','help.js'])assert.match(help,new RegExp(`<script src="${s}"></script>`));
+});
+// 1.3.21: the page says how the pictures of native demos are taken, with two drawings that can be paused.
+test('the explanation page draws the two ways pictures are taken, and the drawings can be paused',async()=>{
+  const html=fs.readFileSync('extension/help.html','utf8'),part=new JSDOM(html).window.document.getElementById('learning-shot');
+  assert.equal(part.querySelectorAll('svg.stage').length,2);assert.ok(part.closest('section#learning-link'));
+  // Every moving part names keyframes that are there, and reduced motion stops them all.
+  const moves=[...html.matchAll(/animation:(shot-[\w-]+) /g)].map(m=>m[1]),frames=new Set([...html.matchAll(/@keyframes (shot-[\w-]+)\{/g)].map(m=>m[1]));
+  assert.ok(moves.length>15);for(const m of moves){assert.ok(frames.has(m),m);assert.ok(part.querySelector('.'+m),m);}assert.equal(frames.size,moves.length);
+  assert.match(html,/prefers-reduced-motion:reduce\)\{\.stage \*\{animation:none!important\}/);
+  const w=new JSDOM(html.replace(/<script[^>]*><\/script>/g,''),{runScripts:'outside-only',url:'https://x.test/help.html'}).window;
+  w.matchMedia=()=>({matches:false,addEventListener(){}});
+  for(const f of ['locales/en.js','locales/zh_CN.js','i18n.js','settings.js','ui-kit.js','help.js'])w.eval(fs.readFileSync('extension/'+f,'utf8'));
+  await new Promise(r=>setTimeout(r,20));
+  const d=w.document,b=d.getElementById('shotpause'),box=d.getElementById('learning-shot');
+  assert.equal(b.textContent,'暂停动画');b.click();assert.ok(box.classList.contains('still'));assert.equal(b.textContent,'继续动画');
+  b.click();assert.ok(!box.classList.contains('still'));assert.equal(b.textContent,'暂停动画');
+});
+// 1.3.23: 导出原生演示时 is four loops with words under each; the cards in them say what the real ones say.
+test('the explanation page shows what each answer to the card does, in four loops with words under each',async()=>{
+  const html=fs.readFileSync('extension/help.html','utf8'),w=new JSDOM(html.replace(/<script[^>]*><\/script>/g,''),{runScripts:'outside-only',url:'https://x.test/help.html'}).window;
+  w.matchMedia=()=>({matches:false,addEventListener(){}});
+  for(const f of ['locales/en.js','locales/zh_CN.js','i18n.js','settings.js','ui-kit.js','help.js'])w.eval(fs.readFileSync('extension/'+f,'utf8'));
+  await new Promise(r=>setTimeout(r,20));
+  const part=w.document.getElementById('learning-ask'),t=w.ChatExportI18n.t,cells=[...part.querySelectorAll('.opt')];
+  assert.equal(cells.length,4);for(const c of cells){assert.equal(c.querySelectorAll('.am-box[aria-hidden=true]').length,1);assert.equal(c.querySelectorAll('.am-say p').length,2);assert.ok([...c.querySelectorAll('.am-say p')].every(p=>p.textContent.length>5));}
+  const said=[...part.querySelectorAll('[data-fill]')].map(n=>n.textContent);
+  for(const x of [t('side.share.title',3),t('status.learningShare',2,3),t('status.learningShareDone',3),t('side.skip.title',1,3)])assert.ok(said.includes(x),x);
+  const moves=[...html.matchAll(/animation:(ask-[\w-]+) /g)].map(m=>m[1]),frames=new Set([...html.matchAll(/@keyframes (ask-[\w-]+)\{/g)].map(m=>m[1]));
+  assert.ok(moves.length>15);assert.equal(frames.size,moves.length);for(const m of moves){assert.ok(frames.has(m),m);assert.ok(part.querySelector('.'+m),m);}
+  assert.match(html,/prefers-reduced-motion:reduce\)\{\.am-box \*\{animation:none!important\}/);
+  const b=w.document.getElementById('askpause');b.click();assert.ok(part.classList.contains('still'));assert.ok(!w.document.getElementById('learning-shot').classList.contains('still'));assert.equal(b.textContent,t('help.shot.play'));
 });
 test('侧边栏快捷键 shows the key Chrome bound, says when there is none, and when it sits on the toolbar-panel row',async()=>{
   const {w}=settingsPage(),store=w.ChatExportSettings.open();await store.ready;const t=w.ChatExportI18n.t;
@@ -281,4 +313,116 @@ test('a page opened with Obsidian already the kind shows the pill and 选择 sti
   const s=p.host.shadowRoot;for(let i=0;i<100&&!s.querySelectorAll('#list input').length;i++)await new Promise(r=>setTimeout(r,5));
   assert.equal(s.querySelectorAll('#list input').length,2,s.getElementById('status').textContent);assert.deepEqual(errors,[]);
   p.close();
+});
+// 1.3.10: 免滚动截图不限次数 asks under its row before it goes on; nothing is saved until 确定.
+test('免滚动截图不限次数 asks before it goes on: 保持限制 leaves it off, 确定 turns it on, off needs no question; ⓘ says the risk',async()=>{
+  const {w,s}=settingsPage(),store=w.ChatExportSettings.open();await store.ready;
+  const box=w.document.getElementById('box');w.ChatExportUI.mountSettings(box,store,{},{open:['anim']});
+  const sw=box.querySelector('#frameNoLimit'),row=sw.closest('.xrow'),conf=box.querySelector('.xconf[data-confirm="frameNoLimit"]'),tick=()=>new Promise(r=>setTimeout(r));
+  assert.equal(row.querySelector('.val').textContent,'还剩 5/5 次');assert.match(row.querySelector('.info').dataset.tip,/请注意控制使用频率/);
+  assert.equal(conf.hidden,true);
+  sw.click();await tick();
+  assert.equal(sw.checked,false,'not on yet');assert.equal(conf.hidden,false);assert.equal(s.data.frameNoLimit,undefined,'nothing saved');
+  assert.match(conf.textContent,/打开后请留意使用频率。确定要打开吗/);assert.ok(conf.querySelector('.ic'),'the info icon');
+  conf.querySelector('[data-answer="no"]').click();await tick();
+  assert.equal(conf.hidden,true);assert.equal(sw.checked,false);assert.equal(s.data.frameNoLimit,undefined);
+  sw.click();await tick();conf.querySelector('[data-answer="yes"]').click();await tick();
+  assert.equal(s.data.frameNoLimit,true);assert.equal(sw.checked,true);assert.equal(conf.hidden,true);assert.equal(row.querySelector('.val').textContent,'不限次数');assert.equal(row.querySelector('.pips').hidden,true,'no marks without a limit');
+  sw.click();await tick();
+  assert.equal(s.data.frameNoLimit,false);assert.equal(conf.hidden,true,'no question to turn it off');
+  // 恢复默认设置 puts the limit back.
+  await store.set({frameNoLimit:true});await store.reset();assert.equal(store.values.frameNoLimit,false);
+});
+// 1.3.11: a value left in the page never turns it on; only the answer to the question does.
+test('免滚动截图不限次数 is not taken from the page: off at the first load, and off again after 恢复默认设置 and a reload',async()=>{
+  const {w,s}=settingsPage(),mem={'chatExport.frameNoLimit':'true','chatExport.timestamps':'true'};
+  const page={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v;},removeItem:k=>{delete mem[k];}};
+  const a=w.ChatExportSettings.create({area:s.area,page});await a.ready;
+  assert.equal(a.values.frameNoLimit,false);assert.equal(s.data.frameNoLimit,undefined);assert.equal(a.values.timestamps,true,'the other settings still move over');
+  await a.reset();const b=w.ChatExportSettings.create({area:s.area,page});await b.ready;assert.equal(b.values.frameNoLimit,false);
+});
+// 1.3.13: the row says how many uses are left, with a mark for each, and when they come back.
+test('免滚动截图不限次数 shows the uses left: 5/5 with nothing counted, then fewer with the minutes until they come back, and follows other tabs',async()=>{
+  const now=Date.now(),{w,s}=settingsPage(fakeStorage({chatExportFrameShots:[now-4*60000-5000,now-60000]})),store=w.ChatExportSettings.open();await store.ready;
+  const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{},{open:['anim']}),tick=()=>new Promise(r=>setTimeout(r,5));
+  const row=box.querySelector('#frameNoLimit').closest('.xrow'),val=()=>row.querySelector('.val').textContent,lit=()=>row.querySelectorAll('.pips i.on').length;
+  await tick();
+  assert.equal(row.querySelectorAll('.pips i').length,5);assert.equal(val(),'还剩 3/5 次 · 6 分钟后恢复');assert.equal(lit(),3);
+  // Another tab uses one: the row follows.
+  await s.area.set({chatExportFrameShots:[now-4*60000-5000,now-60000,now]});await tick();
+  assert.equal(val(),'还剩 2/5 次 · 6 分钟后恢复');assert.equal(lit(),2);
+  // Ten minutes after the first use all are back, whatever came after it.
+  await s.area.set({chatExportFrameShots:[now-10*60000-1,now-60000,now-30000,now-20000,now-10000]});await tick();
+  assert.equal(val(),'还剩 5/5 次');assert.equal(lit(),5);
+  await s.area.set({chatExportFrameShots:[now-5,now-4,now-3,now-2,now-1]});await tick();
+  assert.equal(val(),'还剩 0/5 次 · 10 分钟后恢复');assert.equal(lit(),0);
+  panel.destroy();
+});
+test('the ten minutes start at the first use and end for all uses together; nothing is counted while it is not used',()=>{
+  const {frame}=require('../extension/settings.js'),now=1e12,min=60000;
+  assert.deepEqual(frame.uses(undefined,now),{times:[],left:5,resetAt:0});
+  assert.deepEqual(frame.uses([now-9*min,now-min],now),{times:[now-9*min,now-min],left:3,resetAt:now+min});
+  assert.deepEqual(frame.uses([now-10*min,now-min,now-2],now),{times:[],left:5,resetAt:0},'all back with the first');
+  assert.equal(frame.uses([now-1,now-2,now-3,now-4,now-5,now-6],now).left,0);
+  assert.deepEqual(frame.uses([now+5000,'x',null],now),{times:[],left:5,resetAt:0},'times from the future and anything else are dropped');
+});
+// 1.3.14: the row is looked at again only while uses are counted, once more when they are back, then no more.
+test('the uses are drawn again every 15 seconds only while some are counted: not with old times left in storage, and once more when they come back',async()=>{
+  const real=Date.now(),{w,s}=settingsPage(fakeStorage({chatExportFrameShots:[real-20*60000]}));
+  const ticks=[];w.setInterval=(fn,ms)=>{if(ms===15000)ticks.push(fn);return 0;};w.clearInterval=()=>{};
+  const store=w.ChatExportSettings.open();await store.ready;
+  const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{},{open:['anim']}),tick=()=>new Promise(r=>setTimeout(r,5));
+  await tick();assert.equal(ticks.length,1);
+  const val=box.querySelector('#frameNoLimit').closest('.xrow').querySelector('.val'),drawn=()=>{val.textContent='x';ticks[0]();return val.textContent!=='x';};
+  assert.equal(val.textContent,'还剩 5/5 次');assert.equal(drawn(),false,'old times left in storage: nothing is drawn again');assert.equal(drawn(),false);
+  await s.area.set({chatExportFrameShots:[real-60000]});await tick();
+  assert.equal(drawn(),true);assert.equal(val.textContent,'还剩 4/5 次 · 9 分钟后恢复');assert.equal(drawn(),true);
+  // The ten minutes are over: drawn once more, as 5/5, then left alone.
+  w.Date.now=()=>real+11*60000;
+  assert.equal(drawn(),true);assert.equal(val.textContent,'还剩 5/5 次');assert.equal(drawn(),false);assert.equal(drawn(),false);
+  panel.destroy();
+  // Opened in the last seconds: the wait is over before the first look, which still draws it.
+  w.Date.now=()=>real;await s.area.set({chatExportFrameShots:Array(5).fill(real-10*60000+1000)});ticks.length=0;
+  box.innerHTML='';const late=w.ChatExportUI.mountSettings(box,store,{},{open:['anim']});await tick();
+  const said=()=>box.querySelector('#frameNoLimit').closest('.xrow').querySelector('.val').textContent;assert.equal(said(),'还剩 0/5 次 · 1 分钟后恢复');
+  w.Date.now=()=>real+16000;ticks[0]();assert.equal(said(),'还剩 5/5 次');late.destroy();
+});
+
+test('a message card in the sidebar shows pictures and links by their words, not their addresses',async()=>{
+  const said=(id,parent,children,role,text)=>[id,{parent,children,message:{id,create_time:1790000000,author:{role},metadata:{model_slug:'gpt-6'},content:{parts:[text]}}}];
+  const p=await residentPage({conversation:{title:'Sample',create_time:1790000000,current_node:'b',mapping:Object.fromEntries([
+    said('a',null,['b'],'user','why does arr[0](x) fail?'),
+    said('b','a',[],'assistant','See [the file](https://x.test/a_(1).csv "t") and ![a chart](asset:file_0001) and [![badge](https://x.test/b.svg)](https://x.test/c).')])}});
+  p.dock.shadowRoot.getElementById('dSelect').click();
+  const s=p.host.shadowRoot;for(let i=0;i<100&&!s.querySelectorAll('#list input').length;i++)await new Promise(r=>setTimeout(r,5));
+  const [q,a]=[...s.querySelectorAll('#list .mtx')].map(n=>n.textContent);
+  assert.equal(q,'why does arr[0](x) fail?');assert.equal(a,'See the file and a chart and badge.');p.close();
+});
+
+test('stopped by the reader (停止 or Esc) says so in the language picked, not in the browser\'s own words, and is not an error',async()=>{
+  for(const how of ['button','escape']){
+    const p=await residentPage(),s=p.host.shadowRoot,status=s.querySelector('#status');
+    // A server that does not answer until the reading is stopped.
+    p.w.fetch=(path,{signal}={})=>new Promise((_,no)=>{if(signal?.aborted)return no(signal.reason);signal?.addEventListener('abort',()=>no(signal.reason));});
+    p.dock.shadowRoot.getElementById('dSelect').click();await new Promise(r=>setTimeout(r,20));
+    assert.match(status.textContent,/正在读取/);
+    if(how==='button')s.getElementById('stop').click();else p.w.document.dispatchEvent(new p.w.KeyboardEvent('keydown',{key:'Escape'}));
+    for(let i=0;i<50&&status.textContent!=='已停止。';i++)await new Promise(r=>setTimeout(r,10));
+    assert.equal(status.textContent,'已停止。');assert.ok(!s.getElementById('stx').classList.contains('err'));p.close();}
+});
+
+// The links have their own signal, which takes the stop's reason with it.
+test('stopped while the shared links are made (the request already sent) says so in the language picked too, and writes no file',async()=>{
+  const ref={type:'client_defined_widget',category:'learning_block',data:{matched_type:'OHMS_LAW',widget_type:'learning_viz',content:'',locale:'zh-CN'},matched_text:'Explains voltage.',start_idx:0,end_idx:17};
+  const say=(id,parent,children,role,text,refs=[])=>[id,{parent,children,message:{id,author:{role},recipient:'all',content:{content_type:'text',parts:[text]},metadata:{content_references:refs}}}];
+  const chat={conversation_id:'chat',title:'Sample',create_time:1790000000,current_node:'b',mapping:Object.fromEntries([say('a',null,['b'],'user','Question'),say('b','a',[],'assistant',`One\n\n${ref.matched_text}`,[ref])])};
+  const p=await residentPage({stored:{learningFlow:'2',learningAsk:false,learningLink:'share',learningShot:'off',exportKind:'md'},conversation:chat,scripts:['dil-render.js']}),s=p.host.shadowRoot,status=s.querySelector('#status');
+  let posted=0;const plain=p.w.fetch;
+  p.w.fetch=(path,{signal}={})=>path==='/backend-api/share/post'?(posted++,new Promise((_,no)=>signal.addEventListener('abort',()=>no(signal.reason)))):plain(path);
+  p.dock.shadowRoot.getElementById('dExport').click();
+  for(let i=0;i<200&&!posted;i++)await new Promise(r=>setTimeout(r,10));assert.equal(posted,1);
+  s.getElementById('stop').click();
+  for(let i=0;i<50&&status.textContent!=='已停止。';i++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(status.textContent,'已停止。');assert.ok(!s.getElementById('stx').classList.contains('err'));
+  assert.ok(!p.downloads.some(m=>m.type==='archive:download'));p.close();
 });

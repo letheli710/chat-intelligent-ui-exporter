@@ -102,6 +102,13 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
         if (s && window.__cards.at(-1) !== s) window.__cards.push(s);}, 100);});
     const cards = () => page.evaluate(() => ({cards:window.__cards, warn:window.__warn}));
 
+    // Since 1.3.9 the animations not on the page are first copied from an iframe of the same chat that
+    // cannot be seen, at most 5 times in 10 minutes (chrome.storage.local, chatExportFrameShots). The
+    // checks of the search by scrolling run with the limit used up (noFrame), as the export does then;
+    // 1b2 checks the iframe.
+    const noFrame = () => sw.evaluate(() => chrome.storage.local.set({chatExportFrameShots:[1, 2, 3, 4, 5].map(i => Date.now() - i)}));
+    const frameUses = () => sw.evaluate(async () => ((await chrome.storage.local.get('chatExportFrameShots')).chatExportFrameShots || []).length);
+    await noFrame();
     // 1. In front, not asked, links to the place: three pictures.
     await settings({learningAsk:false, learningLink:'locate', learningShot:'on', learningMiss:'placeholder'});
     check(await page.evaluate(() => document.visibilityState) === 'visible', 'the chat is in front for the first export');
@@ -129,6 +136,27 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     check(newton > 200, `from the top: the last one is the animation, not its preview (${newton} px high)`);
     check(await page.evaluate(() => document.getElementById('chat').scrollTop < 8 && !document.getElementById('far2')), 'from the top: the chat is back at the top afterwards');
 
+    // 1b2. The same, within the limit: the last answer is copied from the iframe. The chat is not
+    // scrolled (the answer is still off the page), the keyboard stays where it was, one use is counted,
+    // and the iframe is gone afterwards.
+    await sw.evaluate(() => chrome.storage.local.set({chatExportFrameShots:[]}));
+    await page.evaluate(() => {const chat = document.getElementById('chat');chat.scrollTop = 0;
+      document.querySelector('[data-turn-key="t-m2"]').outerHTML = '<div id="far2" data-virtualized-turn="" style="height:300px"></div>';
+      window.__frames = 0;window.__stolen = 0;const box = document.createElement('input');box.id = 'typing';document.body.append(box);box.focus();
+      clearInterval(window.__frameWatch);window.__frameWatch = setInterval(() => {const f = document.querySelector('iframe[data-archive-owned="fast-text-frame"]');
+        if (f && !f.dataset.seen) {f.dataset.seen = '1';window.__frames++;}if (f && document.activeElement === f) window.__stolen++;}, 20);});
+    await sleep(500);const zipsBefore = downloaded().length;await exportNow();const framed = await nextZip(zipsBefore + 1);
+    check(!!framed && framed.assets.filter(n => n.endsWith('.png')).length === 3 && !framed.svgs.length, `the iframe: three pictures (${framed?.assets.join(', ')})`);
+    check(framed?.heights['assets/learning-m2-1.png'] > 200, `the iframe: the last one is the animation (${framed?.heights['assets/learning-m2-1.png']} px high)`);
+    const framedState = await page.evaluate(() => {clearInterval(window.__frameWatch);const r = {top:document.getElementById('chat').scrollTop, far:!!document.getElementById('far2'), frames:window.__frames, stolen:window.__stolen, left:document.querySelectorAll('iframe[data-archive-owned="fast-text-frame"]').length, active:document.activeElement?.id};document.getElementById('typing').remove();return r;});
+    check(framedState.top === 0 && framedState.far, `the iframe: the chat was not scrolled, the last answer is still off the page (${JSON.stringify(framedState)})`);
+    check(framedState.frames === 1 && framedState.left === 0, 'the iframe: one was opened, and it is gone afterwards');
+    check(framedState.active === "typing", `the iframe: the keyboard stays in the box the reader was typing in (${framedState.active}, seen away ${framedState.stolen} times)`);
+    check(await frameUses() === 1, 'the iframe: one use is counted');
+    await noFrame();
+    // Back as 1b left it: the last answer on the page.
+    await page.evaluate(t => {document.getElementById('far2').outerHTML = t;}, lastTurn);
+
     // 1c. 跳过: the first answer never comes onto the page and the chat is long, so the search goes on;
     // the search card shows from the start, and its 跳过 after 2 seconds. Skipped: the two missing are placeholders (截图失败时),
     // the file warns of neither, and the chat is back at its end.
@@ -140,7 +168,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     const offerText = await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-skip"]')?.shadowRoot?.querySelector('.nt')?.textContent.trim() || '');
     check(/正在找原生演示截图 1\/3/.test(offerText) && /跳过/.test(offerText), `跳过: it says how many are found (${offerText})`);
     await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-skip"]').shadowRoot.querySelector('[data-a="skip"]').click());
-    const skippedZip = await nextZip(3);
+    const skippedZip = await nextZip(4);
     check(!!skippedZip && skippedZip.assets.filter(n => n.endsWith('.png')).length === 1 && skippedZip.svgs.length === 2, `跳过: the one found is a picture, the two skipped are placeholders (${skippedZip?.assets.join(', ')})`);
     check(!!skippedZip && !skippedZip.warnings.some(w => /^m1:/.test(w)), `跳过: the file warns of neither skipped one (${skippedZip?.warnings.join(' | ')})`);
     check(await page.evaluate(() => {const c = document.getElementById('chat');return c.scrollHeight - c.scrollTop - c.clientHeight < 8 && !document.querySelector('[data-archive-owned="fast-text-skip"]')?.shadowRoot?.querySelector('.nt.on');}), '跳过: the chat is back at its end, and the card has gone (or is fading out)');
@@ -161,7 +189,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     const offeredAfter = await skipShown().then(() => Date.now() - skipT0, () => 0);
     check(offeredAfter > 0 && offeredAfter < 5800, `a preview that never ends: the skip is offered after ${(offeredAfter / 1000).toFixed(1)} s (under 5.8)`);
     if (offeredAfter) await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-skip"]').shadowRoot.querySelector('[data-a="skip"]').click());
-    const stuck = offeredAfter ? await nextZip(4) : null;
+    const stuck = offeredAfter ? await nextZip(5) : null;
     check(!!stuck && !stuck.assets.some(n => n.endsWith('.png')) && stuck.svgs.length === 3, `a preview that never ends is not taken: three placeholders (${stuck?.assets.join(', ')})`);
 
     // Another chat opened, the scrolls of the chat counted from that moment (a scroll
