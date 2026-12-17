@@ -14,7 +14,7 @@ test('settings move from the page\'s localStorage to chrome.storage.local once, 
   const store=Settings.create({area:s.area,events:s.events,page:old});await store.ready;
   assert.equal(store.values.profile,'obsidian');assert.equal(store.values.proseHtml,'keep','the profile\'s default applies');
   assert.equal(store.values.htmlCards,true);assert.equal(store.values.htmlMap,false);assert.equal(store.values.htmlForm,'single');
-  assert.deepEqual(s.data,{profile:'obsidian',htmlCards:true,htmlMap:false,htmlForm:'single',learningFlow:'2'});
+  assert.deepEqual(s.data,{profile:'obsidian',htmlCards:true,htmlMap:false,htmlForm:'single',learningFlow:'2',obsFlow:'1'});
   assert.ok(!old.has('chatExportProfile')&&!old.has('chatExportHtmlCards'),'moved, so a reset does not bring them back');
   // Another ChatGPT origin still holding an old value does not override what is stored.
   const other=Settings.create({area:s.area,events:s.events,page:page({chatExportProfile:'generic'})});await other.ready;
@@ -42,6 +42,23 @@ test('the animation settings from 1.2 move over once: a link to the place or non
   assert.deepEqual([store.values.learningShot, store.values.learningMiss, store.values.learningWait], ['on', 'placeholder', '8']);
 });
 
+// 1.3.120: Obsidian's own options start as the Markdown ones were, once; 折叠块等特殊标签 keeps the effect there.
+test('Obsidian gets its own copy of the Markdown options once; later Markdown changes stay Markdown\'s',async()=>{
+  const s=fakeStorage({yaml:false,timestamps:true,proseHtml:'escape'}),store=Settings.create({area:s.area,events:s.events});await store.ready;
+  assert.deepEqual([store.values.obsYaml,store.values.obsModel,store.values.obsTimestamps,store.values.obsProseHtml,store.values.obsSave],[false,true,true,'keep','folder']);
+  assert.equal(s.data.obsFlow,'1');
+  await store.set({yaml:true,timestamps:false});
+  const again=Settings.create({area:s.area,events:s.events});await again.ready;
+  assert.deepEqual([again.values.obsYaml,again.values.obsTimestamps],[false,true],'copied only the first time');
+  const fresh=fakeStorage(),f2=Settings.create({area:fresh.area,events:fresh.events});await f2.ready;
+  assert.deepEqual(fresh.data,{learningFlow:'2',obsFlow:'1'},'nothing to copy: only the marks are written');
+  // 1.4.2: 转成文字 picked by hand under 导出用途 → Obsidian (1.4.0) stays 转成文字 in Obsidian's options.
+  const hand=fakeStorage({profile:'obsidian',proseHtml:'escape'}),h=Settings.create({area:hand.area,events:hand.events});await h.ready;
+  assert.equal(h.values.obsProseHtml,'escape');assert.equal(hand.data.obsProseHtml,'escape');
+  const chosen=fakeStorage({profile:'obsidian',proseHtml:'escape',obsProseHtml:'keep'}),c=Settings.create({area:chosen.area,events:chosen.events});await c.ready;
+  assert.equal(c.values.obsProseHtml,'keep','one already set in Obsidian\'s options is not touched');
+});
+
 test('one change reaches every place at once; a reset goes back to the defaults',async()=>{
   const s=fakeStorage(),a=Settings.create({area:s.area,events:s.events}),b=Settings.create({area:s.area,events:s.events});await a.ready;await b.ready;
   const seen=[];b.onChange((v,changed,source)=>seen.push([changed.join(),source]));
@@ -54,7 +71,7 @@ test('one change reaches every place at once; a reset goes back to the defaults'
   await a.set({exportKind:'docx',roleUser:42});assert.equal(b.values.exportKind,'zip');assert.equal(b.values.roleUser,'');
   await a.set({language:'xx'});assert.equal(b.values.language,'auto');await a.set({language:'ja'});assert.equal(b.values.language,'ja');
   // The mark that the 1.2 settings were moved over is not a choice: it stays.
-  await b.reset();assert.deepEqual(a.values,{...Settings.defaults,learningFlow:'2'});assert.deepEqual(s.data,{learningFlow:'2'});
+  await b.reset();assert.deepEqual(a.values,{...Settings.defaults,learningFlow:'2',obsFlow:'1'});assert.deepEqual(s.data,{learningFlow:'2',obsFlow:'1'});
 });
 
 test('after a reset, a link to the place chosen with 每次询问 still asks when the extension starts again',async()=>{
@@ -105,30 +122,34 @@ test('settings rows change in place: same elements, focus kept, values and summa
   const {w,s}=settingsPage(),store=w.ChatExportSettings.open();await store.ready;
   const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{});
   const sw=box.querySelector('#saveAs'),row=sw.closest('.xrow'),wrap=panel.el;
-  assert.equal(row.querySelector('.val').textContent,'关 · 自动存到「下载」文件夹');
+  const val=key=>box.querySelector(`[data-row="${key}"] .lab b`).title;// what it is set to, on hover of the name
+  assert.equal(val('saveAs'),'关 · 自动存到「下载」文件夹');
   sw.focus();sw.click();await new Promise(r=>setTimeout(r));
   assert.equal(s.data.saveAs,true);assert.equal(box.querySelector('#saveAs'),sw,'not drawn again');assert.equal(w.document.activeElement,sw,'focus stays');
-  assert.equal(row.querySelector('.val').textContent,'开 · 弹出「另存为」，从上次的文件夹开始');assert.equal(panel.el,wrap);
-  // A group opens in place under its header; several can be open.
-  const head=box.querySelector('[data-group="name"] .acch');head.click();box.querySelector('[data-group="md"] .acch').click();
-  assert.equal(box.querySelectorAll('.acc.open').length,2);assert.equal(head.getAttribute('aria-expanded'),'true');
-  assert.equal(box.querySelector('[data-row="fileName"] .val').textContent,`示例：对话标题 - ${w.ChatExportSettings.day()}.zip`);
+  assert.equal(val('saveAs'),'开 · 弹出「另存为」，从上次的文件夹开始');assert.equal(panel.el,wrap);
+  // Every group is open under its title, by format (1.3.120): 通用 first; no line of words stands under a name.
+  assert.deepEqual([...box.querySelectorAll('section.xsecn')].map(x=>x.dataset.group),['general','html','md','obs','anim','name','btns','adv']);
+  assert.deepEqual([...box.querySelectorAll('[data-group="obs"] .xrow')].map(r=>r.dataset.row),['obsSave','obsFolder','obsProseHtml','obsYaml','obsModel','obsTimestamps','htmlCards']);
+  // 直接下载: no notes folder to pick, and 每次导出时选择保存位置 counts again for Obsidian.
+  await store.set({exportKind:'obsidian'});assert.ok(box.querySelector('[data-row="saveAs"]').classList.contains('dim'));
+  await store.set({obsSave:'download'});assert.ok(!box.querySelector('[data-row="saveAs"]').classList.contains('dim'));assert.ok(box.querySelector('[data-row="obsFolder"]').classList.contains('dim'));
+  await store.set({exportKind:'zip',obsSave:'folder'});assert.equal(box.querySelector('.lab>span'),null);
+  assert.equal(val('fileName'),`示例：对话标题 - ${w.ChatExportSettings.day()}.zip`);
   assert.ok(box.querySelector('[data-row="filePrefix"]').hidden,'the prefix shows only for its format');
   const fmt=box.querySelector('#fileName');fmt.value='prefix';fmt.dispatchEvent(new w.Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r));
-  assert.ok(!box.querySelector('[data-row="filePrefix"]').hidden);assert.equal(box.querySelector('[data-group="name"] .acch .val').textContent,'前缀 - 标题');
+  assert.ok(!box.querySelector('[data-row="filePrefix"]').hidden);assert.match(val('fileName'),/：ChatGPT - 对话标题\.zip$/);
   // A change made elsewhere (the toolbar panel) shows here too; the model row greys out with the properties.
   const other=w.ChatExportSettings.open();await other.ready;await other.set({yaml:false});
   assert.equal(box.querySelector('#yaml').checked,false);assert.ok(box.querySelector('[data-row="model"]').classList.contains('dim'));assert.ok(box.querySelector('#model').disabled);
-  assert.match(box.querySelector('[data-group="md"] .acch .val').textContent,/^1 项开 · 特殊标签转成文字$/);
   // The Beta tag, and the explanation behind ⓘ in a floating box (nothing in the rows moves).
   assert.match(box.querySelector('#htmlCards').closest('.xrow').textContent,/图文卡片用 HTML Beta/);
   const tip=w.ChatExportUI.attachTips(box,w.document.body),info=box.querySelector('[data-row="htmlCards"] .info');
   const before=box.innerHTML;info.dispatchEvent(new w.MouseEvent('mouseover',{bubbles:true}));
   assert.ok(tip.classList.contains('show'));assert.match(tip.textContent,/左图右文/);assert.equal(box.innerHTML,before);assert.equal(tip.parentElement,w.document.body);
-  // The segmented choice: picking Obsidian resets prose HTML to keep.
-  box.querySelector('#profile button[data-v="obsidian"]').click();await new Promise(r=>setTimeout(r));
-  assert.equal(s.data.profile,'obsidian');assert.equal(box.querySelector('#proseHtml').value,'keep');
-  assert.equal(box.querySelector('#proseHtml button[data-v="keep"]').getAttribute('aria-pressed'),'true');
+  // The segmented choice: Obsidian's 折叠块等特殊标签 is its own, Markdown's stays.
+  box.querySelector('#obsProseHtml button[data-v="escape"]').click();await new Promise(r=>setTimeout(r));
+  assert.equal(s.data.obsProseHtml,'escape');assert.equal(box.querySelector('#proseHtml').value,'escape');assert.equal(s.data.proseHtml,undefined);
+  assert.equal(box.querySelector('#obsProseHtml button[data-v="escape"]').getAttribute('aria-pressed'),'true');
 });
 
 // The page as the manifest's content scripts leave it: buttons beside the input box, the sidebar closed.
@@ -146,6 +167,32 @@ async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversa
   await new Promise(r=>setTimeout(r,20));
   return {w,s,host,dock,ask,downloads,close:()=>dom.window.close()};
 }
+// 1.3.96: 主题色 has three choices in place of a switch, and reaches everything the extension shows.
+test('主题色 was a switch: off becomes 默认, on stays 跟随 ChatGPT, and the old value is gone',async()=>{
+  for(const [stored,color] of [[{followAccent:false},'default'],[{followAccent:true},'chatgpt'],[{},'chatgpt'],[{followAccent:false,themeColor:'classic'},'classic']]){
+    const s=fakeStorage(stored),store=Settings.create({area:s.area,events:s.events});await store.ready;
+    assert.equal(store.values.themeColor,color,JSON.stringify(stored));assert.ok(!('followAccent' in s.data));
+    const again=Settings.create({area:s.area,events:s.events});await again.ready;assert.equal(again.values.themeColor,color);}
+  const s=fakeStorage({themeColor:'purple'}),store=Settings.create({area:s.area,events:s.events});await store.ready;assert.equal(store.values.themeColor,'chatgpt','not one of the three');
+});
+test('on chatgpt.com the sidebar and the buttons take the 主题色 picked anywhere, at once; the sidebar\'s settings fold, its kind\'s group open',async()=>{
+  const p=await residentPage(),s=p.host.shadowRoot,two=[s.getElementById('sb'),p.dock.shadowRoot.getElementById('droot')];
+  const other=Settings.create({area:p.s.area,events:p.s.events});await other.ready;
+  for(const color of ['classic','default','chatgpt','classic']){await other.set({themeColor:color});
+    for(const el of two)assert.equal(el.classList.contains('classic'),color==='classic',`${el.id} ${color}`);}
+  await p.ask({type:'panel:open'});assert.ok(!s.getElementById('sbf').hidden);
+  for(let i=0;i<100&&s.getElementById('gear').disabled;i++)await new Promise(r=>setTimeout(r,5));// off while the chat is read
+  // As before the new look: ⚙ opens at the group of the kind picked (MD 压缩包: Markdown 内容); more
+  // groups can be open at once, each folds on its own.
+  const opened=()=>[...s.querySelectorAll('#setView section.open')].map(x=>x.dataset.group);
+  s.getElementById('gear').click();assert.ok(s.getElementById('sbf').hidden);assert.equal(s.querySelector('.stoc'),null,'no row of groups');
+  assert.deepEqual(opened(),['md']);assert.equal(s.querySelector('[data-group="md"] .xgh').getAttribute('aria-expanded'),'true');
+  s.querySelector('[data-group="name"] .xgh').click();assert.deepEqual(opened(),['md','name']);
+  s.querySelector('[data-group="md"] .xgh').click();assert.deepEqual(opened(),['name']);
+  s.getElementById('back').click();
+  p.close();
+});
+
 test('on chatgpt.com the buttons are there, the sidebar opens from them, and nothing is read before it is needed',async()=>{
   const p=await residentPage(),{host,dock,w}=p,d=dock.shadowRoot;
   assert.ok(host.hidden,'the sidebar starts closed');assert.ok(!dock.hidden,'the buttons show');
@@ -193,9 +240,12 @@ test('with HTML as one file and more than 10 pictures and files, the file-name l
   const zip=await residentPage({stored:{exportKind:'zip'},conversation:chat(11)});assert.equal((await line(zip)).suggestion,'');zip.close();
   p.close();
 });
-test('the toolbar panel\'s info line becomes the same clickable suggestion, before the kind, and switches to ZIP',async()=>{
+// 1.3.51: the toolbar panel is a fixed frame. The chat's title (what it holds on hover), its export
+// with the kinds under ▾, a row of the groups; the suggestion to use ZIP is a line under the buttons.
+test('the toolbar panel: the title says what the chat holds on hover, ▾ picks the kind, the ZIP suggestion switches the form',async()=>{
+  const wait=async ok=>{for(let i=0;i<100&&!ok();i++)await new Promise(r=>setTimeout(r,5));};
   for(const [files,big] of [[11,true],[10,false]]){
-    const dom=new JSDOM('<!doctype html><html><head></head><body data-page="popup"></body></html>',{url:'chrome-extension://x/popup.html',runScripts:'outside-only'}),w=dom.window,stored={language:'zh_CN',exportKind:'html'};
+    const dom=new JSDOM('<!doctype html><html><head></head><body data-page="popup"></body></html>',{url:'chrome-extension://x/popup.html',runScripts:'outside-only'}),w=dom.window,stored={language:'zh_CN',exportKind:'html',chatExportAccent:{light:'#53b559'}};
     w.matchMedia=()=>({matches:false,addEventListener(){}});
     const listeners=[];
     w.chrome={runtime:{getManifest:()=>({version:Settings.version,content_scripts:[{js:[]}]}),openOptionsPage(){},reload(){}},
@@ -203,17 +253,43 @@ test('the toolbar panel\'s info line becomes the same clickable suggestion, befo
       tabs:{query:async()=>[{id:1,url:'https://chatgpt.com/c/x',title:'Posters'}],sendMessage:async(id,m)=>m.type==='panel:summary'?{version:Settings.version,page:'chat',ok:true,title:'Posters',messages:2,cards:0,images:files,files}:{},create(){},update(){},reload(){}},
       scripting:{executeScript:async()=>{}}};
     for(const f of ['settings.js','ui-kit.js','panel-page.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
-    const meta=()=>w.document.getElementById('chatMeta');
-    for(let i=0;i<100&&!/·|⚠/.test(meta()?.textContent||'');i++)await new Promise(r=>setTimeout(r,5));
+    const d=w.document,title=()=>d.getElementById('chatTitle');
+    await wait(()=>/·/.test(title()?.title||''));
     const I18n=w.ChatExportI18n;
-    if(!big){assert.equal(meta().textContent,'2 条消息 · '+I18n.t('count.images',10));assert.equal(w.document.getElementById('useFolder'),null);dom.window.close();continue;}
-    // The info line is the suggestion itself, a button that switches to ZIP.
-    const button=w.document.getElementById('useFolder');
-    assert.equal(meta().textContent,I18n.t('side.htmlBig'));assert.equal(button.parentElement,meta());assert.equal(button.title,I18n.t('side.htmlBigTip',11));
-    // 改用多文件 sits between the note and the kind picker, on the same line.
-    assert.equal(meta().nextElementSibling.id,'kindSel');
-    button.click();for(let i=0;i<100&&w.document.getElementById('useFolder');i++)await new Promise(r=>setTimeout(r,5));
-    assert.equal(stored.htmlForm,'folder');assert.equal(meta().textContent,'2 条消息 · '+I18n.t('count.images',11));
+    assert.equal(title().textContent,'Posters');assert.equal(title().title,'2 条消息 · '+I18n.t('count.images',files));
+    if(!big){
+      assert.equal(d.getElementById('useFolder'),null);
+      // ▾ opens the kinds, the one in use ticked; a pick is the default kind and closes the menu.
+      d.getElementById('kindBtn').click();const menu=d.getElementById('kindMenu');assert.ok(!menu.hidden);
+      assert.equal(menu.querySelector('[aria-checked=true]').dataset.kind,'html');
+      menu.querySelector('[data-kind="md"]').click();await wait(()=>stored.exportKind==='md');
+      assert.equal(stored.exportKind,'md');assert.equal(d.querySelector('#export span').textContent,I18n.t('kind.md.verb'));assert.ok(d.getElementById('kindMenu').hidden);
+      dom.window.close();continue;
+    }
+    // The suggestion is a line under the buttons, a button that switches to ZIP.
+    const button=d.getElementById('useFolder');
+    assert.equal(button.textContent,I18n.t('side.htmlBig'));assert.equal(button.title,I18n.t('side.htmlBigTip',11));assert.ok(button.closest('#hero'));
+    button.click();await wait(()=>!d.getElementById('useFolder'));
+    assert.equal(stored.htmlForm,'folder');assert.equal(d.getElementById('useFolder'),null);
+    // The groups fold, all folded at first, as before the new look; a name opens or folds its group,
+    // the others stay as they are; no row of groups at the top.
+    const heads=[...d.querySelectorAll('#settings .xgh')],opened=()=>[...d.querySelectorAll('#settings section.open')].map(x=>x.dataset.group);
+    assert.equal(heads[0].textContent,I18n.t('set.general'));assert.equal(heads.length,8);assert.equal(d.getElementById('toc'),null);assert.deepEqual(opened(),[]);
+    heads[1].click();assert.deepEqual(opened(),['html']);heads[2].click();assert.deepEqual(opened(),['html','md']);assert.equal(heads[1].getAttribute('aria-expanded'),'true');
+    heads[1].click();assert.deepEqual(opened(),['md']);assert.equal(heads[1].getAttribute('aria-expanded'),'false');
+    // 主题色 at the top right: 跟随 ChatGPT takes the accent ChatGPT showed (the palette in it); 默认 is
+    // black; 传统 is the sage of before.
+    const pal=d.getElementById('pal'),acc=d.getElementById('accMenu'),pick=async v=>{pal.click();assert.ok(!acc.hidden);acc.querySelector(`[data-color="${v}"]`).click();await wait(()=>stored.themeColor===v);assert.ok(acc.hidden);assert.equal(acc.querySelector('[aria-checked=true]').dataset.color,v);};
+    assert.ok(d.body.classList.contains('acc'));assert.equal(d.body.style.getPropertyValue('--ac'),'#53b559');assert.equal(d.body.style.getPropertyValue('--onac'),'#fff');assert.equal(pal.style.getPropertyValue('--palc'),'#53b559');
+    assert.ok(acc.hidden);assert.deepEqual([...acc.querySelectorAll('.mi')].map(b=>b.dataset.color),['chatgpt','default','classic']);assert.equal(acc.querySelector('[aria-checked=true]').dataset.color,'chatgpt');
+    await pick('default');assert.ok(!d.body.classList.contains('acc')&&!d.body.classList.contains('classic'));assert.equal(pal.style.getPropertyValue('--palc'),'var(--fg2)');assert.equal(d.body.style.getPropertyValue('--ac'),'');
+    await pick('classic');assert.ok(d.body.classList.contains('classic')&&!d.body.classList.contains('acc'));assert.equal(pal.style.getPropertyValue('--palc'),'#7D8F80');
+    await pick('chatgpt');assert.ok(d.body.classList.contains('acc')&&!d.body.classList.contains('classic'));
+    // 白天/黑夜: the moon turns the panel dark and becomes the sun; the sun turns it light.
+    const mode=d.getElementById('mode');assert.ok(!d.body.classList.contains('dark'));assert.equal(mode.dataset.tip,I18n.t('panel.toDark'));
+    mode.click();await wait(()=>stored.panelTheme==='dark');
+    assert.ok(d.body.classList.contains('dark'));assert.equal(mode.dataset.tip,I18n.t('panel.toLight'));
+    mode.click();await wait(()=>stored.panelTheme==='light');assert.ok(!d.body.classList.contains('dark'));
     dom.window.close();
   }
 });
@@ -232,18 +308,29 @@ test('the toolbar panel reads the chat\'s summary and exports through the page, 
   const home=await residentPage({url:'https://chatgpt.com/'});
   assert.deepEqual(JSON.parse(JSON.stringify(await home.ask({type:'panel:summary'}))),{version:Settings.version,page:'other'});home.close();
 });
-test('the ⓘ of 折叠块等特殊标签, 图文卡片用 HTML and HTML 网页的形式 open their explanation; the others only show a tip',async()=>{
+test('the ⓘ of 折叠块等特殊标签, 图文卡片用 HTML, HTML 网页的形式, the pictures and the native demos open their explanation; the others only show a tip',async()=>{
   const {w}=settingsPage(),store=w.ChatExportSettings.open();await store.ready;const opened=[];
   const box=w.document.getElementById('box');w.ChatExportUI.mountSettings(box,store,{help:topic=>opened.push(topic)});
   box.querySelector('[data-row="proseHtml"] .info').click();
   box.querySelector('[data-row="htmlCards"] .info').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   box.querySelector('[data-row="htmlForm"] .info').click();
   box.querySelector('[data-row="htmlMap"] .info').click();
-  box.querySelector('[data-row="learningLink"] .info').click();box.querySelector('[data-row="learningAsk"] .info').click();
+  box.querySelector('[data-row="learningLink"] .info').click();
   box.querySelector('[data-row="learningShot"] .info').click();box.querySelector('[data-row="frameNoLimit"] .info').click();
-  assert.deepEqual(opened,['prose-html','html-cards','html-form','learning-link','learning-ask','learning-shot','learning-shot']);
-  assert.equal(box.querySelector('[data-row="htmlForm"] .info').dataset.tip,w.ChatExportI18n.t('tip.htmlForm'));
-  assert.equal(box.querySelector('[data-row="proseHtml"] .info').getAttribute('role'),'button');assert.equal(box.querySelector('[data-row="htmlMap"] .info').getAttribute('role'),'img');
+  for(const k of ['htmlGallery','htmlMade','learningAsk','learningWait','obsProseHtml','dockShow','dockPos'])box.querySelector(`[data-row="${k}"] .info`).click();
+  // 1.5.0: 默认导出格式, the properties and times of both groups, 保存到 Obsidian, 截图失败时 and 侧边栏快捷键 too.
+  for(const k of ['exportKind','yaml','model','timestamps','obsYaml','obsModel','obsTimestamps','obsSave','obsFolder','learningMiss','shortcut'])box.querySelector(`[data-row="${k}"] .info`).click();
+  assert.deepEqual(opened,['prose-html','html-cards','html-form','html-map','learning-link','learning-shot','learning-shot','html-images','html-images','learning-ask','learning-ask','prose-html','page-buttons','page-buttons',
+    'export-kind','file-head','file-head','file-head','file-head','file-head','file-head','obs-save','obs-save','learning-ask','shortcut']);
+  // A tip with an explanation page says so, once.
+  const T=w.ChatExportI18n.t;assert.equal(box.querySelector('[data-row="htmlForm"] .info').dataset.tip,`${T('tip.htmlForm')}\n\n${T('tip.seeHelp')}`);
+  assert.equal(box.querySelector('[data-row="learningLink"] .info').dataset.tip,T('tip.share'));assert.equal(box.querySelector('[data-row="htmlCodeScroll"] .info').dataset.tip,T('tip.codeScroll'));
+  // The settings that had none now have a tip: 默认导出格式, 角色名称, 消息时间戳, 模型名称, 导出原始 JSON. 网页来源汇总 is gone (not yet in the export).
+  for(const [k,tip] of [['roles','roles'],['raw','raw']])assert.equal(box.querySelector(`[data-row="${k}"] .info`)?.dataset.tip,T(`tip.${tip}`),k);
+  for(const [k,tip] of [['exportKind','kind'],['timestamps','stamps'],['model','model']])assert.equal(box.querySelector(`[data-row="${k}"] .info`)?.dataset.tip,`${T(`tip.${tip}`)}\n\n${T('tip.seeHelp')}`,k);
+  assert.equal(box.querySelector('[data-row="sources"]'),null);assert.equal(box.querySelector('[data-row="profile"]'),null,'导出用途 is gone (1.3.120)');
+  for(const [k,tip] of [['obsSave','obsSave'],['obsYaml','obsYaml'],['obsModel','model'],['obsTimestamps','stamps']])assert.equal(box.querySelector(`[data-row="${k}"] .info`)?.dataset.tip,`${T(`tip.${tip}`)}\n\n${T('tip.seeHelp')}`,k);
+  assert.equal(box.querySelector('[data-row="proseHtml"] .info').getAttribute('role'),'button');assert.equal(box.querySelector('[data-row="htmlCodeScroll"] .info').getAttribute('role'),'img');
   // The page has a section for each, and the background opens only those.
   const help=fs.readFileSync('extension/help.html','utf8'),background=fs.readFileSync('extension/background.js','utf8');
   for(const topic of opened){assert.match(help,new RegExp(`<(?:section|div)(?: class="[^"]*")? id="${topic}">`));assert.ok(background.includes(`'${topic}'`),topic);}
@@ -283,9 +370,9 @@ test('the explanation page shows what each answer to the card does, in four loop
 test('侧边栏快捷键 shows the key Chrome bound, says when there is none, and when it sits on the toolbar-panel row',async()=>{
   const {w}=settingsPage(),store=w.ChatExportSettings.open();await store.ready;const t=w.ChatExportI18n.t;
   let commands=[{name:'_execute_action',shortcut:''},{name:'toggle-sidebar',shortcut:'Ctrl+Shift+Y'}];
-  let asked=0;const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{commands:async()=>{asked++;return commands;}});
-  // Asked only once its group is open, and again each time it opens.
-  const shown=async()=>{panel.setOpen('btns',false);panel.setOpen('btns',true);await new Promise(r=>setTimeout(r,0));return box.querySelector('[data-row="shortcut"] .val').textContent;};
+  let asked=0,open=false;const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{commands:async()=>{asked++;return commands;},visible:()=>open});
+  // Asked only once the settings show (the sidebar's are drawn while it is closed), and again each time.
+  const shown=async()=>{open=true;panel.shown();await new Promise(r=>setTimeout(r,0));return box.querySelector('[data-row="shortcut"] .lab b').title;};
   await new Promise(r=>setTimeout(r,0));assert.equal(asked,0);
   assert.equal(await shown(),t('set.shortcut.value','Ctrl+Shift+Y'));
   // Chrome left it empty (not a first install, or the keys were taken).
@@ -317,9 +404,9 @@ test('a page opened with Obsidian already the kind shows the pill and 选择 sti
 // 1.3.10: 免滚动截图不限次数 asks under its row before it goes on; nothing is saved until 确定.
 test('免滚动截图不限次数 asks before it goes on: 保持限制 leaves it off, 确定 turns it on, off needs no question; ⓘ says the risk',async()=>{
   const {w,s}=settingsPage(),store=w.ChatExportSettings.open();await store.ready;
-  const box=w.document.getElementById('box');w.ChatExportUI.mountSettings(box,store,{},{open:['anim']});
+  const box=w.document.getElementById('box');w.ChatExportUI.mountSettings(box,store,{});
   const sw=box.querySelector('#frameNoLimit'),row=sw.closest('.xrow'),conf=box.querySelector('.xconf[data-confirm="frameNoLimit"]'),tick=()=>new Promise(r=>setTimeout(r));
-  assert.equal(row.querySelector('.val').textContent,'还剩 5/5 次');assert.match(row.querySelector('.info').dataset.tip,/请注意控制使用频率/);
+  assert.equal(row.querySelector('.lab b').title,'还剩 8/8 次');assert.match(row.querySelector('.info').dataset.tip,/请注意控制使用频率/);
   assert.equal(conf.hidden,true);
   sw.click();await tick();
   assert.equal(sw.checked,false,'not on yet');assert.equal(conf.hidden,false);assert.equal(s.data.frameNoLimit,undefined,'nothing saved');
@@ -327,7 +414,7 @@ test('免滚动截图不限次数 asks before it goes on: 保持限制 leaves it
   conf.querySelector('[data-answer="no"]').click();await tick();
   assert.equal(conf.hidden,true);assert.equal(sw.checked,false);assert.equal(s.data.frameNoLimit,undefined);
   sw.click();await tick();conf.querySelector('[data-answer="yes"]').click();await tick();
-  assert.equal(s.data.frameNoLimit,true);assert.equal(sw.checked,true);assert.equal(conf.hidden,true);assert.equal(row.querySelector('.val').textContent,'不限次数');assert.equal(row.querySelector('.pips').hidden,true,'no marks without a limit');
+  assert.equal(s.data.frameNoLimit,true);assert.equal(sw.checked,true);assert.equal(conf.hidden,true);assert.equal(row.querySelector('.lab b').title,'不限次数');
   sw.click();await tick();
   assert.equal(s.data.frameNoLimit,false);assert.equal(conf.hidden,true,'no question to turn it off');
   // 恢复默认设置 puts the limit back.
@@ -341,53 +428,54 @@ test('免滚动截图不限次数 is not taken from the page: off at the first l
   assert.equal(a.values.frameNoLimit,false);assert.equal(s.data.frameNoLimit,undefined);assert.equal(a.values.timestamps,true,'the other settings still move over');
   await a.reset();const b=w.ChatExportSettings.create({area:s.area,page});await b.ready;assert.equal(b.values.frameNoLimit,false);
 });
-// 1.3.13: the row says how many uses are left, with a mark for each, and when they come back.
-test('免滚动截图不限次数 shows the uses left: 5/5 with nothing counted, then fewer with the minutes until they come back, and follows other tabs',async()=>{
+// 1.3.13: the row says, on hover of its name, how many uses are left and when they come back.
+test('免滚动截图不限次数 shows the uses left: 8/8 with nothing counted, then fewer with the minutes until they come back, and follows other tabs',async()=>{
   const now=Date.now(),{w,s}=settingsPage(fakeStorage({chatExportFrameShots:[now-4*60000-5000,now-60000]})),store=w.ChatExportSettings.open();await store.ready;
-  const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{},{open:['anim']}),tick=()=>new Promise(r=>setTimeout(r,5));
-  const row=box.querySelector('#frameNoLimit').closest('.xrow'),val=()=>row.querySelector('.val').textContent,lit=()=>row.querySelectorAll('.pips i.on').length;
+  const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{}),tick=()=>new Promise(r=>setTimeout(r,5));
+  const row=box.querySelector('#frameNoLimit').closest('.xrow'),val=()=>row.querySelector('.lab b').title;
   await tick();
-  assert.equal(row.querySelectorAll('.pips i').length,5);assert.equal(val(),'还剩 3/5 次 · 6 分钟后恢复');assert.equal(lit(),3);
+  assert.equal(val(),'还剩 6/8 次 · 6 分钟后恢复');
   // Another tab uses one: the row follows.
   await s.area.set({chatExportFrameShots:[now-4*60000-5000,now-60000,now]});await tick();
-  assert.equal(val(),'还剩 2/5 次 · 6 分钟后恢复');assert.equal(lit(),2);
+  assert.equal(val(),'还剩 5/8 次 · 6 分钟后恢复');
   // Ten minutes after the first use all are back, whatever came after it.
   await s.area.set({chatExportFrameShots:[now-10*60000-1,now-60000,now-30000,now-20000,now-10000]});await tick();
-  assert.equal(val(),'还剩 5/5 次');assert.equal(lit(),5);
-  await s.area.set({chatExportFrameShots:[now-5,now-4,now-3,now-2,now-1]});await tick();
-  assert.equal(val(),'还剩 0/5 次 · 10 分钟后恢复');assert.equal(lit(),0);
+  assert.equal(val(),'还剩 8/8 次');
+  await s.area.set({chatExportFrameShots:[now-8,now-7,now-6,now-5,now-4,now-3,now-2,now-1]});await tick();
+  assert.equal(val(),'还剩 0/8 次 · 10 分钟后恢复');
   panel.destroy();
 });
 test('the ten minutes start at the first use and end for all uses together; nothing is counted while it is not used',()=>{
   const {frame}=require('../extension/settings.js'),now=1e12,min=60000;
-  assert.deepEqual(frame.uses(undefined,now),{times:[],left:5,resetAt:0});
-  assert.deepEqual(frame.uses([now-9*min,now-min],now),{times:[now-9*min,now-min],left:3,resetAt:now+min});
-  assert.deepEqual(frame.uses([now-10*min,now-min,now-2],now),{times:[],left:5,resetAt:0},'all back with the first');
-  assert.equal(frame.uses([now-1,now-2,now-3,now-4,now-5,now-6],now).left,0);
-  assert.deepEqual(frame.uses([now+5000,'x',null],now),{times:[],left:5,resetAt:0},'times from the future and anything else are dropped');
+  assert.deepEqual(frame.uses(undefined,now),{times:[],left:8,resetAt:0});
+  assert.deepEqual(frame.uses([now-9*min,now-min],now),{times:[now-9*min,now-min],left:6,resetAt:now+min});
+  assert.deepEqual(frame.uses([now-10*min,now-min,now-2],now),{times:[],left:8,resetAt:0},'all back with the first');
+  assert.equal(frame.uses([now-1,now-2,now-3,now-4,now-5,now-6,now-7,now-8,now-9],now).left,0);
+  assert.deepEqual(frame.uses([now+5000,'x',null],now),{times:[],left:8,resetAt:0},'times from the future and anything else are dropped');
 });
 // 1.3.14: the row is looked at again only while uses are counted, once more when they are back, then no more.
 test('the uses are drawn again every 15 seconds only while some are counted: not with old times left in storage, and once more when they come back',async()=>{
   const real=Date.now(),{w,s}=settingsPage(fakeStorage({chatExportFrameShots:[real-20*60000]}));
   const ticks=[];w.setInterval=(fn,ms)=>{if(ms===15000)ticks.push(fn);return 0;};w.clearInterval=()=>{};
   const store=w.ChatExportSettings.open();await store.ready;
-  const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{},{open:['anim']}),tick=()=>new Promise(r=>setTimeout(r,5));
+  const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{}),tick=()=>new Promise(r=>setTimeout(r,5));
   await tick();assert.equal(ticks.length,1);
-  const val=box.querySelector('#frameNoLimit').closest('.xrow').querySelector('.val'),drawn=()=>{val.textContent='x';ticks[0]();return val.textContent!=='x';};
-  assert.equal(val.textContent,'还剩 5/5 次');assert.equal(drawn(),false,'old times left in storage: nothing is drawn again');assert.equal(drawn(),false);
+  const val=box.querySelector('#frameNoLimit').closest('.xrow').querySelector('.lab b'),drawn=()=>{val.title='x';ticks[0]();return val.title!=='x';};
+  assert.equal(val.title,'还剩 8/8 次');assert.equal(drawn(),false,'old times left in storage: nothing is drawn again');assert.equal(drawn(),false);
   await s.area.set({chatExportFrameShots:[real-60000]});await tick();
-  assert.equal(drawn(),true);assert.equal(val.textContent,'还剩 4/5 次 · 9 分钟后恢复');assert.equal(drawn(),true);
-  // The ten minutes are over: drawn once more, as 5/5, then left alone.
+  assert.equal(drawn(),true);assert.equal(val.title,'还剩 7/8 次 · 9 分钟后恢复');assert.equal(drawn(),true);
+  // The ten minutes are over: drawn once more, as 8/8, then left alone.
   w.Date.now=()=>real+11*60000;
-  assert.equal(drawn(),true);assert.equal(val.textContent,'还剩 5/5 次');assert.equal(drawn(),false);assert.equal(drawn(),false);
+  assert.equal(drawn(),true);assert.equal(val.title,'还剩 8/8 次');assert.equal(drawn(),false);assert.equal(drawn(),false);
   panel.destroy();
-  // Opened in the last seconds: the wait is over before the first look, which still draws it.
-  w.Date.now=()=>real;await s.area.set({chatExportFrameShots:Array(5).fill(real-10*60000+1000)});ticks.length=0;
+  // 1.3.30: opened in the last seconds, the wait is over before the first look, which still draws it.
+  w.Date.now=()=>real;await s.area.set({chatExportFrameShots:Array(8).fill(real-10*60000+1000)});ticks.length=0;
   box.innerHTML='';const late=w.ChatExportUI.mountSettings(box,store,{},{open:['anim']});await tick();
-  const said=()=>box.querySelector('#frameNoLimit').closest('.xrow').querySelector('.val').textContent;assert.equal(said(),'还剩 0/5 次 · 1 分钟后恢复');
-  w.Date.now=()=>real+16000;ticks[0]();assert.equal(said(),'还剩 5/5 次');late.destroy();
+  const said=()=>box.querySelector('#frameNoLimit').closest('.xrow').querySelector('.lab b').title;assert.equal(said(),'还剩 0/8 次 · 1 分钟后恢复');
+  w.Date.now=()=>real+16000;ticks[0]();assert.equal(said(),'还剩 8/8 次');late.destroy();
 });
 
+// 1.3.27: found on real ChatGPT with 1.3.26 installed.
 test('a message card in the sidebar shows pictures and links by their words, not their addresses',async()=>{
   const said=(id,parent,children,role,text)=>[id,{parent,children,message:{id,create_time:1790000000,author:{role},metadata:{model_slug:'gpt-6'},content:{parts:[text]}}}];
   const p=await residentPage({conversation:{title:'Sample',create_time:1790000000,current_node:'b',mapping:Object.fromEntries([
@@ -399,6 +487,7 @@ test('a message card in the sidebar shows pictures and links by their words, not
   assert.equal(q,'why does arr[0](x) fail?');assert.equal(a,'See the file and a chart and badge.');p.close();
 });
 
+// 1.3.29
 test('stopped by the reader (停止 or Esc) says so in the language picked, not in the browser\'s own words, and is not an error',async()=>{
   for(const how of ['button','escape']){
     const p=await residentPage(),s=p.host.shadowRoot,status=s.querySelector('#status');
@@ -411,6 +500,7 @@ test('stopped by the reader (停止 or Esc) says so in the language picked, not 
     assert.equal(status.textContent,'已停止。');assert.ok(!s.getElementById('stx').classList.contains('err'));p.close();}
 });
 
+// 1.3.30
 // The links have their own signal, which takes the stop's reason with it.
 test('stopped while the shared links are made (the request already sent) says so in the language picked too, and writes no file',async()=>{
   const ref={type:'client_defined_widget',category:'learning_block',data:{matched_type:'OHMS_LAW',widget_type:'learning_viz',content:'',locale:'zh-CN'},matched_text:'Explains voltage.',start_idx:0,end_idx:17};

@@ -5,6 +5,7 @@
 // browser. Used by tests/edge-cases.test.cjs; from the command line it writes the
 // archive to a folder:
 //   node scripts/edge-harness.cjs <raw.json> <outDir>
+// With {mode:'obsidian'} it saves to Obsidian as a download (保存到 → 直接下载), the ZIP read as the ZIP's.
 // With {mode:'pdf'} it clicks "导出 PDF" instead and returns what the panel posts to the print
 // page (pdf). snapshot and appPreview replace the placeholder card and AppBlock images, and
 // message answers what the panel asks the background worker (search images); all three are
@@ -27,10 +28,11 @@ async function runExport(raw, {locale, ...options} = {}) {
 // ticked 'always' (then yes) or 'never' (then no)); its text comes back as asked. share/post answers with a link made from the message and its place.
 // preview: 预览 is clicked instead of 导出 (its text comes back as preview). then: a second export of
 // this kind ('md', 'zip' …) in the same page right after the first; the cards left after it come back.
+// math: false when the background worker cannot put Temml into the tab (the formulas are then drawn as before).
 // hash: the page is opened with it (a 「回到原对话」 link, #cx-anim=…). setup(w): runs before the panel
 // code, to put the chat on the page or replace what the browser has. after(w): awaited once the
 // export is done, before the results are read (to wait for what goes on in the page meanwhile).
-async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after} = {}) {
+async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after, math = true} = {}) {
   const id = raw.conversation_id || 'chat';
   const dom = new JSDOM('<div></div>', {url:`https://chatgpt.com/c/${id}${hash}`, runScripts:'outside-only', ...(visible ? {pretendToBeVisual:true} : {})}), w = dom.window;
   // ChatGPT titles the tab after the chat.
@@ -73,17 +75,23 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   w.chrome = {runtime:{sendMessage:async m => {sent.push(m);
     // With searchImages, the background worker hands back image bytes for search images, as in Chrome.
     if (searchImages && m?.type === 'archive:image') return {data:'iVBORw0KGgo=', type:'image/png'};
+    // The background worker puts Temml into the tab when an HTML export has formulas.
+    // Mermaid cannot measure in jsdom: a test that wants diagrams puts its own w.mermaid in (setup).
+    if (m?.type === 'archive:diagram') return w.mermaid ? {ok:true} : {error:'Mermaid could not be loaded'};
+    if (m?.type === 'archive:math') {if (!math) return {error:'Temml could not be loaded'};for (const f of ['temml.min.js', 'temml-assets.js']) w.eval(fs.readFileSync(path.join(root, 'extension', f), 'utf8'));return {ok:true};}
     return (await message?.(m)) ?? {id:1};}, getManifest:() => JSON.parse(fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8')), getURL:p => 'chrome-extension://x/' + p}};
   const blobs = [];w.URL.createObjectURL = b => {blobs.push(b);return 'blob:https://chatgpt.com/t';};w.URL.revokeObjectURL = () => {};
   w.JSZip = class {file(name, data) {files.push({name, data});}async generateAsync() {return new w.Blob(['zip']);}};
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
   // Panel settings (e.g. chatExportHtmlCards) as the page's localStorage holds them.
   // 高级 → 附带调试数据 on, so the checks can read manifest.json (a test can pass 'false').
-  for (const [k, v] of Object.entries({'chatExport.uiFolder': 'true', 'chatExport.htmlManifest': 'true', 'chatExport.learningLink': JSON.stringify(link), 'chatExport.learningAsk': JSON.stringify(ask), ...storage})) w.localStorage.setItem(k, v);
+  for (const [k, v] of Object.entries({'chatExport.uiFolder': 'true', 'chatExport.htmlManifest': 'true', 'chatExport.learningLink': JSON.stringify(link), 'chatExport.learningAsk': JSON.stringify(ask), ...(mode === 'obsidian' ? {'chatExport.obsSave': '"download"'} : {}), ...storage})) w.localStorage.setItem(k, v);
   // fault: force a card fallback ('list', 'image', 'thumb', 'table', 'html' or 'png').
   if (fault) w.chatExportFault = fault;
   // The HTML form and the map choice, as the settings hold them.
   if (html) {w.localStorage.setItem('chatExportHtmlForm', html);w.localStorage.setItem('chatExportHtmlMap', maps ? '1' : '0');}
+  // jsdom has no CompressionStream; Node's is given so the page's runtime is gzipped as in Chrome.
+  if (!w.CompressionStream && typeof CompressionStream === 'function') {w.CompressionStream = CompressionStream;w.TextEncoder ||= TextEncoder;}
   w.ChatExportDilRender = render;
   setup?.(w);
   w.eval(fs.readFileSync(path.join(root, 'extension/marked.min.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/fast-text.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/html-export.js'), 'utf8'));for (const file of ['settings.js', 'ui-kit.js', 'fast-content.js']) w.eval(fs.readFileSync(path.join(root, 'extension', file), 'utf8'));
@@ -99,7 +107,7 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
     if (card && typeof answer === 'function') {asked = card.textContent;await answer(card, w);return;}
     if (card) {asked = card.textContent;const remember = answer === 'always' || answer === 'never';if (remember) card.querySelector('[data-a="mute"]').checked = true;
       card.querySelector(`button[data-a="${answer === 'always' ? 'yes' : answer === 'never' ? 'no' : answer}"]`).click();return;}await new Promise(r => setTimeout(r, 5));}})();
-  s.getElementById('kind').value = html ? 'html' : mode === 'pdf' ? 'pdf' : 'zip';s.getElementById(preview ? 'preview' : 'export').click();await new Promise(r => setTimeout(r, 20));await answering;await idle();
+  s.getElementById('kind').value = html ? 'html' : mode === 'pdf' || mode === 'obsidian' ? mode : 'zip';s.getElementById(preview ? 'preview' : 'export').click();await new Promise(r => setTimeout(r, 20));await answering;await idle();
   const previewText = preview ? s.getElementById('output').value : null;
   // The reader closes what the first export left (×), then exports again.
   if (then) {w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('[data-a="x"]')?.click();await new Promise(r => setTimeout(r, 400));
@@ -108,6 +116,8 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   if (mode === 'pdf') for (let i = 0; i < 400 && !printed; i++) await new Promise(r => setTimeout(r, 5));
   if (titles) {w.dispatchEvent(new w.MessageEvent('message', {data:{type:'pdf:done'}, origin:'chrome-extension://x', source:printPage}));titles.after = w.document.title;}
   const read = b => typeof b === 'string' ? Promise.resolve(b) : new Promise(r => {const f = new w.FileReader();f.onload = () => r(f.result);f.readAsText(b);});
+  // Obsidian's download holds the note's folder: <name>/<name>.md is read as conversation.md, the rest without <name>/.
+  if (mode === 'obsidian') for (const f of files) {const [dir, ...rest] = f.name.split('/');f.name = rest.join('/') === `${dir}.md` ? 'conversation.md' : rest.join('/');}
   const out = new Map();
   for (const f of files) out.set(f.name, /\.(md|json|html|txt|csv)$/.test(f.name) ? await read(f.data) : f.data);
   const manifest = out.has('manifest.json') ? JSON.parse(out.get('manifest.json')) : {};
@@ -121,7 +131,12 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   return {asked, saved, warned, shared, preview:previewText, pdf:printed?.data, pdfOrigin:printed?.origin, pdfTitles:titles, opened, files:out, html:page, filename:sent.find(m => m?.type === 'archive:download')?.filename, md:out.get('conversation.md') || '', manifest, warnings:manifest.warnings || [], errors, status:status(), requests, drawn};
 }
 
-module.exports = {runExport};
+// The cards' runtime of an exported page (a jsdom document): gzipped, as it is, or '' when the page has none.
+// The cards' code and data of an exported page, gzipped or not.
+// Takes the parsed page or its HTML as text.
+const dataOf = page => {const el = typeof page === 'string' ? (m => ({type:`application/${m[1]}`, textContent:m[2]}))(/<script type="application\/(json|gzip)" id="export-data">([\s\S]*?)<\/script>/.exec(page)) : page.getElementById('export-data');return JSON.parse(el.type === 'application/gzip' ? require('node:zlib').gunzipSync(Buffer.from(el.textContent, 'base64')).toString('utf8') : el.textContent);};
+const runtimeOf = doc => {const el = doc.getElementById('dil-runtime');return !el ? '' : el.type === 'application/json' ? JSON.parse(el.textContent) : require('node:zlib').gunzipSync(Buffer.from(el.textContent, 'base64')).toString('utf8');};
+module.exports = {runExport, runtimeOf, dataOf};
 
 if (require.main === module) (async () => {
   const [rawPath, outDir] = process.argv.slice(2);

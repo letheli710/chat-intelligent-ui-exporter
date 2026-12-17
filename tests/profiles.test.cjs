@@ -25,35 +25,36 @@ async function panel(storage={}){
   const pick=(id,value)=>{s.getElementById(id).value=value;s.getElementById(id).dispatchEvent(new w.Event('change'));};
   return {w,s,preview,pick,close:()=>dom.window.close()};
 }
-test('通用 Markdown is the default profile: HTML cards off, prose HTML escaped',async()=>{
-  const p=await panel(),{s}=p;
-  assert.equal(s.getElementById('profile').value,'generic');
-  assert.deepEqual([...s.getElementById('profile').querySelectorAll('button')].map(o=>o.textContent),['通用','Obsidian']);
+test('Markdown escapes prose HTML by default; 保留效果 keeps it, and is remembered',async()=>{
+  let p=await panel(),{s,w}=p;
+  assert.ok(!s.getElementById('profile'),'导出用途 is gone (1.3.120)');
   assert.equal(s.getElementById('htmlCards').checked,false);assert.equal(s.getElementById('proseHtml').value,'escape');
-  const md=await p.preview();
+  let md=await p.preview();
   assert.match(md,/&lt;details>&lt;summary>More&lt;\/summary>/);assert.match(md,/&lt;svg width="10"/);assert.doesNotMatch(md,/^<svg/m);
   assert.ok(md.includes('```html\n<div>code</div>\n```'),'code blocks are untouched');
-  p.close();
-});
-test('Obsidian profile: prose HTML kept, HTML cards still off; options stay editable and are remembered',async()=>{
-  let p=await panel(),{s,w}=p;
-  p.pick('profile','obsidian');
-  assert.equal(s.getElementById('htmlCards').checked,false);assert.equal(s.getElementById('proseHtml').value,'keep');
-  assert.equal(w.localStorage.getItem('chatExportProfile'),'obsidian');assert.equal(w.localStorage.getItem('chatExportHtmlCards'),'0');assert.equal(w.localStorage.getItem('chatExportProseHtml'),'keep');
-  // Turned on by hand, picture cards as HTML are remembered.
-  s.getElementById('htmlCards').checked=true;s.getElementById('htmlCards').dispatchEvent(new w.Event('change'));assert.equal(w.localStorage.getItem('chatExportHtmlCards'),'1');
+  p.pick('proseHtml','keep');assert.equal(w.localStorage.getItem('chatExportProseHtml'),'keep');
   assert.match(await p.preview(),/^<details><summary>More<\/summary>$/m);
-  // Changed by hand, an option overrides the profile's default.
-  p.pick('proseHtml','escape');assert.match(await p.preview(),/&lt;details>/);
-  p.pick('profile','generic');assert.equal(s.getElementById('htmlCards').checked,false);assert.equal(w.localStorage.getItem('chatExportHtmlCards'),'0');
   p.close();
-  // A new panel starts from what was remembered.
-  p=await panel({chatExportProfile:'obsidian'});
-  assert.equal(p.s.getElementById('profile').value,'obsidian');assert.equal(p.s.getElementById('htmlCards').checked,false);assert.equal(p.s.getElementById('proseHtml').value,'keep');
-  p.close();
-  p=await panel({chatExportProfile:'obsidian',chatExportHtmlCards:'0',chatExportProseHtml:'escape'});
-  assert.equal(p.s.getElementById('htmlCards').checked,false);assert.match(await p.preview(),/&lt;svg/);
-  p.close();
+  // An older page that saved only the Obsidian profile keeps its Markdown as it was: the effect kept.
+  p=await panel({chatExportProfile:'obsidian'});assert.equal(p.s.getElementById('proseHtml').value,'keep');p.close();
+});
+test('Obsidian has its own options: the effect kept and properties by default, whatever Markdown says',async()=>{
+  const {runExport}=require('../scripts/edge-harness.cjs');
+  const raw={conversation_id:'h06',title:'H06',current_node:'m',mapping:{m:{parent:null,children:[],message:{id:'m',author:{role:'assistant'},content:{content_type:'text',parts:[prose]}}}}};
+  const [zip,obs,plain]=await Promise.all([runExport(raw),runExport(raw,{mode:'obsidian'}),
+    runExport(raw,{mode:'obsidian',storage:{'chatExport.obsProseHtml':'"escape"','chatExport.obsYaml':'false','chatExport.yaml':'true'}})]);
+  assert.match(zip.md,/&lt;details>/);assert.match(zip.md,/^---\ntitle:/);
+  assert.match(obs.md,/^<details><summary>More<\/summary>$/m,'kept in Obsidian');assert.match(obs.md,/^---\ntitle:/);
+  assert.match(plain.md,/&lt;details>/);assert.doesNotMatch(plain.md,/^---/,'no properties when Obsidian has them off, though Markdown has them on');
+  // 保存到 → 直接下载: a ZIP, not written into the notes folder.
+  assert.match(obs.filename,/\.zip$/);
+});
+// 1.4.2: a question shows as typed whatever the setting, as on ChatGPT and in the HTML page; only answers keep the effect.
+test('保留效果 keeps the tags of answers, not of the questions',async()=>{
+  const {runExport}=require('../scripts/edge-harness.cjs');const say=(id,role,text,parent,child)=>({parent,children:child?[child]:[],message:{id,author:{role},content:{content_type:'text',parts:[text]}}});
+  const raw={conversation_id:'q',title:'Q',current_node:'a',mapping:{u:say('u','user','<details><summary>Asked</summary>typed</details>',null,'a'),a:say('a','assistant',prose,'u',null)}};
+  for(const r of [await runExport(raw,{mode:'obsidian'}),await runExport(raw,{storage:{chatExportProseHtml:'keep'}})]){
+    assert.match(r.md,/&lt;details>&lt;summary>Asked/);assert.match(r.md,/^<details><summary>More<\/summary>$/m);}
 });
 test('raw HTML in the prose of a message with cards is escaped in every profile (it goes through the DIL tree)',()=>{
   const render=require('../extension/dil-render.js'),vm=require('node:vm');

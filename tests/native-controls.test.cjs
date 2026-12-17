@@ -119,3 +119,26 @@ test('a slider is a pale 24px track with a white 20px thumb kept inside its ends
   assert.match(render.LIVE_CSS, /\.slider-input\{-webkit-appearance:none;appearance:none;[^}]*height:24px;[^}]*padding:2px;[^}]*background:rgba\(0,0,0,\.04\)/);
   assert.match(render.LIVE_CSS, /::-webkit-slider-thumb\{[^}]*width:20px;height:20px;[^}]*background:#fff/);
 });
+// A quiz the server filled in (LearningQuiz, Dec 2026): single choice, several choices, true or false.
+test('HTML export: quiz options can be chosen: one per question, several where the question says so; true/false shows its words', async () => {
+  const {JSDOM} = require('../scripts/i18n-env.cjs');
+  const dom = new JSDOM('<!doctype html><body><div id="root"></div>', {runScripts:'outside-only'}), w = dom.window;
+  w.eval(render.source());
+  const questions = [{prompt:'单选', question_type:'single_select', options:[{value:'A', label:'安史之乱', feedback:'755 年。'}, {value:'B', label:'玄武门之变'}], correct_values:['A']},
+    {prompt:'多选', question_type:'multi_select', options:[{value:'A', label:'帕特农神庙'}, {value:'B', label:'加尔桥'}, {value:'D', label:'罗马斗兽场'}], correct_values:['D', 'B']},
+    {prompt:'判断', question_type:'true_false', options:[{value:'true', label:'正确', feedback:'更早。'}, {value:'false', label:'错误'}], correct_values:['true']}];
+  const dil = {code:'DIL.render(__dil.jsx("card",null,__dil.jsx(LearningQuiz,{"title":"挑战","__resolutionId":"q"})))', requiredComponents:['LearningQuiz'], appData:{opGenui:{componentResults:{q:{componentName:'LearningQuiz', status:'resolved', state:{questions}}}}}};
+  w.ChatExportDilRender.mountLive({frame:0, card:0, dil, blocks:{}}, w.document, {postMessage:() => {}});
+  const root = w.document.getElementById('root'), tick = () => new Promise(r => setTimeout(r, 0));
+  const groups = () => [...root.querySelectorAll('[role=radiogroup]')], on = list => list.map(e => e.getAttribute('aria-checked')).join();
+  const radios = g => [...groups()[g].querySelectorAll('[role=radio]')], boxes = () => [...root.querySelectorAll('[role=checkbox]')];
+  assert.equal(groups().length, 2);assert.equal(boxes().length, 3, 'several answers: boxes, not circles');
+  assert.equal(on(radios(0)), 'false,false');
+  radios(0)[1].click();await tick();assert.equal(on(radios(0)), 'false,true');
+  radios(0)[0].click();await tick();assert.equal(on(radios(0)), 'true,false', 'one at a time');
+  boxes()[1].click();await tick();boxes()[2].click();await tick();assert.equal(on(boxes()), 'false,true,true');
+  boxes()[1].click();await tick();assert.equal(on(boxes()), 'false,false,true');
+  radios(1)[1].click();await tick();assert.equal(on(radios(1)), 'false,true');assert.equal(on(radios(0)), 'true,false', 'questions do not share a choice');
+  assert.doesNotMatch(root.textContent, /true\.|false\./);assert.match(root.textContent, /答案：正确。更早。/);assert.match(root.textContent, /答案：A。755 年。/);
+  w.close();
+});

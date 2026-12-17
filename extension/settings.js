@@ -5,10 +5,17 @@
 // localStorage holds them, the five older options under the keys they always had.
 (root => {
   const I18n=root.ChatExportI18n||(typeof module!=='undefined'?require('./i18n.js'):null),t=I18n.t;
-  const version='1.4.0';
+  const version='1.5.0';
   const defaults={
     saveAs:false,
-    exportKind:'zip', profile:'generic', htmlForm:'single', htmlMap:true, autoClose:false,
+    exportKind:'zip', profile:'generic', htmlForm:'single', htmlMap:true, htmlCodeScroll:true, autoClose:false,
+    // HTML 里的图集图片: a group of pictures ChatGPT found for an answer shows three, the others folded.
+    // standard: the three at 1024 px at most, the folded at 480; full: all as downloaded; shown: the
+    // three, and the folded ones are left out and not downloaded (fast-content.js, dropFolded, sizeGalleries).
+    // shown is the default since 1.3.62 (2026-12-07): few readers want the folded ones.
+    htmlGallery:'shown',
+    // HTML 里的生成图片: original, a picture ChatGPT made is kept as made; small, as a JPEG of 1600 px at most.
+    htmlMade:'original',
     // ChatGPT animations. learningAsk (导出原生演示时): ask on each export whether to make shared links, or
     // not ask and go by the three below. learningLink: the link under each animation, its own shared
     // link (share), the conversation with the place of the animation (locate), or none. learningShot:
@@ -22,14 +29,25 @@
     frameNoLimit:false,
     fileName:'title-date', filePrefix:'ChatGPT', fileVersion:false,
     yaml:true, model:true, proseHtml:'escape', htmlCards:false, timestamps:false, sources:false, roleUser:'', roleAssistant:'ChatGPT',
+    // Obsidian has its own copy of the Markdown options (1.3.120): what is saved to Obsidian is set apart
+    // from the Markdown file and ZIP. obsSave: written into the notes folder (folder) or downloaded as a
+    // ZIP of the note's folder (download). htmlCards (图文卡片用 HTML) is Obsidian's only, since 1.3.120.
+    // obsFlow: set once the Markdown options were copied over to these (see create).
+    obsSave:'folder', obsProseHtml:'keep', obsYaml:true, obsModel:true, obsTimestamps:false, obsFlow:'',
     dockShow:true, dockPos:'input',
-    uiFolder:false, htmlManifest:false,
+    // 主题色 (the palette at the top right of the toolbar panel and the settings tab), for everything the
+    // extension shows (ui-kit.js): 跟随 ChatGPT gives the export button, the switches and the group in view
+    // the accent color ChatGPT shows (read by resident.js into ACCENT_KEY), black when none is read yet;
+    // 默认, black and grey; 传统, the sage and linen of before 1.3.64. panelTheme: the moon/sun beside it,
+    // for the extension's own pages (what is on the ChatGPT page follows ChatGPT); auto follows the system.
+    themeColor:'chatgpt', panelTheme:'auto',
+    uiFolder:false, htmlManifest:false, htmlPack:true,
     // The name of the folder 保存到 Obsidian writes into, for display; the folder itself (its handle)
     // is kept by obsidian.html, which also writes this name.
     obsidianFolder:'',
     language:'auto',
   };
-  const choices={exportKind:['md','zip','html','pdf','obsidian'],learningLink:['share','locate','none'],learningShot:['on','off'],learningMiss:['placeholder','name'],learningWait:['8','15','never'],profile:['generic','obsidian'],htmlForm:['folder','single'],fileName:['title','title-date','date-title','prefix'],proseHtml:['escape','keep'],dockPos:['input','corner'],language:['auto',...I18n.LOCALES]};
+  const choices={exportKind:['md','zip','html','pdf','obsidian'],learningLink:['share','locate','none'],learningShot:['on','off'],htmlGallery:['standard','full','shown'],htmlMade:['original','small'],learningMiss:['placeholder','name'],learningWait:['8','15','never'],obsSave:['folder','download'],obsProseHtml:['escape','keep'],profile:['generic','obsidian'],htmlForm:['folder','single'],fileName:['title','title-date','date-title','prefix'],proseHtml:['escape','keep'],dockPos:['input','corner'],themeColor:['chatgpt','default','classic'],panelTheme:['auto','light','dark'],language:['auto',...I18n.LOCALES]};
   // The profile only sets the defaults of these options; each can still be changed by hand.
   // Picture cards as HTML stay off in both until that output is checked before it is written.
   const profiles={generic:{htmlCards:false,proseHtml:'escape'},obsidian:{htmlCards:false,proseHtml:'keep'}};
@@ -91,6 +109,16 @@
         if(!stored.learningFlow){const all={...stored,...moved},fix={learningFlow:'2'};
           if((all.learningLink==='locate'||all.learningLink==='none')&&all.learningAsk!==false)fix.learningAsk=false;
           await area.set(fix);Object.assign(moved,fix);}
+        // 1.3.120 gave Obsidian its own options: they start as the Markdown ones were, but for 折叠块等
+        // 特殊标签, which in Obsidian shows its effect (the one 导出用途 → Obsidian gave). Once.
+        if(!stored.obsFlow){const all={...stored,...moved},fix={obsFlow:'1'};
+          for(const [from,to] of [['yaml','obsYaml'],['model','obsModel'],['timestamps','obsTimestamps']])if(clean(from,all[from])!==undefined&&!(to in stored))fix[to]=all[from];
+          // Except a 转成文字 chosen by hand under 导出用途 → Obsidian (which itself gave 保留效果): that choice stays (1.4.2).
+          if(all.profile==='obsidian'&&all.proseHtml==='escape'&&!('obsProseHtml' in stored))fix.obsProseHtml='escape';
+          await area.set(fix);Object.assign(moved,fix);}
+        // Until 1.3.96 主题色 was a switch: off is 默认 now.
+        if('followAccent' in stored){if(stored.followAccent===false&&!('themeColor' in stored)){await area.set({themeColor:'default'});moved.themeColor='default';}
+          await area.remove('followAccent');}
         values=withDefaults({...stored,...moved});emit(Object.keys(defaults),'load');return values;
       })();
       events?.addListener((changes,name)=>{if(name!=='local')return;const patch={};
@@ -112,10 +140,10 @@
       }else if(page)for(const [k,v] of Object.entries(out)){const l=legacy[k];safe(()=>page.setItem(l?l.key:pageKey(k),l?l.write(v):JSON.stringify(v)));}
       return values;
     }
-    // learningFlow is not a choice but a mark that the 1.2 settings were moved over: it stays, or the
-    // next start would move the defaults just chosen as if they were 1.2's.
+    // learningFlow and obsFlow are not choices but marks that older settings were moved over: they stay,
+    // or the next start would move the defaults just chosen as if they were the older ones.
     async function reset(){
-      const keys=Object.keys(defaults).filter(k=>k!=='learningFlow');
+      const keys=Object.keys(defaults).filter(k=>k!=='learningFlow'&&k!=='obsFlow');
       const patch=Object.fromEntries(keys.map(k=>[k,undefined]));apply(patch,'local');
       if(memory)return values;
       if(area)await area.remove(keys);
@@ -162,7 +190,7 @@
   // it is not used, and when they are over every use is back at once. frameUses gives the uses that
   // count now, how many are left and when they come back (0: nothing is counted). The settings show
   // it; whoever raises the numbers in their own copy does so at their own risk.
-  const FRAME_LIMIT=5,FRAME_WINDOW=10*60*1000,FRAME_KEY='chatExportFrameShots';
+  const FRAME_LIMIT=8,FRAME_WINDOW=10*60*1000,FRAME_KEY='chatExportFrameShots';
   function frameUses(stored,now=Date.now()){
     const times=(Array.isArray(stored)?stored:[]).filter(at=>typeof at==='number'&&at<=now).sort((a,b)=>a-b);
     const live=times.length&&now-times[0]<FRAME_WINDOW?times:[];
@@ -171,7 +199,10 @@
   // An incognito window (manifest "incognito": "split"): chrome.storage.local is one with the normal
   // windows, the Obsidian folder is not. The folder's name is neither written there nor shown from it.
   const incognito=!!safe(()=>root.chrome?.extension?.inIncognitoContext);
-  const api={version,incognito,frame:{LIMIT:FRAME_LIMIT,WINDOW:FRAME_WINDOW,KEY:FRAME_KEY,uses:frameUses},defaults,choices,profiles,legacy,create,open,kinds,fileNames,fileBase,day,role,bigHtmlFiles};
+  // The accent color of ChatGPT, as the page last showed it: {light:'#53b559',dark:'#…'}, one per
+  // theme of the page. Not a setting (reset leaves it): it is what ChatGPT has, written by resident.js.
+  const ACCENT_KEY='chatExportAccent';
+  const api={version,incognito,accentKey:ACCENT_KEY,frame:{LIMIT:FRAME_LIMIT,WINDOW:FRAME_WINDOW,KEY:FRAME_KEY,uses:frameUses},defaults,choices,profiles,legacy,create,open,kinds,fileNames,fileBase,day,role,bigHtmlFiles};
   root.ChatExportSettings=api;
   if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

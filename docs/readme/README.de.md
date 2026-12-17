@@ -47,7 +47,12 @@
 > Die Animationen und Screenshots zeigen die englische Oberfläche; die Erweiterung folgt der Sprache deines Browsers.
 
 > [!NOTE]
-> **Neu in 1.4.0:** Bilder der nativen ChatGPT-Demos werden zuerst aufgenommen, ohne dass dein Chat scrollt, die Erweiterung funktioniert in Inkognitofenstern, und die Abschnitte gestapelter Balken in Karten stehen nebeneinander wie in ChatGPT ([#15](https://github.com/letheli710/chat-intelligent-ui-exporter/issues/15)). Siehe die [Versionshinweise](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.4.0).
+> **Neu in 1.5.0** · [Versionshinweise](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
+> - **Die HTML-Seite sieht ChatGPT viel ähnlicher.** ChatGPTs eigene Diagramme, Karten, Bildgruppen und Widgets bleiben so, wie die Seite sie gezeichnet hat, und Formeln zeichnet der Browser.
+> - **Ein neues Aussehen** für die Seitenleiste, das Symbolleisten-Fenster und die Einstellungen, hell oder dunkel, mit einer Themenfarbe.
+> - **Einstellungen nach Format gruppiert.** Obsidian hat eine eigene Gruppe, und eine Notiz lässt sich auch als ZIP herunterladen, statt in einem Ordner gespeichert zu werden.
+> - **Bilder der nativen Demos:** von jeder ein Screenshot oder ein Platzhalter mit ihrem Namen.
+> - **Erklärungen mit Animationen** hinter weiteren ⓘ: welches Format du wählen solltest, Dateikopf und Nachrichtenzeiten, Bilder, In Obsidian speichern, Tastenkürzel der Seitenleiste.
 
 ## Warum es das gibt
 
@@ -123,14 +128,14 @@ Für eine schnelle Auswahl ohne Seitenleiste nimm den Pfeil neben **Auswählen**
 
 <img src="../images/popup.png" width="300" align="right" alt="Das Symbolleisten-Fenster: der aktuelle Chat, sein Exportformat und die Schaltfläche HTML exportieren, darunter die Einstellungen">
 
-Klicke auf das Symbol der Erweiterung in der Chrome-Symbolleiste. Das Fenster zeigt den Chat, in dem du gerade bist, sein Format und eine Schaltfläche **Exportieren**, dazu **Nachrichten auswählen…**, das die Seitenleiste öffnet. Darunter stehen die Einstellungen.
+Klicke auf das Symbol der Erweiterung in der Chrome-Symbolleiste. Das Fenster zeigt den Chat, in dem du gerade bist, sein Format und eine Schaltfläche **Exportieren**, dazu **Auswählen…**, das die Seitenleiste öffnet. Darunter stehen die Einstellungen.
 
 <br clear="right">
 
 ### Wo die Datei landet
 
-- Dateien landen in deinem **Downloads**-Ordner. Um jedes Mal einen Ordner zu wählen, schalte **Bei jedem Export Speicherort wählen** ein (oben im Symbolleisten-Fenster und in den Einstellungen).
-- **Obsidian:** Wähle *Obsidian* im Formatmenü. Beim ersten Mal öffnet sich eine Seite, auf der du deinen Notizordner wählst (Chrome fragt einmal nach der Berechtigung). Danach schreibt **Speichern** die Notiz in diesen Ordner und **Öffnen** öffnet sie in Obsidian. Den Ordner änderst du unter *Einstellungen → Obsidian → Notizordner*.
+- Dateien landen in deinem **Downloads**-Ordner. Um jedes Mal einen Ordner zu wählen, schalte **Bei jedem Export Speicherort wählen** ein (unter *Einstellungen → Allgemein*).
+- **Obsidian:** Wähle *Obsidian* im Formatmenü. Beim ersten Mal öffnet sich eine Seite, auf der du deinen Notizordner wählst (Chrome fragt einmal nach der Berechtigung). Danach schreibt **Speichern** die Notiz in diesen Ordner und **Öffnen** öffnet sie in Obsidian. Den Ordner änderst du unter *Einstellungen → Obsidian → Notizordner*. Für eine ZIP stell *Einstellungen → Obsidian → Speichern in* auf **Herunterladen**.
 
 ## Funktionen
 
@@ -142,9 +147,9 @@ Klicke auf das Symbol der Erweiterung in der Chrome-Symbolleiste. Das Fenster ze
 | **Markdown-Paket** | `.zip` | Alles behalten: Markdown plus Originalbilder, Kartenbilder, angehängte und erzeugte Dateien. |
 | **HTML-Seite** | `.html` (oder `.html.zip`) | Lesen und teilen. Sieht aus wie ChatGPT, und die Karten sind interaktiv. |
 | **PDF (Drucken)** | über den Druckdialog | Drucken und abgeben. Echter Text zum Markieren und Durchsuchen, A4-Layout. |
-| **Obsidian** | eine Notiz mit `assets/` und `files/` in deinem Vault | Chats in Obsidian aufbewahren. Gleicher Inhalt wie das Markdown-Paket, direkt in einen Notizordner deiner Wahl gespeichert. |
+| **Obsidian** | eine Notiz mit `assets/` und `files/` in deinem Vault | Chats in Obsidian aufbewahren. Gleicher Inhalt wie das Markdown-Paket, direkt in einen Notizordner deiner Wahl gespeichert. Oder als ZIP heruntergeladen. |
 
-**So sieht die Obsidian-Notiz aus.** Es ist Markdown, das Obsidian direkt versteht: oben Eigenschaften (Titel, Quelle, Zeit und Modell), die meisten Karten als Bild, gefolgt von ihrem Text in einem eingeklappten Callout (`> [!note]-`), und die Bilder neben der Notiz in `assets/`. HTML, das ChatGPT in eine Antwort schreibt, etwa ein `<details>`-Block oder eine kleine `<svg>`-Zeichnung, hängt von der Einstellung **Gedacht für** ab. Mit *Obsidian* bleibt es als HTML im Markdown, und Obsidian zeigt es funktionierend an: Der Block klappt auf und zu, die Zeichnung erscheint. Mit *Allgemein* (Standard) wird es als Text gezeigt, wie in ChatGPT, damit die Datei in jeder App gleich aussieht. Siehe [Allgemeines oder Obsidian-Markdown](../export-formats.md#generic-or-obsidian-markdown) (Englisch).
+**So sieht die Obsidian-Notiz aus.** Es ist Markdown, das Obsidian direkt liest: oben Eigenschaften (Titel, Quelle, Zeit und Modell), die meisten Karten als Bild, gefolgt von ihrem Text in einem eingeklappten Callout (`> [!note]-`), und die Bilder neben der Notiz in `assets/`. HTML, das ChatGPT in eine Antwort schreibt, etwa ein `<details>`-Block oder eine kleine `<svg>`-Zeichnung, bleibt standardmäßig funktionsfähig: Der Block klappt auf und zu, die Zeichnung erscheint. Obsidian hat dafür und für die Eigenschaften eine eigene Gruppe in den Einstellungen, getrennt von Markdown, wo dasselbe HTML standardmäßig als Text erscheint, wie auf ChatGPT, damit die Datei überall gleich aussieht. Siehe [Markdown and Obsidian settings](../export-formats.md#markdown-and-obsidian-settings) (auf Englisch).
 
 Du kannst ein ganzes Gespräch exportieren oder nur angehakte Nachrichten, aus gespeicherten Chats (`/c/…`) und aus geteilten Links (`/share/…`). Lange Gespräche dauern meist etwa eine Sekunde, auch wenn der Tab im Hintergrund ist. Die Einzelheiten jedes Formats stehen in [docs/export-formats.md](../export-formats.md) (Englisch).
 
@@ -193,7 +198,7 @@ Manche ChatGPT-Antworten enthalten eine native Demo: eine fertige interaktive Vi
 
 - Native Demos, die schon auf dem Bildschirm sind, werden direkt aufgenommen. Für die übrigen lädt die Erweiterung eine unsichtbare Kopie desselben Chats in der Seite und nimmt die Bilder dort auf, sodass der Chat, den du liest, stillsteht.
 - Was dabei fehlt, wird wie bisher durch Scrollen im Chat gefunden, und der Chat springt danach dorthin zurück, wo du warst.
-- Bilder ohne Scrollen sind standardmäßig auf 5-mal in 10 Minuten begrenzt. Warum, und wie du das änderst, steht unter [Häufige Fragen](#häufige-fragen).
+- Bilder ohne Scrollen sind standardmäßig auf 8-mal in 10 Minuten begrenzt. Warum, und wie du das änderst, steht unter [Häufige Fragen](#häufige-fragen).
 
 **Links, erst nach Rückfrage**
 
@@ -230,24 +235,24 @@ flowchart LR
 
 ## Einstellungen
 
-Öffne sie über das Zahnrad in der Seitenleiste, das Symbolleisten-Fenster oder die Optionsseite der Erweiterung. Das ⓘ neben einer Einstellung erklärt sie; manche öffnen eine Seite mit Beispielen und kleinen Animationen.
+Öffne sie über das Zahnrad in der Seitenleiste, das Symbolleisten-Fenster oder die Optionsseite der Erweiterung. Das ⓘ neben einer Einstellung erklärt sie; viele öffnen außerdem eine Erklärungsseite mit Beispielen und kleinen Animationen, oben mit einem Inhaltsverzeichnis nach Gruppen. Sie sind nach Format gruppiert: zuerst Allgemein, dann je eine Gruppe für die HTML-Seite, Markdown und Obsidian.
 
 <details>
 <summary><b>Die Einstellungsseite ansehen</b></summary>
 <br>
-<img src="../images/settings.png" width="560" alt="Die Einstellungsseite: Standard-Export, gedacht für Allgemein oder Obsidian, Form der HTML-Seite, Dateiname, Markdown-Inhalt">
+<img src="../images/settings.png" width="560" alt="Die Einstellungsseite, nach Format gruppiert: Allgemein, HTML-Seite, Markdown, Obsidian, Native ChatGPT-Demos, Dateiname, Schaltflächen auf der Seite, Erweitert">
 </details>
 
-| Einstellung | Was sie ändert |
+| Gruppe | Was darin ist |
 | --- | --- |
-| **Gedacht für**: Allgemein / Obsidian | Allgemein zeigt HTML, das ChatGPT in eine Antwort schreibt, als Text, damit es überall gleich aussieht; Obsidian lässt es funktionieren (einklappbare Blöcke, kleine Bilder). |
-| **Form der HTML-Seite** | Eine Datei (Standard, leicht zu verschicken) oder eine ZIP mit Ordnern (kleinere Seite, besser bei vielen Bildern). [Mehr](../export-formats.md#html-page) |
-| **Dateiname** | Titel, Titel und Datum, Datum und Titel oder ein eigenes Präfix. |
-| **Markdown-Inhalt** | Obsidian-Eigenschaften (Titel, Quelle, Zeit, Modell), Zeit der Nachrichten, Rollennamen. |
-| **Bildkarten als HTML** (Beta) | Schreibt Bild-und-Text-Listenkarten als HTML nebeneinander statt als Tabelle. |
-| **Native ChatGPT-Demos** | Jedes Mal fragen oder direkt exportieren; wie lange die Karte wartet; der Link (Geteilt / Im Chat / Keiner); Bilder; Platzhalter oder nur Name; Bilder ohne Scrollen unbegrenzt. Siehe [Native ChatGPT-Demos](#native-chatgpt-demos). |
-| **Bei jedem Export Speicherort wählen** | Fragt bei jedem Export nach einem Ordner, statt Downloads zu nutzen. |
-| **Sprache** | Folgt deinem Browser, oder wähle eine von 10 Sprachen. |
+| **Allgemein** | Standardformat; **Bei jedem Export Speicherort wählen** (statt Downloads); Seitenleiste nach dem Export schließen; Rollennamen; Sprache (wie der Browser oder eine von 10). |
+| **HTML-Seite** | **Form der Seite**: eine Datei (Standard, leicht zu verschicken) oder eine ZIP mit Ordnern (besser bei vielen Bildern). Webbilder und erzeugte Bilder: ganz oder verkleinert; die Online-Kartenschaltfläche; lange Codeblöcke scrollen. [Mehr](../export-formats.md#html-page) |
+| **Markdown** | Für den Text und das Paket. **Aufklappblöcke usw.**: HTML, das ChatGPT in eine Antwort schreibt, als Text (überall gleich) oder funktionierend; die HTML-Seite folgt dieser Einstellung auch. YAML-Eigenschaften (Titel, Quelle, Zeit, Modell) und Zeit der Nachrichten. |
+| **Obsidian** | **Speichern in**: dein Notizordner (Standard) oder **Herunterladen** als ZIP zum Entpacken in deinen Vault. Eigene Einstellungen, getrennt von Markdown: Aufklappblöcke (standardmäßig funktionierend), Notizeigenschaften, Modellname und Zeit der Nachrichten. **Bildkarten als HTML** (Beta): Listenkarten mit Bild und Text nebeneinander statt als Tabelle. [Mehr](../export-formats.md#obsidian) |
+| **Native ChatGPT-Demos** | Jedes Mal fragen oder direkt exportieren; wie lange die Karte wartet; der Link (Geteilt / Im Chat / Keiner); **Bilder**: ein Screenshot oder ein Platzhalter, und wenn sich kein Bild aufnehmen lässt, ein Platzhalter oder nur der Name; Bilder ohne Scrollen unbegrenzt. Siehe [Native ChatGPT-Demos](#native-chatgpt-demos). |
+| **Dateiname** | Titel, Titel und Datum, Datum und Titel oder ein eigenes Präfix; auf Wunsch die Version am Ende. |
+| **Schaltflächen auf der Seite** | Die Schaltflächen am Eingabefeld (dort oder unten rechts) und das Tastenkürzel der Seitenleiste. |
+| **Erweitert** | Datendateien zur Fehlersuche, die Komprimierung des HTML, rohes JSON exportieren und die Standardwerte wiederherstellen. |
 
 ## Datenschutz und Berechtigungen
 
@@ -305,7 +310,7 @@ Ja. Gespeicherte Chats und geteilte Links, in jedem Tarif. Für deine eigenen Ch
 <details>
 <summary><b>Warum werden die Bilder der nativen Demos mal ohne Scrollen gefunden und mal durch Scrollen im Chat?</b></summary>
 
-Bilder nativer ChatGPT-Demos, die nicht auf dem Bildschirm sind, werden zuerst aus einer unsichtbaren Kopie desselben Chats kopiert, die in der Seite geladen wird; dein Chat bewegt sich dabei nicht. Für ChatGPT sieht das so aus, als würde dein Browser diesen Chat ein weiteres Mal öffnen. Die Erweiterung macht das standardmäßig höchstens 5-mal in 10 Minuten, über alle Tabs gezählt (exportieren ein normales und ein Inkognito-Fenster gleichzeitig, kann es mehr werden); danach sucht sie die Bilder wieder wie früher durch Scrollen im Chat, was langsamer ist und den Tab im Vordergrund braucht. Der Export ist in beiden Fällen derselbe.
+Bilder nativer ChatGPT-Demos, die nicht auf dem Bildschirm sind, werden zuerst aus einer unsichtbaren Kopie desselben Chats kopiert, die in der Seite geladen wird; dein Chat bewegt sich dabei nicht. Für ChatGPT sieht das so aus, als würde dein Browser diesen Chat ein weiteres Mal öffnen. Die Erweiterung macht das standardmäßig höchstens 8-mal in 10 Minuten, über alle Tabs gezählt (exportieren ein normales und ein Inkognito-Fenster gleichzeitig, kann es mehr werden); danach sucht sie die Bilder wieder wie früher durch Scrollen im Chat, was langsamer ist und den Tab im Vordergrund braucht. Der Export ist in beiden Fällen derselbe.
 
 Diese Grenze ist eine Vorsichtsmaßnahme der Erweiterung, kein Kontingent von OpenAI. Es gibt keinen Beleg dafür, dass viele schnell geöffnete Chats dazu führen, dass ein Konto gebremst, eingeschränkt oder gesperrt wird, und keinen Beleg dafür, dass es nicht so ist. Die beiden Zahlen stehen in `extension/settings.js` (`FRAME_LIMIT`, `FRAME_WINDOW`). Wer sie in der eigenen Kopie erhöht, tut das auf eigenes Risiko. Die Grenze lässt sich auch in den Einstellungen abschalten („Bilder ohne Scrollen unbegrenzt“, standardmäßig aus). Die Einstellungen bitten dich vor dem Einschalten um eine Bestätigung, und das Risiko trägst du ebenso selbst.
 </details>

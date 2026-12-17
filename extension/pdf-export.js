@@ -74,7 +74,9 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
 .md .math-block{margin:.6em 0;text-align:center;font-size:15px;break-inside:avoid}
 .md .callout{margin:.6em 0;padding:6px 10px;border-left:3px solid #c9c9cf;border-radius:0 6px 6px 0;background:#f8f8f9;color:#333;font-size:12.5px}
 .md .callout-title{margin-bottom:2px;color:#6b6b6b;font-size:11.5px;font-weight:600;break-after:avoid}
-.md .card-text-layer{margin:-1px 0 0;color:transparent;font:1px/1px ${SANS};overflow:hidden}
+/* Not clipped (no overflow:hidden): Chrome leaves a glyph that falls outside a clip out of the PDF,
+   and at this size that took the low ones (full stops, commas, dashes, also the CJK ones) from any line but the first. */
+.md .card-text-layer{margin:-1px 0 0;color:transparent;font:1px/1px ${SANS}}
 .md .card-text-layer *{display:inline!important;margin:0!important;padding:0!important;border:0!important;background:none!important;color:inherit!important;font:inherit!important}
 .md .card-text-layer *::after{content:" "}
 .md .callout.chatgpt-appblock{border-left-color:#10a37f}`;
@@ -122,27 +124,14 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
   // past the header's count is dropped ("`\\|`" is an escaped backslash, then a split). Pipes
   // inside those spans are kept as content here, so no text of the row is lost.
   const PIPE = '\u0001';
-  function protectTablePipes(md, {math = true} = {}) {
-    let fence = null;
-    return md.split('\n').map(line => {
-      const inner = line.replace(/^(?:[ \t]*>[ \t]?)+/, ''), open = /^ {0,3}(`{3,}|~{3,})/.exec(inner);
-      if (fence) {if (open && open[1][0] === fence[0] && open[1].length >= fence.length && !inner.trim().slice(open[1].length).trim()) fence = null;return line;}
-      if (open) {fence = open[1];return line;}
-      if (!/^\s*\|.*\|\s*$/.test(inner)) return line;
-      let out = '';
-      for (let i = 0; i < line.length;) {
-        const tick = /^`+/.exec(line.slice(i));
-        if (tick) {const end = line.indexOf(tick[0], i + tick[0].length);if (end > 0) {out += line.slice(i, end + tick[0].length).replace(/\\?\|/g, PIPE);i = end + tick[0].length;continue;}}
-        if (math && (line[i] === '$' || line.startsWith('\\(', i)) && line[i - 1] !== '\\') {const m = MATH_INLINE.exec(line.slice(i));if (m) {out += m[0].replace(/\\?\|/g, PIPE);i += m[0].length;continue;}}
-        out += line[i++];
-      }
-      return out;
-    }).join('\n');
-  }
+  const renderer = () => root.ChatExportDilRender || (typeof require === 'function' ? require('./dil-render.js') : null);
+  const tableRow = math => {const aside = s => s.replace(/\\?\|/g, PIPE);return (row, columns) => renderer().rowPipes(row, columns, {formula:math ? MATH_INLINE : /^(?!)/, inFormula:aside, inCode:aside});};
+  // One line of a message as its table reads it (scripts/pdf-check.cjs); the page itself reads whole tables (markdownHtml).
+  const protectTablePipes = (line, {math = true} = {}) => /^\s*\|.*\|\s*$/.test(line) ? tableRow(math)(line, 0) : line;
   function markdownHtml(md, {resolve = () => null, math = true, breaks = false} = {}) {
     const lib = root.marked || (typeof require === 'function' ? require('marked') : null);
     const marked = new lib.Marked({gfm:true, breaks});
-    marked.use({extensions:math ? mathExtensions : [], renderer:{
+    marked.use({extensions:math ? mathExtensions : [], tokenizer:renderer().tableReader(lib, tableRow(math)), renderer:{
       html({text}) {return /^<\/?(?:br|sup|sub)\s*\/?>$/i.test(text.trim()) ? text : escapeHtml(text);},
       image({href, text}) {
         const size = /\|(\d+)(?:x(\d+))?$/.exec(text), alt = text.replace(/\|\d+(?:x\d+)?$/, ''), found = resolve(href);
@@ -151,7 +140,15 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
         const width = card && a.width ? Math.min(a.width, Math.floor(contentWidth)) : size ? +size[1] : null;
         return `<img class="${card ? 'card-img' : 'photo'}" src="${escapeHtml(found.url)}" alt="${escapeHtml(alt)}" data-path="${escapeHtml(href)}"${width ? ` style="width:${width}px"` : ''}>`;
       },
-      link({href, title, tokens}) {
+      link({href, title, tokens, raw = ''}) {
+        // A bare address inside HTML source shown as text (&lt;a href="https://a.b">site&lt;/a>) is read
+        // up to the next space, quote and tag included: no address at all, and a link nobody can
+        // click. The address ends at the quote or bracket; the rest is text again.
+        const cut = /^(?:https?:\/\/|www\.)/i.test(raw) ? /["<>]|&(?:lt|gt|quot);/.exec(raw) : null;
+        if (cut) {
+          const url = raw.slice(0, cut.index), rest = raw.slice(cut.index).replace(/&(?!(?:lt|gt|amp|quot|#\d+);)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\$/, '\uE0FE');
+          return `<a href="${escapeHtml(/^www\./i.test(url) ? `http://${url}` : url)}">${escapeHtml(url)}</a>${rest}`;
+        }
         const text = this.parser.parseInline(tokens);
         return isExternal(href) ? `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(title)}"` : ''}>${text}</a>` : `<span class="local-link" title="${escapeHtml(href)}">${text}</span>`;
       },
@@ -160,7 +157,7 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
         return `<div class="code">${label ? `<div class="code-lang">${escapeHtml(label)}</div>` : ''}<pre><code>${escapeHtml(text)}</code></pre></div>\n`;
       },
     }});
-    return marked.parse(protectTablePipes(md, {math})).split(PIPE).join('|');
+    return marked.parse(md).split(PIPE).join('|').replace(/\uE0FE</g, '&lt;').replace(/\uE0FE/g, '');
   }
   // The exported document: "# title", the source line ("Source: url"), then "## You" / "## ChatGPT"
   // sections (separated by "---") and an optional notes section, in any of the languages.

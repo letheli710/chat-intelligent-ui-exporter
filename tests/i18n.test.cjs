@@ -2,7 +2,7 @@
 // is left in the code; the sidebar, the toolbar panel and the exports come out in each language.
 const {test} = require('./private-fixtures.cjs');const assert = require('node:assert/strict');const fs = require('node:fs');const path = require('node:path');
 const env = require('../scripts/i18n-env.cjs'), {JSDOM, I18n} = env;
-const {runExport} = require('../scripts/edge-harness.cjs');
+const {runExport, dataOf} = require('../scripts/edge-harness.cjs');
 const pdf = require('../extension/pdf-export.js');
 const L = globalThis.ChatExportLocales, en = L.en, LOCALES = I18n.LOCALES;
 const slots = text => [...new Set(String(text).match(/\{\d+\}/g) || [])].sort().join();
@@ -80,11 +80,11 @@ test('the code and the language files name the same texts', () => {
   const used = new Set(), word = /['"`]((?:kind|fileName|md|tip|set|panel|count|side|dock|status|err|warn|card|fault|list|html|pdf|dil|bg|obs|help)\.[\w.\-]*\w)['"`]/g;
   for (const f of files) for (const m of fs.readFileSync(path.join('extension', f), 'utf8').matchAll(word)) used.add(m[1]);
   // The extension pages name theirs in data-i18n / data-i18n-html (i18n.js fill()).
-  for (const f of fs.readdirSync('extension').filter(f => f.endsWith('.html'))) for (const m of fs.readFileSync(path.join('extension', f), 'utf8').matchAll(/data-i18n(?:-html)?="([\w.\-]+)"/g)) used.add(m[1]);
+  for (const f of fs.readdirSync('extension').filter(f => f.endsWith('.html'))) for (const m of fs.readFileSync(path.join('extension', f), 'utf8').matchAll(/data-(?:i18n(?:-html)?|fill)="([\w.\-]+)"/g)) used.add(m[1]);
   // Keys built from a name: kind.<k>.<part>, tip.<name>, dock.preset.<p>, …
   for (const k of ['md', 'zip', 'html', 'pdf', 'obsidian']) for (const p of ['name', 'verb', 'short', 'option', 'menu', 'side']) used.add(`kind.${k}.${p}`);
   for (const k of ['title', 'title-date', 'date-title', 'prefix']) used.add(`fileName.${k}`);
-  for (const k of ['saveAs', 'profile', 'prose', 'cards', 'htmlForm', 'map', 'share', 'fver', 'yaml', 'pending', 'ui', 'htmlManifest', 'shortcut', 'obs', 'ver', 'language', 'animAsk', 'animShot', 'animMiss', 'animWait', 'frameLimit']) used.add(`tip.${k}`);
+  for (const k of ['saveAs', 'prose', 'cards', 'htmlForm', 'map', 'codeScroll', 'share', 'fver', 'yaml', 'ui', 'htmlManifest', 'htmlPack', 'shortcut', 'obs', 'ver', 'language', 'animAsk', 'animShot', 'gallery', 'made', 'dock', 'dockPos', 'kind', 'roles', 'stamps', 'model', 'raw', 'animMiss', 'animWait', 'frameLimit', 'obsSave', 'obsProse', 'obsYaml']) used.add(`tip.${k}`);
   for (const k of ['all', 'mine', 'answers', 'none']) used.add(`dock.preset.${k}`);
   for (const k of ['aboveNoHtml', 'belowNoHtml']) used.add(`card.${k}`);
   for (const k of ['noTextAbove', 'noTextBelow', 'mismatchAbove', 'mismatchBelow']) used.add(`dil.v.${k}`);
@@ -139,8 +139,6 @@ test('the sidebar, its settings and the buttons by the input box show each langu
     for (const f of ['fast-text.js', 'settings.js', 'ui-kit.js', 'fast-content.js']) w.eval(fs.readFileSync(`extension/${f}`, 'utf8'));
     const host = w.document.querySelector('[data-archive-owned="fast-text"]'), dock = w.document.querySelector('[data-archive-owned="fast-text-dock"]');
     host.shadowRoot.getElementById('gear').click();
-    // Every settings group open, so each row's words are drawn.
-    for (const head of host.shadowRoot.querySelectorAll('.acch')) head.click();
     const texts = [...shownText(host), ...shownText(dock)];
     assert.equal(host.shadowRoot.getElementById('sb').getAttribute('lang'), I18n.TAGS[locale]);
     assert.ok(texts.includes(L[locale]['side.settings'] ?? en['side.settings']), `${locale}: the settings title`);
@@ -187,14 +185,15 @@ test('the toolbar panel and the settings tab show each language', async () => {
       scripting:{executeScript:async () => {}}};
     for (const f of ['settings.js', 'ui-kit.js', 'panel-page.js']) w.eval(fs.readFileSync(`extension/${f}`, 'utf8'));
     for (let i = 0; i < 100 && !w.document.querySelector('#settings .xset'); i++) await new Promise(r => setTimeout(r, 5));
-    if (page === 'popup') for (let i = 0; i < 100 && !w.document.getElementById('chatMeta')?.textContent; i++) await new Promise(r => setTimeout(r, 5));
+    if (page === 'popup') for (let i = 0; i < 100 && !w.document.getElementById('chatTitle')?.title.includes('·'); i++) await new Promise(r => setTimeout(r, 5));
     const texts = shownText(w.document.body);
     assert.equal(w.document.documentElement.lang, I18n.TAGS[locale], `${locale} ${page}`);
     assert.deepEqual(texts.filter(s => rawKey.test(s)), [], `${locale} ${page}: a key shows instead of its text`);
     assert.ok(texts.includes(L[locale]['panel.feedback']), `${locale} ${page}: feedback link`);
     if (page === 'popup') {
       I18n.setLocale(locale);
-      assert.equal(w.document.getElementById('chatMeta').textContent, [I18n.t('count.messages', 2), I18n.t('count.cards', 1), I18n.t('count.images', 3)].join(' · '));
+      // What the chat holds is on hover of its title (1.3.51).
+      assert.equal(w.document.getElementById('chatTitle').title, [I18n.t('count.messages', 2), I18n.t('count.cards', 1), I18n.t('count.images', 3)].join(' · '));
     } else assert.equal(w.document.title, L[locale]['panel.settingsTitle']);
     if (!['zh_CN', 'zh_TW', 'ja'].includes(locale)) assert.deepEqual(texts.filter(s => foreign(locale).test(s) && !selfNames.test(s)), [], `${locale} ${page}: CJK text`);
     dom.window.close();
@@ -252,7 +251,7 @@ test('the print page lays out in the language of the export, also for a payload 
 test('the exported page carries its own words for the cards it runs, in the language of the export', async () => {
   const raw = JSON.parse(fs.readFileSync('tests/fixtures/edge-2026-10/EDGE-01.raw.json', 'utf8'));
   const page = (await runExport(raw, {locale:'fr', html:'single'})).html;
-  const data = JSON.parse(/<script type="application\/json" id="export-data">([\s\S]*?)<\/script>/.exec(page)[1]);
+  const data = dataOf(page);
   assert.equal(data.text.copy, 'Copier');assert.equal(data.dilText.tag, 'fr');assert.equal(data.dilText.words['dil.copied'], 'Copié');
   assert.ok(Object.keys(data.dilText.words).every(k => k.startsWith('dil.')));
   // The card runtime inside the page has no extension to ask: it uses those words.
@@ -263,4 +262,13 @@ test('the exported page carries its own words for the cards it runs, in the lang
     render.mountLive({frame:0, card:0, dil:{code:'DIL.render(DIL.h("card",{},DIL.h("text",{},"x")))'}, text:data.dilText}, dom.window.document, {postMessage() {}});
     assert.equal(render.toHtml({type:'chart', props:{}, children:[]}), `<div class="widget">${'Graphique (aucune donnée)'}</div>`);
   } finally {globalThis.ChatExportI18n = saved;}
+});
+// The help page and the setting's tip say how many pictures without scrolling there are; 1.4.1 left the help at 5 when the limit became 8.
+test('the texts that give the limit on pictures without scrolling give the one in settings.js', () => {
+  const limit = Number(/const FRAME_LIMIT=(\d+)/.exec(fs.readFileSync('extension/settings.js', 'utf8'))[1]);
+  for (const l of LOCALES) for (const key of ['help.shot.copyNote', 'tip.frameLimit']) {
+    // A count of uses: the number before "times" in that language.
+    const said = [...String(L[l][key]).matchAll(/(\d+)\s?(?:-mal|Mal|回|회|times|veces|fois|vezes|раз|次)/g)].map(x => Number(x[1])).filter(n => n !== 1);
+    assert.ok(said.length, `${l} ${key}`);assert.deepEqual([...new Set(said)], [limit], `${l} ${key}`);
+  }
 });

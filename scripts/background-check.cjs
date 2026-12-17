@@ -98,15 +98,15 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     // What the cards in the page show while it waits: every distinct one, and whether an amber one ever showed.
     const watchCards = () => page.evaluate(() => {window.__cards = [];window.__warn = false;clearInterval(window.__watch);
       window.__watch = setInterval(() => {const nt = document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot?.querySelector('.nt');
-        if (nt?.classList.contains('warn')) window.__warn = true;const s = nt ? `${[...nt.classList].filter(c => c !== 'nt' && c !== 'on' && c !== 'dark').join(' ')}: ${nt.textContent.trim()}` : '';
+        if (nt?.classList.contains('warn')) window.__warn = true;const s = nt ? `${[...nt.classList].filter(c => !['nt', 'on', 'dark', 'cx'].includes(c)).join(' ')}: ${nt.textContent.trim()}` : '';
         if (s && window.__cards.at(-1) !== s) window.__cards.push(s);}, 100);});
     const cards = () => page.evaluate(() => ({cards:window.__cards, warn:window.__warn}));
 
     // Since 1.3.9 the animations not on the page are first copied from an iframe of the same chat that
-    // cannot be seen, at most 5 times in 10 minutes (chrome.storage.local, chatExportFrameShots). The
+    // cannot be seen, at most 8 times in 10 minutes (chrome.storage.local, chatExportFrameShots). The
     // checks of the search by scrolling run with the limit used up (noFrame), as the export does then;
     // 1b2 checks the iframe.
-    const noFrame = () => sw.evaluate(() => chrome.storage.local.set({chatExportFrameShots:[1, 2, 3, 4, 5].map(i => Date.now() - i)}));
+    const noFrame = () => sw.evaluate(() => chrome.storage.local.set({chatExportFrameShots:[1, 2, 3, 4, 5, 6, 7, 8].map(i => Date.now() - i)}));
     const frameUses = () => sw.evaluate(async () => ((await chrome.storage.local.get('chatExportFrameShots')).chatExportFrameShots || []).length);
     await noFrame();
     // 1. In front, not asked, links to the place: three pictures.
@@ -299,12 +299,12 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
       check(names.warnings.filter(w => /没存到图/.test(w)).length === 2, `只放名字: the file says two pictures are missing (${names.warnings.length} warnings)`);}
     else check(false, '只放名字: the ZIP is downloaded');
 
-    // 4. In the background, 原生演示截图 不要: nothing searched for, and nothing said about pictures.
+    // 4. In the background, 图片 → 显示占位图: nothing searched for, a placeholder for each, nothing said about pictures (1.4.2).
     await settings({learningShot:'off', learningMiss:'placeholder'});const noneAt = downloaded().length + 1;await exportNow();
     const none = await nextZip(noneAt);
-    if (none) {check(!none.assets.length && !/!\[ChatGPT 原生演示/.test(none.md) && (none.md.match(/^🎞 ChatGPT 原生演示：/gm) || []).length === 3, `原生演示截图 不要: names and links only, no picture, no placeholder (${none.name}: ${none.assets.join(', ')})`);
-      check(!none.warnings.some(w => /没存到图/.test(w)), '原生演示截图 不要: no warning about missing pictures');}
-    else check(false, '原生演示截图 不要: the ZIP is downloaded');
+    if (none) {check(none.assets.length === 3 && none.assets.every(a => /\.svg$/.test(a)) && (none.md.match(/!\[ChatGPT 原生演示[^\]]*\]\(assets\/[^)]+\.svg\)/g) || []).length === 3 && (none.md.match(/^🎞 ChatGPT 原生演示：/gm) || []).length === 3, `显示占位图: a placeholder, the name and the link for each (${none.name}: ${none.assets.join(', ')})`);
+      check(!none.warnings.some(w => /没存到图/.test(w)), '显示占位图: no warning about missing pictures');}
+    else check(false, '显示占位图: the ZIP is downloaded');
     check((await cards()).warn === false, 'no amber card in any export');
     check(!errors.length, `no page errors ${errors.join(' | ')}`);
     await other.close();await sleep(1000);
