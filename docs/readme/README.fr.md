@@ -47,7 +47,10 @@
 > Les animations et les captures montrent l’interface en anglais ; l’extension suit la langue de votre navigateur.
 
 > [!NOTE]
-> **Nouveautés de la 1.5.0** · [Notes de version](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
+> **Nouveautés de la 1.5.1** · [Notes de version](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.1)
+> Les captures PNG de cartes statiques affichent les formules avec MathML.
+>
+> Inclut aussi les améliorations de la version 1.5.0 :
 > - **La page HTML ressemble beaucoup plus à ChatGPT.** Les graphiques, cartes, groupes d’images et widgets de ChatGPT lui-même sont gardés tels que la page les a dessinés, et les formules sont dessinées par le navigateur.
 > - **Un nouvel aspect** pour le panneau latéral, le panneau de la barre d’outils et les réglages, en clair ou en sombre, avec une couleur de thème.
 > - **Réglages groupés par format.** Obsidian a son propre groupe, et une note peut aussi être téléchargée en ZIP au lieu d’être enregistrée dans un dossier.

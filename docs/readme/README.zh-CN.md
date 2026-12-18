@@ -47,7 +47,10 @@
 > ChatGPT 原生演示部分的两段动图是中文界面，其他动图和截图是英文界面；扩展会跟随浏览器语言，中文浏览器里显示的就是中文。
 
 > [!NOTE]
-> **1.5.0 新增** · [发布说明](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
+> **1.5.1 新增** · [发布说明](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.1)
+> 静态卡片 PNG 用 MathML 显示公式。
+>
+> 也包含 1.5.0 的改进：
 > - **HTML 网页更像 ChatGPT 了**：ChatGPT 自己画的图表、地图、图集和组件按页面上的样子保留，公式由浏览器来画。
 > - **新外观**：侧边栏、工具栏面板和设置换了样子，可选浅色、深色和主题色。
 > - **设置按格式分组**：Obsidian 单独一组，笔记也可以直接下载成 ZIP，不必选文件夹。

@@ -1127,7 +1127,17 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
         case 'favicon': return '';
         case 'cite': if (p.file) return `<span class="cite">${escapeHtml(p.file)}</span>`;return (Array.isArray(p.items) ? p.items : []).slice(0, 1).map(i => `<span class="cite">${escapeHtml(i.label)}${p.items.length > 1 ? ` +${p.items.length - 1}` : ''}</span>`).join('');
         case 'writing-block': return `<pre class="codeblk">${escapeHtml(String(p.value ?? '').trim())}</pre>`;
-        case 'math': return p.block ? `<div class="math math-block">${texHtml(p.value ?? '')}</div>` : `<span class="math">${texHtml(p.value ?? '')}${inline()}</span>`;
+        case 'math': {
+          // Failed or unavailable live MathML conversion keeps the original HTML fallback.
+          if (live) return p.block ? `<div class="math math-block">${texHtml(p.value ?? '')}</div>` : `<span class="math">${texHtml(p.value ?? '')}${inline()}</span>`;
+          const value = p.value, tex = String(value ?? textOf(node.children));
+          // PNG snapshots are drawn through XML SVG foreignObject, so MathML needs
+          // its own namespace. Reuse the live card's converter rather than stripping
+          // unsupported TeX commands in the legacy readable-text approximation.
+          const rendered = mathml(tex, !!p.block);
+          const formula = rendered ? rendered.replace(/^<math(?=[\s>])/, '<math xmlns="http://www.w3.org/1998/Math/MathML"') : `<code class="tex">${escapeHtml(tex)}</code>`;
+          return p.block ? `<div class="math-block">${formula}</div>` : `<span>${formula}${value == null ? '' : inline()}</span>`;
+        }
         case 'title': return `<div class="${textClasses(p, 'title')}"${textStyle(p)}>${inline()}</div>`;
         case 'text': {const body = p.highlight ? `<mark>${inline()}</mark>` : inline();return ctx.inline || p.inline ? `<span class="${textClasses(p, 't')}"${textStyle(p)}>${body}</span>` : `<p class="${textClasses(p, 't')}"${textStyle(p)}>${body}</p>`;}
         case 'caption': return ctx.inline ? `<span class="caption">${inline()}</span>` : `<p class="caption"${textStyle(p)}>${inline()}</p>`;
@@ -1399,7 +1409,24 @@ a.link{color:#2964aa}a.img-link{display:contents}.img-bento{display:grid;grid-te
         if (MATH_STYLE[n]) return {html:`<mrow style="${MATH_STYLE[n]}">${arg()}</mrow>`};
         if (/^[dtc]?frac$/.test(n)) {const a = arg(), b = arg();return {html:`<mfrac${n === 'dfrac' ? ' displaystyle="true"' : ''}>${a}${b}</mfrac>`};}
         if (/^[dt]?binom$/.test(n)) {const a = arg(), b = arg();return {html:`<mrow>${mo('(')}<mfrac linethickness="0">${a}${b}</mfrac>${mo(')')}</mrow>`};}
-        if (n === 'sqrt') {space();if (s[i] === '[') {i++;const items = [];while (i < s.length && s[i] !== ']') {const a = atom();if (a) items.push(a.html);space();}i++;const x = arg();return {html:`<mroot>${x}${mrow(items)}</mroot>`};}return {html:`<msqrt>${arg()}</msqrt>`};}
+        if (n === 'sqrt') {
+          space();
+          if (s[i] !== '[') return {html:`<msqrt>${arg()}</msqrt>`};
+          i++;space();
+          const items = [];
+          while (i < s.length && s[i] !== ']') {
+            if (++steps > 20000) fail();
+            const start = i;
+            const a = atom();
+            // Some atoms are interpreted by list() and do not consume input on their own.
+            if (i <= start) fail();
+            if (a) items.push(a.html);
+            space();
+          }
+          if (s[i] !== ']') fail();
+          i++;
+          return {html:`<mroot>${arg()}${mrow(items)}</mroot>`};
+        }
         if (MATH_ACCENT[n]) return {html:`<mover accent="true">${arg()}${mo(MATH_ACCENT[n], ' stretchy="true"')}</mover>`};
         if (n === 'underline' || n === 'underbrace') return {html:`<munder accentunder="true">${arg()}${mo(n === 'underline' ? '_' : '⏟', ' stretchy="true"')}</munder>`};
         if (n === 'left') {const l = delimiter(), items = list();if (!at('\\right')) fail();i += 6;const r = delimiter();return {html:`<mrow>${l ? mo(l, ' fence="true"') : ''}${items.join('')}${r ? mo(r, ' fence="true"') : ''}</mrow>`};}

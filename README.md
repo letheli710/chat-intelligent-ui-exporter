@@ -45,7 +45,10 @@
 </p>
 
 > [!NOTE]
-> **New in 1.5.0** · [Release notes](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
+> **New in 1.5.1** · [Release notes](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.1)
+> Static card PNGs render formulas with MathML.
+>
+> Also includes the 1.5.0 improvements:
 > - **The HTML page looks much more like ChatGPT.** ChatGPT’s own charts, maps, picture groups and widgets are kept as the page drew them, and formulas are drawn by the browser.
 > - **A new look** for the sidebar, the toolbar panel and the settings, in light or dark, with a theme colour.
 > - **Settings grouped by format.** Obsidian has its own group, and a note can also be downloaded as a ZIP instead of saved into a folder.
