@@ -25,6 +25,8 @@ Load `extension/` with **Load unpacked** in `chrome://extensions`. After changin
 | `extension/settings.js`, `ui-kit.js`, `panel-page.js` | Settings shared by the sidebar, the toolbar panel and the options page. |
 | `extension/locales/`, `_locales/` | The 10 interface languages (English is the base). |
 | `extension/marked.min.js`, `jszip.min.js` | Bundled marked and JSZip (MIT). |
+| `extension/mermaid.tiny.js` | Bundled Mermaid, the tiny build 11.6.1 (MIT), the file `dist/mermaid.tiny.js` of the npm package `@mermaid-js/tiny`, unmodified. Not a content script: the background worker puts it into the tab when an HTML export has a Mermaid block the page is not showing. |
+| `extension/temml.min.js`, `temml-assets.js` | Bundled Temml (MIT), written by `node scripts/build-temml.cjs`. Not a content script: the background worker puts both into the tab when an HTML export has formulas. |
 | `tests/` | Node tests (`node --test`). |
 | `scripts/` | Checks, packaging and the README screenshots. |
 | `docs/` | These documents and the README images. |

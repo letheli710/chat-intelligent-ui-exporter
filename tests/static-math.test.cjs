@@ -156,3 +156,40 @@ test('math annotations and fallback keep angle brackets and event-like attribute
     assert.equal(doc.querySelector('sample, [onclick]'), null);
   }
 });
+
+for (const [kind, tex, tag] of [
+  ['valid', String.raw`\hat y`, 'math'],
+  ['malformed', String.raw`\frac{a<b & c`, 'code'],
+]) {
+  for (const [source, props, children, hasSuffix] of [
+    ['missing value', {}, [tex], false],
+    ['null value', {value:null}, [tex], false],
+    ['explicit value', {value:tex}, [' note ', {type:'bold', children:['after']}], true],
+  ]) {
+    test(`inline static ${kind} formula with ${source} emits its content once`, () => {
+      const node = {type:'math', props, children};
+      const doc = parse(render.toHtml(node));
+      const span = doc.documentElement.firstElementChild;
+      const formula = span.firstElementChild;
+      assert.equal(span.localName, 'span');
+      assert.equal(formula.localName, tag);
+      if (tag === 'math') {
+        assert.equal(formula.namespaceURI, ns);
+        assert.equal(formula.getElementsByTagNameNS(ns, 'annotation')[0].textContent, tex);
+      } else {
+        assert.equal(formula.getAttribute('class'), 'tex');
+        assert.equal(formula.textContent, tex);
+      }
+      const extra = [...span.childNodes].slice(1);
+      if (hasSuffix) {
+        assert.equal(extra.length, 2);
+        assert.equal(extra[0].nodeType, 3);
+        assert.equal(extra[0].textContent, ' note ');
+        assert.equal(extra[1].localName, 'strong');
+        assert.equal(extra[1].textContent, 'after');
+      } else {
+        assert.equal(extra.length, 0, 'TeX from children must not also appear after the formula');
+      }
+    });
+  }
+}

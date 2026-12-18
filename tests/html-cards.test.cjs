@@ -18,7 +18,7 @@ function rawCard(rows, {head, foot} = {}) {
   const dil = {code, constants:{}, requiredComponents:['AsyncImage'], appData:{opGenui:{componentResults}}, fallbackMarkdown:'x'};
   return {conversation_id:'6ad0d397-0000-83e9-a872-c74862120096', title:'cards', current_node:'m', mapping:{m:{parent:null, children:[], message:{id:'m', author:{role:'assistant'}, content:{content_type:'text', parts:['x']}, metadata:{model_dil_v2:dil}}}}};
 }
-const exportCard = (rows, storage = {chatExportHtmlCards:'1'}, extra) => runExport(rawCard(rows, extra), {storage});
+const exportCard = (rows, storage = {chatExportHtmlCards:'1'}, extra) => runExport(rawCard(rows, extra), {storage, mode:'obsidian'});
 
 // What a Markdown viewer makes of the note: the HTML blocks, the pictures and each row's words.
 function viewed(md) {
@@ -97,7 +97,7 @@ test('a strikethrough, as a node or a lineThrough style, becomes <del> in both l
 });
 
 test('the fault switch "html" shows the table fallback on a real page', async () => {
-  const r = await runExport(rawCard([{body:'x'}, {body:'y'}]), {storage:{chatExportHtmlCards:'1'}, fault:'html'});
+  const r = await runExport(rawCard([{body:'x'}, {body:'y'}]), {mode:'obsidian', storage:{chatExportHtmlCards:'1'}, fault:'html'});
   assert.equal(r.manifest.cards[0].layout, 'table');
   assert.equal(r.manifest.cards[0].fallback, 'HTML 未通过校验，改用表格：测试：HTML 校验失败');
   assert.equal(r.files.has('assets/card-m-1-pic2.jpg'), true, 'the table uses the same thumbnails');
@@ -145,7 +145,7 @@ test('HT fixtures: HTML with the option on (loose recognition), PNG as before wi
   for (const [name, [layout, pictures, reason]] of Object.entries(expected)) {
     const raw = JSON.parse(fs.readFileSync(require('node:path').join(dir, `${name}.raw.json`), 'utf8'));
     for (const on of ['1', '0']) {
-      const r = await runExport(raw, {storage:{chatExportHtmlCards:on}, searchImages:true}), v = viewed(r.md);
+      const r = await runExport(raw, {mode:'obsidian', storage:{chatExportHtmlCards:on}, searchImages:true}), v = viewed(r.md);
       assert.deepEqual([r.errors, r.warnings], [[], []], `${name} html=${on}`);
       assert.equal(v.leaked, 0, `${name} html=${on}`);
       const cards = r.manifest.cards.filter(c => c.layout !== 'png' || !c.fallback);
@@ -181,7 +181,7 @@ test('loose recognition: image in its own box and text in a col; a heading outsi
 
 test('EDGE-09 (real picture list): HTML whole in markdown-it; with the option off the table is unchanged', async () => {
   const raw = JSON.parse(fs.readFileSync(require('node:path').join(__dirname, 'fixtures/edge-2026-10/EDGE-09.raw.json'), 'utf8'));
-  const [on, off] = await Promise.all(['1', '0'].map(v => runExport(raw, {storage:{chatExportHtmlCards:v}, searchImages:true})));
+  const [on, off] = await Promise.all(['1', '0'].map(v => runExport(raw, {mode:'obsidian', storage:{chatExportHtmlCards:v}, searchImages:true})));
   const card = on.manifest.cards.find(c => c.pictures);
   assert.equal(card.layout, 'html', card.fallback);
   const v = viewed(on.md);
@@ -192,7 +192,7 @@ test('EDGE-09 (real picture list): HTML whole in markdown-it; with the option of
 
 test('HT-03: the heading, badge and caption go in the same HTML block as the pictures', async () => {
   const raw = JSON.parse(fs.readFileSync(require('node:path').join(__dirname, 'fixtures/html-table-2026-10/HT-03.raw.json'), 'utf8'));
-  const r = await runExport(raw, {storage:{chatExportHtmlCards:'1'}, searchImages:true}), v = viewed(r.md);
+  const r = await runExport(raw, {mode:'obsidian', storage:{chatExportHtmlCards:'1'}, searchImages:true}), v = viewed(r.md);
   assert.equal(r.manifest.cards[0].layout, 'html', r.manifest.cards[0].fallback);
   assert.deepEqual([v.blocks.length, v.leaked, v.rows.length], [1, 0, 5]);
   const parts = [...v.doc.querySelector('div').children];

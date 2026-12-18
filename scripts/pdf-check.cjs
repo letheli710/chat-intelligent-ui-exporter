@@ -209,6 +209,8 @@ async function main() {
           const assets = p.assets.map(a => ({...a, blob:new Blob([Uint8Array.from(atob(a.b64), c => c.charCodeAt(0))], {type:a.type})}));
           const r = await ChatExportPdf.render({...p, assets}, document);
           r.shown = [...document.querySelectorAll('#pdf-doc img')].map(img => ({path:img.dataset.path, height:img.getBoundingClientRect().height}));
+          // The invisible text under each card, as laid out (for the report: where its lines are).
+          r.layers = [...document.querySelectorAll('#pdf-doc .card-text-layer')].map(l => {const b = l.getBoundingClientRect(), s = getComputedStyle(l);return {height:b.height, scroll:l.scrollHeight, font:s.fontSize, html:l.innerHTML.replace(/src="[^"]{200,}"/g, 'src="…"').slice(0, 6000)};});
           return r;
         }, {...payload, assets});
         const pdf = await printPage.pdf({preferCSSPageSize:true, printBackground:false, timeout:180000});
@@ -277,7 +279,9 @@ function verify(payload, report, read) {
   }
   for (const s of report.shown) if (s.height > pdfApi.contentHeight + 1) errors.push(`image taller than a page (${Math.round(s.height)} px): ${s.path}`);
   const drawn = read.pages.reduce((n, p) => n + p.images, 0);
-  if (drawn !== report.shown.length) errors.push(`PDF draws ${drawn} images, the page shows ${report.shown.length}`);
+  // An SVG (the picture that stands for a ChatGPT animation) is drawn as shapes, not as an image.
+  const bitmaps = report.shown.filter(s => !/\.svg$/i.test(s.path || '')).length;
+  if (drawn !== bitmaps) errors.push(`PDF draws ${drawn} images, the page shows ${bitmaps}`);
   const cardRefs = [...payload.md.matchAll(/!\[[^\]]*\]\((assets\/(?:card-|appblock-)[^)\s]+\.png)\)/g)].map(m => m[1]);
   for (const ref of cardRefs) if (!report.cards.some(c => c.path === ref)) errors.push(`card image not placed: ${ref}`);
   // Links: the Markdown's external links, each one clickable in the PDF.

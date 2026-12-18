@@ -79,10 +79,11 @@ ${turns.map(m => m.author.role === 'user' ? `<div class="u" data-message-id="${m
     const JSZip = require(path.join(root, 'extension/jszip.min.js')), files = await JSZip.loadAsync(fs.readFileSync(path.join(downloads, zip)));
     const card = Object.keys(files.files).find(f => /^assets\/card-.*\.png$/.test(f));
     if (card) {fs.writeFileSync(path.join(out, 'markdown-card.png'), await files.file(card).async('nodebuffer'));console.log('wrote markdown-card.png');}
-    // The settings page with its groups open.
-    const options = await browser.newPage();await options.setViewport({width:900, height:1000, deviceScaleFactor:2});
+    // The settings page with its groups open, down to the end of Obsidian (通用 and a group for each format).
+    const options = await browser.newPage();await options.setViewport({width:900, height:2000, deviceScaleFactor:2});
     await options.goto(base + 'options.html');await options.waitForSelector('#settings .xset');await sleep(400);
-    await shot(options, 'settings.png');
+    const end = await options.evaluate(() => Math.ceil(document.querySelector('[data-group="obs"]').getBoundingClientRect().bottom) + 24);
+    await shot(options, 'settings.png', {clip:{x:0, y:0, width:900, height:end}});
   } finally {
     await browser.close();fs.rmSync(profile, {recursive:true, force:true});
   }

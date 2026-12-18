@@ -1,6 +1,6 @@
 # What the HTML export removes, and why
 
-When the setting **Collapsible blocks, etc. → Keep effect** (中文界面：折叠块等特殊标签 → 保留效果) is on, HTML that ChatGPT wrote inside an answer is kept in the exported HTML page. Before it goes into the page, it is filtered: anything that could run code, or that would do nothing outside ChatGPT, is removed. The rest of the answer is exported as usual.
+When the setting **Settings → Markdown → Collapsible blocks, etc. → Keep effect** (中文界面：设置 → Markdown → 折叠块等特殊标签 → 保留效果) is on, HTML that ChatGPT wrote inside an answer is kept in the exported HTML page. Before it goes into the page, it is filtered: anything that could run code, or that would do nothing outside ChatGPT, is removed. The rest of the answer is exported as usual.
 
 Where something you would have seen is removed, the page shows a dashed box:
 
@@ -43,6 +43,10 @@ Forms and buttons in an answer only worked inside ChatGPT; in the exported page 
 A link is kept only when its address is a web page (`http:`, `https:`), an e-mail address (`mailto:`), a place on the same page (`#…`), or a file in the export. Other addresses, such as `javascript:`, `vbscript:` or `data:` (except pictures), could run code when clicked, so the address is removed and the text stays.
 
 Browsers ignore tabs, line breaks and control characters inside an address, so the filter does the same before it checks one: `java&#9;script:` counts as `javascript:`.
+
+## Names that are not tags
+
+A name in angle brackets that HTML does not know, such as the `<T>` in `Vec<T>`, is not a tag the page could show. It stays as text, as on ChatGPT.
 
 ## Removed without a notice
 

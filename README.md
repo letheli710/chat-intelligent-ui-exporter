@@ -45,7 +45,15 @@
 </p>
 
 > [!NOTE]
-> **New in 1.4.0:** pictures of ChatGPT's native demos are first taken without scrolling your chat, the extension works in incognito windows, and stacked bars in cards sit side by side as in ChatGPT ([#15](https://github.com/letheli710/chat-intelligent-ui-exporter/issues/15)). See the [release notes](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.4.0).
+> **New in 1.5.1** · [Release notes](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.1)
+> Static card PNGs render formulas with MathML.
+>
+> Also includes the 1.5.0 improvements:
+> - **The HTML page looks much more like ChatGPT.** ChatGPT’s own charts, maps, picture groups and widgets are kept as the page drew them, and formulas are drawn by the browser.
+> - **A new look** for the sidebar, the toolbar panel and the settings, in light or dark, with a theme colour.
+> - **Settings grouped by format.** Obsidian has its own group, and a note can also be downloaded as a ZIP instead of saved into a folder.
+> - **Native demo pictures:** a screenshot of each, or a placeholder with its name.
+> - **Explanations with animations** behind more ⓘ: which format to choose, the top of the file and message times, pictures, saving to Obsidian, the sidebar shortcut.
 
 ## Why this exists
 
@@ -121,14 +129,14 @@ For a quick choice without the sidebar, use the arrow next to **Select**: *All m
 
 <img src="docs/images/popup.png" width="300" align="right" alt="The toolbar panel: the current chat, its export format and the Export HTML button, with settings below">
 
-Click the extension's icon in Chrome's toolbar. The panel shows the chat you are on, its format and an **Export** button, plus **Select messages…**, which opens the sidebar. The settings are below.
+Click the extension's icon in Chrome's toolbar. The panel shows the chat you are on, its format and an **Export** button, plus **Select…**, which opens the sidebar. The settings are below.
 
 <br clear="right">
 
 ### Where the file goes
 
-- Files go to your **Downloads** folder. To pick a folder each time, turn on **Choose where to save on every export** (at the top of the toolbar panel and the settings).
-- **Obsidian:** choose *Obsidian* in the format menu. The first time, a page opens where you pick your notes folder (Chrome asks for permission once). After that, **Save** writes the note into that folder and **Open** opens it in Obsidian. Change the folder under *Settings → Obsidian → Notes folder*.
+- Files go to your **Downloads** folder. To pick a folder each time, turn on **Choose where to save on every export** (in *Settings → General*).
+- **Obsidian:** choose *Obsidian* in the format menu. The first time, a page opens where you pick your notes folder (Chrome asks for permission once). After that, **Save** writes the note into that folder and **Open** opens it in Obsidian. Change the folder under *Settings → Obsidian → Notes folder*. To get a ZIP instead, set *Settings → Obsidian → Save to* to **Download**.
 
 ## Features
 
@@ -140,9 +148,9 @@ Click the extension's icon in Chrome's toolbar. The panel shows the chat you are
 | **Markdown package** | `.zip` | Keeping everything: Markdown plus original images, card pictures, attached and generated files. |
 | **HTML page** | `.html` (or `.html.zip`) | Reading and sharing. Looks like ChatGPT, and the cards are interactive. |
 | **PDF (print)** | via the print dialog | Printing and handing in. Real text you can select and search, A4 layout. |
-| **Obsidian** | a note, with `assets/` and `files/`, in your vault | Keeping chats in Obsidian. Same content as the Markdown package, saved straight into a notes folder you pick. |
+| **Obsidian** | a note, with `assets/` and `files/`, in your vault | Keeping chats in Obsidian. Same content as the Markdown package, saved straight into a notes folder you pick, or downloaded as a ZIP. |
 
-**What the Obsidian note looks like.** It is Markdown that Obsidian reads natively: properties at the top (title, source, time and model), most cards as a picture followed by their text in a collapsed callout (`> [!note]-`), and the images next to the note in `assets/`. HTML that ChatGPT wrote inside an answer, such as a `<details>` block or a small `<svg>` drawing, depends on the setting **Made for**. With *Obsidian*, it is kept in the Markdown as HTML, so Obsidian shows it working: the block opens and closes, the drawing appears. With *Generic* (the default), it is shown as text, as on ChatGPT, so the file reads the same in any app. See [Generic or Obsidian Markdown](docs/export-formats.md#generic-or-obsidian-markdown).
+**What the Obsidian note looks like.** It is Markdown that Obsidian reads natively: properties at the top (title, source, time and model), most cards as a picture followed by their text in a collapsed callout (`> [!note]-`), and the images next to the note in `assets/`. HTML that ChatGPT wrote inside an answer, such as a `<details>` block or a small `<svg>` drawing, is kept working by default: the block opens and closes, the drawing appears. Obsidian has its own group in the settings for this and for the properties, apart from Markdown's, where the same HTML is shown as text by default, as on ChatGPT, so the file reads the same in any app. See [Markdown and Obsidian settings](docs/export-formats.md#markdown-and-obsidian-settings).
 
 You can export a whole conversation or only the messages you tick, from saved chats (`/c/…`) and shared links (`/share/…`). Long conversations usually finish in about a second, even with the tab in the background. The details of every format are in [docs/export-formats.md](docs/export-formats.md).
 
@@ -191,7 +199,7 @@ Some ChatGPT answers include a native demo: a ready-made interactive visualizati
 
 - Native demos already on the screen are taken directly. For the others, the extension loads a hidden copy of the same chat inside the page and takes the pictures there, so the chat you are reading stays still.
 - What that misses is found by scrolling the chat, as before, and the chat goes back to where you were.
-- No-scroll pictures are limited to 5 times in 10 minutes by default. See the [FAQ](#faq) for why, and how to change it.
+- No-scroll pictures are limited to 8 times in 10 minutes by default. See the [FAQ](#faq) for why, and how to change it.
 
 **Links, after asking you**
 
@@ -228,24 +236,24 @@ flowchart LR
 
 ## Settings
 
-Open them from the gear in the sidebar, the toolbar panel, or the extension's options page. The ⓘ next to a setting explains it; some open a page with examples and small animations.
+Open them from the gear in the sidebar, the toolbar panel, or the extension's options page. The ⓘ next to a setting explains it; many also open an explanation page with examples and small animations, with a contents list by group at the top. They are grouped by format: General first, then one group each for the HTML page, Markdown and Obsidian.
 
 <details>
 <summary><b>See the settings page</b></summary>
 <br>
-<img src="docs/images/settings.png" width="560" alt="The settings page: default export, made for Generic or Obsidian, form of the HTML page, file name, Markdown content">
+<img src="docs/images/settings.png" width="560" alt="The settings page, grouped by format: General, HTML page, Markdown, Obsidian, ChatGPT native demos, File name, Buttons on the page, Advanced">
 </details>
 
-| Setting | What it changes |
+| Group | What is in it |
 | --- | --- |
-| **Made for**: Generic / Obsidian | Generic shows HTML that ChatGPT wrote inside an answer as text, so it reads the same everywhere; Obsidian keeps it working (collapsible blocks, small images). |
-| **Form of the HTML page** | One file (the default, easy to send) or a ZIP with folders (smaller page, better for many pictures). [More](docs/export-formats.md#html-page) |
-| **File name** | Title, title and date, date and title, or a prefix of your own. |
-| **Markdown content** | Obsidian properties (title, source, time, model), message times, role names. |
-| **Picture cards as HTML** (Beta) | Writes image-and-text list cards as HTML side by side instead of a table. |
-| **ChatGPT native demos** | Ask each time or export directly; how long the card waits; the link (Shared / In the chat / None); pictures; placeholder or name only; no limit on no-scroll pictures. See [ChatGPT native demos](#chatgpt-native-demos). |
-| **Choose where to save** | Asks for a folder on every export instead of using Downloads. |
-| **Language** | Follows your browser, or pick one of 10 languages. |
+| **General** | Default format; **Choose where to save on every export** (instead of Downloads); close the sidebar after exporting; role names; language (follows your browser, or one of 10). |
+| **HTML page** | **Page form**: one file (the default, easy to send) or a ZIP with folders (better for many pictures). Web images and generated images: kept whole or made smaller. The online map button, and long code blocks that scroll. [More](docs/export-formats.md#html-page) |
+| **Markdown** | For the text file and the package. **Collapsible blocks, etc.**: HTML that ChatGPT wrote in an answer, shown as text (reads the same everywhere) or kept working; the HTML page follows this too. YAML properties (title, source, time, model) and message times. |
+| **Obsidian** | **Save to**: your notes folder (the default), or **Download** a ZIP to unzip into your vault. Its own options, set apart from Markdown's: collapsible blocks (kept working by default), note properties, model name and message times. **Picture cards as HTML** (Beta): image-and-text list cards side by side instead of a table. [More](docs/export-formats.md#obsidian) |
+| **ChatGPT native demos** | Ask each time or export directly; how long the card waits; the link (Shared / In the chat / None); **Pictures**: a screenshot or a placeholder; when no picture can be taken, a placeholder or the name only; no limit on no-scroll pictures. See [ChatGPT native demos](#chatgpt-native-demos). |
+| **File name** | Title, title and date, date and title, or a prefix of your own; the version at the end if you like. |
+| **Buttons on the page** | The buttons beside the input box (there or in the bottom-right corner) and the sidebar's keyboard shortcut. |
+| **Advanced** | Data files for looking into a problem, the HTML's compression, raw JSON, and restoring the defaults. |
 
 ## Privacy and permissions
 
@@ -303,7 +311,7 @@ Yes. Saved chats and shared links both work, on any plan. You need to be signed 
 <details>
 <summary><b>Why are native demo pictures sometimes found without scrolling, and sometimes by scrolling the chat?</b></summary>
 
-Pictures of ChatGPT's native demos that are not on the screen are first copied from a hidden copy of the same chat, loaded inside the page, so your chat does not move. To ChatGPT this is your browser opening that chat once more. The extension does this up to 5 times in 10 minutes by default, counted across your tabs (a normal and an incognito window that export at the same time can go over); after that it finds the pictures the earlier way, by scrolling the chat, which is slower and needs the tab in front. The export is the same either way.
+Pictures of ChatGPT's native demos that are not on the screen are first copied from a hidden copy of the same chat, loaded inside the page, so your chat does not move. To ChatGPT this is your browser opening that chat once more. The extension does this up to 8 times in 10 minutes by default, counted across your tabs (a normal and an incognito window that export at the same time can go over); after that it finds the pictures the earlier way, by scrolling the chat, which is slower and needs the tab in front. The export is the same either way.
 
 This limit is the extension's own caution, not a quota from OpenAI. We have no evidence that opening many chats quickly gets an account slowed down, limited or closed, and no evidence that it does not. The two numbers are in `extension/settings.js` (`FRAME_LIMIT`, `FRAME_WINDOW`). If you raise them in your own copy, the risk is yours. The limit can also be turned off in the settings ("No limit on no-scroll pictures", off by default). The settings ask you to confirm before it goes on, and the same risk applies.
 </details>

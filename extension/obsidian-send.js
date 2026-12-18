@@ -129,14 +129,12 @@
   // (another one, or none) would then be shown under this name, and the name would stay after the
   // incognito windows are closed.
   const remember = name => {try {if (chrome.extension?.inIncognitoContext) return;chrome.storage?.local?.get('obsidianFolder', v => {if (v?.obsidianFolder !== name) chrome.storage.local.set({obsidianFolder: name});});} catch {}};
-  function boot(doc) {
+  function boot(doc, store = null) {
     const $ = id => doc.getElementById(id), win = doc.defaultView, started = performance.now();
     // The shared look (ui-kit.js). Extension pages run no inline scripts, so it is added here.
     const UI = root.ChatExportUI;
-    if (UI) {doc.head.insertAdjacentHTML('beforeend', `<style>${UI.css}</style>`);doc.querySelector('.logo').innerHTML = UI.icon('gem');}
+    if (UI) {doc.head.insertAdjacentHTML('beforeend', `<style>${UI.css}</style>`);doc.querySelector('.logo').innerHTML = UI.mark;if (store) UI.pageLook(store);}
     I18n.fill(doc);doc.title = t('obs.title');
-    const scheme = win.matchMedia?.('(prefers-color-scheme: dark)'), theme = () => doc.body.classList.toggle('dark', !!scheme?.matches);
-    theme();scheme?.addEventListener?.('change', theme);
     const say = (text, warn = false) => {$('status').textContent = text;$('status').className = warn ? 'warn' : '';};
     const log = text => {$('log').textContent += `${((performance.now() - started) / 1000).toFixed(2)}s  ${text}\n`;};
     const show = (...ids) => ['pick', 'grant', 'write', 'open', 'repick'].forEach(id => $(id).hidden = !ids.includes(id));
@@ -228,6 +226,6 @@
   // The page shows the language picked in the settings (read first), or the browser's.
   if (root.document?.getElementById?.('dest') && root.location?.protocol === 'chrome-extension:') {
     const store = root.ChatExportSettings?.open();
-    Promise.resolve(store?.ready).catch(() => {}).then(() => {I18n.setLocale(store?.values?.language || 'auto');boot(root.document);});
+    Promise.resolve(store?.ready).catch(() => {}).then(() => {I18n.setLocale(store?.values?.language || 'auto');boot(root.document, store);});
   }
 })(globalThis);

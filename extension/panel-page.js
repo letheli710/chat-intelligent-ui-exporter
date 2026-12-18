@@ -1,5 +1,6 @@
-// The toolbar panel (popup.html) and the settings tab (options.html): the same settings
-// component; the panel also shows the current chat with one export button.
+// The toolbar panel (popup.html) and the settings tab (options.html): the same settings under a head
+// that stays, with the light/dark and 主题色 buttons and a row of the setting groups. The panel also has
+// the current chat and its export there, in the fixed frame Chrome gives it. The look is ui-kit.js's.
 (async () => {
   const S=globalThis.ChatExportSettings,UI=globalThis.ChatExportUI,I18n=globalThis.ChatExportI18n,t=I18n.t,icon=UI.icon,esc=UI.esc;
   const popup=document.body.dataset.page==='popup',body=document.body,repo='https://github.com/letheli710/chat-intelligent-ui-exporter';
@@ -9,7 +10,6 @@
   document.title=popup?'Chat & Intelligent UI Exporter for ChatGPT':t('panel.settingsTitle');
   document.head.insertAdjacentHTML('beforeend',`<style>${UI.css}${css()}</style>`);
   body.classList.add('cx');
-  const scheme=matchMedia('(prefers-color-scheme: dark)'),theme=()=>body.classList.toggle('dark',scheme.matches);theme();scheme.addEventListener('change',theme);
   // The background and permissions change only when the extension is reloaded, the panel's files
   // whenever they change on disk: a different number means the extension was not reloaded.
   const loaded=chrome.runtime.getManifest().version,stale=loaded!==S.version;
@@ -20,11 +20,15 @@
   const browser=(navigator.userAgent.match(/Chrome\/(\d+)/)||[])[1],os=navigator.userAgentData?.platform||navigator.platform;
   const env=[`v${S.version}`,I18n.tag,browser&&`Chrome ${browser}`,os].filter(Boolean).join(' · ');
   const form=`https://docs.google.com/forms/d/e/1FAIpQLSemj8AaDckqB2NJ_tsb3VW2jG1AxM-NIrmKJMom8IXtjUYgaQ/viewform?usp=pp_url&entry.109250588=${encodeURIComponent(env)}`;
-  const foot=`<div class="xft">${popup?`<a id="openTab" href="#">${icon('ext')}${esc(t('panel.openTab'))}</a>`:''}<span class="grow"></span><a href="${esc(form)}" target="_blank" rel="noopener">${esc(t('panel.feedback'))}</a><a href="${repo}" target="_blank" rel="noopener">GitHub</a></div>`;
+  const links=`<a href="${esc(form)}" target="_blank" rel="noopener">${esc(t('panel.feedback'))}</a><a href="${repo}" target="_blank" rel="noopener">GitHub</a>`;
   body.innerHTML=popup
-    ?`<div class="xhd"><div class="logo">${icon('logo')}</div><b>Chat &amp; Intelligent UI Exporter for ChatGPT</b>${ver}</div>${warn}<div class="xhero" id="hero"></div><div class="xmsg" id="msg" role="status" hidden></div><div id="settings"></div>${foot}`
-    :`<main class="opt"><div class="opth"><div class="logo">${icon('logo')}</div><h1>${esc(t('panel.settingsTitle'))}</h1>${ver}</div>${warn}<div class="xmsg" id="msg" role="status" hidden></div><div class="card" id="settings"></div>${foot}</main>`;
+    ?`<div class="pw"><div class="top fadetop"><div class="hrow"><img class="plogo" src="icons/icon32.png" alt=""><div class="ht" id="chatTitle"></div>${UI.lookButtons()}<button class="ib" id="openTab" type="button" data-tip="${esc(t('panel.openTab'))}" aria-label="${esc(t('panel.openTab'))}">${icon('ext')}</button></div>
+      ${UI.lookMenu()}${warn}<div class="ha" id="hero"></div><div class="xmsg" id="msg" role="status" hidden></div></div>
+      <div class="pb" id="scroll"><div id="settings"></div><div class="sfoot">${ver}<span>·</span>${links.replace('</a><a','</a><span>·</span><a')}</div></div></div>`
+    :`<main class="opt"><div class="top fadetop"><div class="opth"><div class="logo">${UI.mark}</div><h1>${esc(t('panel.settingsTitle'))}</h1>${UI.lookButtons()}${UI.lookMenu()}</div>${warn}<div class="xmsg" id="msg" role="status" hidden></div><nav class="stoc" id="toc"></nav></div>
+      <div id="settings"></div><div class="sfoot">${ver}<span class="grow"></span>${links}</div></main>`;
   const $=id=>document.getElementById(id);
+  await UI.pageLook(store,{mode:$('mode'),pal:$('pal'),menu:$('accMenu')});
   const say=(text,error=false)=>{const m=$('msg');m.hidden=!text;m.textContent=text||'';m.classList.toggle('err',error);};
   const warnWith=(text,button,action)=>{$('warn').hidden=false;$('warnText').innerHTML=text;$('warnBtn').textContent=button;$('warnBtn').onclick=action;};
   const bold=s=>`<b>${esc(s)}</b>`;
@@ -50,35 +54,50 @@
     raw:async()=>{const target=popup?(chatTab(tab)?tab:null):await lastChatTab();if(!target)return say(t('panel.needChat'),true);
       say(t('panel.rawRunning'));try{const r=await call({type:'panel:raw'},target);say(r?.status||r?.error||'',!!r?.error);}catch(e){say(e.message,true);}},
   };
-  const panel=UI.mountSettings($('settings'),store,{action:name=>actions[name]?.(),help:topic=>chrome.tabs.create({url:chrome.runtime.getURL(`help.html#${topic}`)}),commands:()=>chrome.commands.getAll()},{open:popup?[]:UI.groups.map(g=>g.key)});
+  const panel=UI.mountSettings($('settings'),store,{action:name=>actions[name]?.(),help:topic=>chrome.tabs.create({url:chrome.runtime.getURL(`help.html#${topic}`)}),commands:()=>chrome.commands.getAll()},{fold:popup});
   const shown=I18n.locale;store.onChange((v,changed)=>{if(changed.includes('language')&&I18n.setLocale(v.language)!==shown)location.reload();});
 
+  // The list starts under the head: in the panel its padding is the head's height, kept in --toph.
+  const top=document.querySelector('.top');
+  if(popup){const fit=()=>body.style.setProperty('--toph',top.offsetHeight+'px');fit();if(globalThis.ResizeObserver)new ResizeObserver(fit).observe(top);}
+  if(!popup)UI.groupRow($('toc'),panel.el,{head:()=>top.offsetHeight});
   if(!popup)return;
-  $('openTab').onclick=e=>{e.preventDefault();chrome.runtime.openOptionsPage();window.close();};
+  $('openTab').onclick=()=>{chrome.runtime.openOptionsPage();window.close();};
+
   const hero=$('hero');
+  const closeMenu=()=>{const m=$('kindMenu');if(!m||m.hidden)return;m.hidden=true;$('kindBtn').setAttribute('aria-expanded','false');};
+  document.addEventListener('click',e=>{if(!e.target.closest('#kindMenu,#kindBtn'))closeMenu();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('kindMenu')?.hidden){e.preventDefault();closeMenu();$('kindBtn').focus();}});
   function drawHero(){
-    if(!chatTab(tab)||summary?.page==='other'){
-      hero.innerHTML=`<div class="xk">${esc(t('panel.thisTab'))}</div><div class="xt">${esc(t('panel.notChat'))}</div><div class="xm">${esc(t('panel.notChatHint'))}</div><div class="xbtns"><button class="xb ghost" id="openChat" type="button">${icon('ext')}${esc(t('panel.openChatGPT'))}</button></div>`;
-      $('openChat').onclick=()=>{if(chatTab(tab))chrome.tabs.update(tab.id,{url:'https://chatgpt.com/'});else chrome.tabs.create({url:'https://chatgpt.com/'});window.close();};return;}
-    const k=store.values.exportKind,meta=!summary?t('panel.reading'):summary.ok?[t('count.messages',summary.messages),summary.cards&&t('count.cards',summary.cards),summary.images&&t('count.images',summary.images)].filter(Boolean).join(' · '):summary.status;
-    // When one HTML file would carry many pictures and files, that line is instead the suggestion to
-    // use ZIP, which switches when clicked: still one line, so the buttons below do not move.
-    const big=!!summary?.ok&&k==='html'&&store.values.htmlForm==='single'&&summary.files>S.bigHtmlFiles;
-    // The chat's title, then what it holds and, at the end of that line, the export kind (the same
-    // default as 导出 ▾ beside the input box and 默认导出 in the settings).
-    hero.innerHTML=`<div class="xt" id="chatTitle"></div><div class="xm row"><span class="${summary&&!summary.ok?'bad':''}" id="chatMeta">${big?`<button class="warnlink" id="useFolder" type="button"></button>`:''}</span><select class="ksel" id="kindSel" aria-label="${esc(t('panel.kindLabel'))}" title="${esc(t('panel.kindTip'))}">${UI.kindOptions.map(([v])=>`<option value="${v}">${esc(S.kinds[v].name)}</option>`).join('')}</select></div><div class="xbtns">${k==='obsidian'
-      // Obsidian: the pill ◆ 保存 | 打开, as in the sidebar and beside the input box (保存到 Obsidian in
-      // the tooltip; 打开: the note last saved from this chat). The full words do not fit beside 选择消息….
-      ?`<span class="opill two"><button class="xb pri" id="export" type="button" title="${esc(S.kinds[k].verb)}">${icon('gem')}${esc(t('side.save'))}</button><button class="oopen" id="obsOpen" type="button" ${summary?.obsidianNote?'':'disabled'} title="${esc(summary?.obsidianNote?t('side.obsOpenTip'):t('panel.obsOpenFirst'))}">${icon('ext')}${esc(t('side.obsOpen'))}</button></span>`
-      :`<button class="xb pri" id="export" type="button">${icon(UI.kindIcon[k])}${esc(S.kinds[k].verb)}</button>`}<button class="xb ghost" id="pick" type="button">${esc(t('panel.pick'))}</button></div>`;
-    $('obsOpen')?.addEventListener('click',async()=>{try{await call({type:'panel:obsidianOpen'});window.close();}catch(e){say(e.message,true);}});
-    $('chatTitle').textContent=summary?.title||tab.title||'ChatGPT';
+    const on=chatTab(tab)&&summary?.page!=='other',k=store.values.exportKind,title=$('chatTitle');
+    title.classList.toggle('off',!on);
+    title.textContent=on?summary?.title||tab.title||'ChatGPT':t('panel.notChat');
+    // What the chat holds is on hover of its title; the line under the buttons is for messages.
+    title.title=on?!summary?t('panel.reading'):summary.ok?[t('count.messages',summary.messages),summary.cards&&t('count.cards',summary.cards),summary.images&&t('count.images',summary.images)].filter(Boolean).join(' · '):summary.status||'':t('panel.notChatHint');
+    // When one HTML file would carry many pictures and files, a line under the buttons suggests ZIP
+    // and switches when clicked.
+    const big=on&&!!summary?.ok&&k==='html'&&store.values.htmlForm==='single'&&summary.files>S.bigHtmlFiles;
+    const obs=k==='obsidian';
+    hero.innerHTML=`<div class="split"><button class="xb pri" id="export" type="button">${icon(obs?'obsidian':'download')}<span>${esc(S.kinds[k].verb)}</span></button><button class="xb pri c" id="kindBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('panel.kindLabel'))}" data-tip="${esc(t('panel.kindTip'))}">${icon('chev')}</button></div>`
+      // The button beside the export button has about 83 px for its words: short ones there, the whole ones in its tip (1.4.2).
+      +(on?`<button class="xb out" id="pick" type="button" data-tip="${esc(t('panel.pick'))}" aria-label="${esc(t('panel.pick'))}">${icon('listchecks')}<span>${esc(t('panel.pickShort'))}</span></button>`:`<button class="xb out" id="openChat" type="button" data-tip="${esc(t('panel.openChatGPT'))}" aria-label="${esc(t('panel.openChatGPT'))}">${icon('ext')}<span>ChatGPT</span></button>`)
+      +`<div class="menu" id="kindMenu" role="menu" aria-label="${esc(t('panel.kindLabel'))}" hidden><div class="mlab">${esc(t('panel.kindLabel'))}</div>${UI.kindOptions.map(([v])=>`<button class="mi" type="button" role="menuitemradio" aria-checked="${v===k}" data-kind="${v}">${icon(UI.kindIcon[v])}<span>${esc(S.kinds[v].name)}</span>${v===k?`<span class="ck">${icon('check')}</span>`:''}</button>`).join('')}`
+      // Obsidian: 打开 (the note last saved from this chat), beside 保存 in the sidebar and by the input box.
+      +(obs?`<div class="msep"></div><button class="mi" type="button" role="menuitem" id="obsOpen" ${on&&summary?.obsidianNote?'':'disabled'} title="${esc(summary?.obsidianNote?t('side.obsOpenTip'):t('panel.obsOpenFirst'))}">${icon('ext')}<span>${esc(t('panel.obsOpenMenu'))}</span></button>`:'')+`</div>`
+      +(big?`<div class="hnote"><button class="warnlink" id="useFolder" type="button"></button></div>`:'');
+    $('export').disabled=!on||!summary;$('kindBtn').disabled=!on;
+    // Words too long for the button's fixed width: 导出 with a short name (导出 MD 压缩包), then the
+    // short name alone; the full words are on hover.
+    const label=$('export').querySelector('span'),tight=()=>label.scrollWidth>label.clientWidth;
+    for(const words of [{md:t('kind.md.verbShort'),zip:t('kind.zip.verbShort')}[k],S.kinds[k].short])
+      if(words&&tight()){label.textContent=words;$('export').dataset.tip=S.kinds[k].verb;}
+    $('kindBtn').onclick=()=>{const m=$('kindMenu'),open=m.hidden;m.hidden=!open;$('kindBtn').setAttribute('aria-expanded',String(open));if(open)m.querySelector('[aria-checked=true]')?.focus();};
+    $('kindMenu').onclick=e=>{const b=e.target.closest('[data-kind]');if(!b)return;closeMenu();if(b.dataset.kind!==store.values.exportKind)store.set({exportKind:b.dataset.kind});};
+    $('obsOpen')?.addEventListener('click',async()=>{closeMenu();try{await call({type:'panel:obsidianOpen'});window.close();}catch(e){say(e.message,true);}});
     if(big){const b=$('useFolder');b.textContent=t('side.htmlBig');b.title=t('side.htmlBigTip',summary.files);b.onclick=()=>store.set({htmlForm:'folder'});}
-    else $('chatMeta').textContent=meta;
-    $('kindSel').value=k;$('kindSel').onchange=()=>store.set({exportKind:$('kindSel').value});
-    $('export').disabled=!summary;
+    if(!on){$('openChat').onclick=()=>{if(chatTab(tab))chrome.tabs.update(tab.id,{url:'https://chatgpt.com/'});else chrome.tabs.create({url:'https://chatgpt.com/'});window.close();};return;}
     $('export').onclick=async()=>{const kind=store.values.exportKind;$('export').disabled=true;
-      say(kind==='pdf'?t('panel.pdfRunning'):kind==='obsidian'?t('panel.obsidianRunning'):t('panel.exportRunning'));
+      say(kind==='pdf'?t('panel.pdfRunning'):kind==='obsidian'&&store.values.obsSave!=='download'?t('panel.obsidianRunning'):t('panel.exportRunning'));
       try{const r=await call({type:'panel:export',kind});if(kind!=='pdf'||r?.error)say(r?.status||'',!!r?.error);}catch(e){say(e.message,true);}finally{if($('export'))$('export').disabled=false;}};
     $('pick').onclick=async()=>{try{await call({type:'panel:open'});window.close();}catch(e){say(e.message,true);}};
   }
@@ -94,37 +113,50 @@
 
   function css(){return `
 html,body{margin:0}
-body.cx{background:var(--surface)}
-body[data-page=popup]{width:360px}
-.xhd{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
-.xhd b{flex:1;font-size:15px;font-weight:600}
-.xhero{margin:0 12px;padding:14px 14px 12px;border-radius:16px;background:var(--bg)}
-.xk{font-size:11.5px;color:var(--muted);font-weight:500}
-.xt{font-size:16px;font-weight:600;margin-top:2px;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.xm{font-size:12px;color:var(--muted);margin-top:2px;white-space:pre-wrap}
-.xm.bad,.xm .bad{color:color-mix(in srgb,var(--err) 70%,var(--text))}
-.xm.row{display:flex;align-items:center;gap:8px}
-.xm.row>span{flex:1;min-width:0}
+body.cx{background:var(--bg)}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 .cx .warnlink{display:block;max-width:100%;border:0;background:none;padding:0;font:inherit;font-weight:600;color:color-mix(in srgb,var(--warn) 75%,var(--text));text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .cx .warnlink:hover{color:var(--text)}
-.ksel{flex:none;font:inherit;font-size:12px;font-weight:500;color:var(--pri-deep);background:color-mix(in srgb,var(--pri) 12%,var(--surface));border:0;border-radius:999px;padding:4px 8px;cursor:pointer}
-.ksel option{background:var(--surface);color:var(--text)}
-.xbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.xbtns .opill{min-width:fit-content}
-.xsec{margin-top:6px}
-.xft{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);margin-top:10px}
-.xft a{display:inline-flex;gap:4px;align-items:center;cursor:pointer;text-decoration:none;color:inherit}
-.xft a:hover{color:var(--text)}
-.xft .grow{flex:1}
-.xft .ic{width:13px;height:13px}
-body[data-page=options].cx{background:var(--bg)}
-.opt{max-width:720px;margin:32px auto;padding:0 16px}
-.opth{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.opth h1{flex:1;font-size:18px;font-weight:600;margin:0}
-.opth .xver{background:var(--surface)}
-.opt .card{background:var(--surface);border-radius:24px;padding:4px 0 10px;overflow:hidden}
-.opt .xwarn,.opt .xmsg{margin:0 0 12px}
-.opt .xft{border-top:0}
-.opt select.fs{max-width:220px}
+.cx .tmenu{right:8px;top:46px;width:232px}
+.sfoot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 16px 4px;font-size:12px;line-height:20px;color:var(--muted)}
+.sfoot .grow{flex:1}
+.sfoot a{color:var(--fg2);text-decoration:none}
+.sfoot a:hover{color:var(--text);text-decoration:underline}
+
+/* ---------- The settings tab ---------- */
+.opt{max-width:640px;margin:0 auto;padding:0 12px 48px}
+.opt .top{position:sticky;top:0;z-index:5;margin:0 -12px;padding:14px 12px 0}
+.opth{display:flex;align-items:center;gap:2px;min-height:48px;padding:0 0 0 14px;position:relative}
+.opth h1{flex:1;min-width:0;font-size:18px;line-height:24px;font-weight:600;margin:0 6px 0 10px}
+.opth .tmenu{right:0}
+.opt .stoc{padding:4px 10px 10px}
+.opt .xrow{padding:9px 16px;min-height:46px}
+.opt .xrow.tree,.opt .xrow.dep{padding-left:34px}
+.opt .sfoot{padding:18px 16px 0;gap:14px}
+
+/* ---------- The toolbar panel ---------- */
+/* It fills Chrome's frame (Chrome draws the frame and its square corners; an extension cannot). */
+body[data-page=popup].cx{width:360px;height:560px;overflow:hidden}
+.pw{height:100%;display:flex;flex-direction:column;position:relative}
+.pw .top{flex:none;position:relative;z-index:3}
+.pw::after{content:"";position:absolute;left:0;right:0;bottom:0;height:36px;z-index:3;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--bg))}
+.pw .hrow{display:flex;align-items:center;gap:2px;padding:6px 6px 6px 14px;min-height:48px}
+.pw .plogo{width:24px;height:24px;flex:none}
+.pw .ht{flex:1;min-width:0;margin:0 6px 0 10px;font-size:15px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pw .ht.off{color:var(--muted);font-weight:500}
+.pw .ha{display:grid;grid-template-columns:3fr 2fr;gap:8px;padding:2px 12px 10px;position:relative}
+.pw .ha .xb .ic{width:18px;height:18px}
+.pw .split{min-width:0;display:flex;border-radius:999px;background:var(--btn);box-shadow:var(--float)}
+.pw .split .xb.pri{flex:1;min-width:0;border-radius:999px 0 0 999px;background:none;color:var(--onbtn)}
+.pw .split .xb.pri span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pw .split .xb.pri:hover:not(:disabled){background:color-mix(in srgb,#000 10%,var(--btn))}
+.pw .split .xb.c{flex:none;border-radius:0 999px 999px 0;padding:0 10px 0 8px;border-left:1px solid color-mix(in srgb,var(--onbtn) 30%,transparent)}
+.pw .split .xb.c .ic{width:16px;height:16px;opacity:.75}
+.pw .ha .xb.out{min-width:0;padding:0 12px;background:var(--surface);color:var(--text);box-shadow:var(--float)}
+.pw .ha .xb.out span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pw .ha .xb.out:hover{background:color-mix(in srgb,var(--text) 4%,var(--surface))}
+.pw .hnote{grid-column:1/-1;font-size:12.5px;padding:0 4px}
+.pw #kindMenu{left:12px;right:12px;top:calc(100% - 6px)}
+.pw .pb{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-top:calc(-1 * var(--toph,0px));padding:calc(var(--toph,0px) + 4px) 0 28px}
 `;}
 })();

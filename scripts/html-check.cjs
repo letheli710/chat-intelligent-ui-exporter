@@ -13,7 +13,7 @@
 // With --out, each export is written there (<name>.html and <name>/conversation.html …).
 const fs = require('node:fs'), path = require('node:path');
 const {JSDOM} = require('./i18n-env.cjs'), {marked} = require('marked');
-const {runExport} = require('./edge-harness.cjs');
+const {runExport, runtimeOf, dataOf} = require('./edge-harness.cjs');
 const root = path.join(__dirname, '..');
 // The harness fakes every download; --out writes a 1×1 PNG for each binary file.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -58,7 +58,8 @@ function chunks(line, role, cols = 0) {
   if (/^\[!note\]-? (卡片文字|原图（\d+ 张）)/.test(l)) return [];
   const appblock = /^\[!chatgpt-appblock\]-? (.*?)：\[/.exec(l);if (appblock) return [norm(appblock[1])];
   l = l.replace(/^\[![\w-]+\][+-]?\s*/, '');
-  if (role === 'user') return [norm(l.replace(/^附件：\[((?:\\.|[^\]\\])*)\]\([^)]*\)/, (x, n) => n.replace(/\\(.)/g, '$1')).replace(/^!\[[^\]]*\]\([^)]*\)$/, ''))].filter(c => c.length > 1);
+  // (The Markdown writes a tag's "<" in a question as &lt; so viewers show it; the page shows what was typed.)
+  if (role === 'user') return [norm(l.replace(/&lt;(?=\/?[A-Za-z!])/g, '<').replace(/^附件：\[((?:\\.|[^\]\\])*)\]\([^)]*\)/, (x, n) => n.replace(/\\(.)/g, '$1')).replace(/^!\[[^\]]*\]\([^)]*\)$/, ''))].filter(c => c.length > 1);
   l = l.replace(/^#{1,6}\s+/, '').replace(/^(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/, '');
   // Table cells as GFM (marked) splits them: a pipe after an odd number of backslashes is part
   // of the cell; cells past the header's count are dropped.
@@ -68,10 +69,12 @@ function chunks(line, role, cols = 0) {
   for (let cell of cells) {
     // Code spans first, so nothing inside them reads as a link or a formula.
     cell = cell.replace(/(`+)(.+?)\1/g, x => `\u0002${keep.push(x) - 1}\u0002`);
+    // In a table a formula's pipes were written as \vert and \Vert; the page gives them back (html-export formulaPipes).
+    const asPage = tex => cells.length > 1 ? tex.replace(/\\([Vv])ert(?![A-Za-z]) ?/g, (x, v) => v === 'V' ? '\\|' : '|') : tex;
     // Formulas are compared by their source, which the page keeps in an annotation; link texts
     // on their own (a citation shows as a chip with the others listed under it); pictures and
     // pointers to AppBlocks are not text.
-    cell = cell.replace(/\$\$([^$]+)\$\$|\\\((.+?)\\\)|(?<![\\$])\$(?!\s)((?:\\.|[^\\$])+?)(?<!\s)\$(?!\d)/g, (x, a, b, c) => {parts.push(norm(a ?? b ?? c));return SEP;});
+    cell = cell.replace(/\$\$([^$]+)\$\$|\\\((.+?)\\\)|(?<![\\$])\$(?!\s)((?:\\.|[^\\$])+?)(?<!\s)\$(?!\d)/g, (x, a, b, c) => {parts.push(norm(asPage(a ?? b ?? c)));return SEP;});
     cell = cell.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\((?:assets\/[^)]+\.(?:png|jpe?g|webp|gif)|ui\/appblock-[^)]+)\)/g, ' ');
     cell = cell.replace(/\[((?:\\.|[^\]\\])*)\]\(([^)\s]*)\)/g, (x, t) => `${SEP}[${t}](#)${SEP}`).replace(/<br>/g, SEP);
     cell = cell.replace(/\u0002(\d+)\u0002/g, (x, i) => keep[i]);
@@ -178,7 +181,7 @@ async function checkFixture(fx, {out} = {}) {
   const hosts = [...doc.querySelectorAll('.card-host')], expected = (zip.manifest.cards || []).length;
   info.cards = hosts.length;
   if (hosts.length !== expected) errors.push(`cards: page has ${hosts.length}, Markdown export has ${expected}`);
-  const data = JSON.parse(doc.getElementById('export-data').textContent), runtime = JSON.parse(doc.getElementById('dil-runtime').textContent);
+  const data = dataOf(doc), runtime = runtimeOf(doc);
   let inCardFrames = 0;info.interactive = 0;info.static = 0;
   for (const [n, host] of hosts.entries()) {
     const message = data.messages[Number(host.dataset.msg)] || {};

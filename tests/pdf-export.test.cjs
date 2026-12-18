@@ -28,6 +28,17 @@ test('formula environments, alignment and symbols the card converter lacks read 
   assert.equal(text(String.raw`\begin{aligned} a &= b \\ &= \boxed{c} \end{aligned}`, true), 'a  = b\n= c');
   assert.equal(text(String.raw`x \in \mathbb{R}^n, \langle x | y \rangle, \|A\|_2, \infty`), 'x ∈ ℝn, ⟨ x | y ⟩, ‖A‖2, ∞');
 });
+test('an address inside HTML source shown as text ends at its quote: the link can be clicked, the rest is text', () => {
+  for (const md of ['正常链接：&lt;a href="https://example.com/ok">示例&lt;/a> 完', '正常链接：\\<a href="https://example.com/ok">示例\\</a> 完']) {
+    const body = html(md);
+    assert.deepEqual([...body.querySelectorAll('a')].map(a => [a.getAttribute('href'), a.textContent]), [['https://example.com/ok', 'https://example.com/ok']], md);
+    assert.equal(body.textContent.trim(), '正常链接：<a href="https://example.com/ok">示例</a> 完', md);
+  }
+  assert.equal(html('见 https://example.com/a?b=1&c=2 。').querySelector('a').getAttribute('href'), 'https://example.com/a?b=1&c=2', 'an ordinary address is left alone');
+});
+test('the text under a card is not clipped: Chrome drops clipped glyphs (full stops, dashes) from the PDF', () => {
+  assert.doesNotMatch(/\.md \.card-text-layer\{[^}]*\}/.exec(pdf.PRINT_CSS)[0], /overflow/);
+});
 test('links to the web stay links; links to archive files keep only their text', () => {
   const body = html('[网页](https://example.com/a) [文件](files/a.csv) <https://b.example/> ![图](assets/x.png) ![缺](assets/none.png)', {resolve:p => p === 'assets/x.png' ? {url:'blob:x', asset:{kind:'original-image'}} : null});
   assert.deepEqual([...body.querySelectorAll('a')].map(a => a.href), ['https://example.com/a', 'https://b.example/']);

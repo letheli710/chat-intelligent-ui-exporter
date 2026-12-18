@@ -18,6 +18,7 @@ const failures = [];const check = (ok, what) => {console.log(`${ok ? 'ok  ' : 'F
 
 // A page shaped like ChatGPT's: the messages, and the input box at the bottom centre.
 const chatPage = (title, dark) => `<!doctype html><html class="${dark ? 'dark' : 'light'}"><head><meta charset="utf-8"><title>${title}</title><style>
+:root{--color-accent:#53b559}
 body{margin:0;font:15px/1.6 system-ui;background:${dark ? '#212121' : '#fff'};color:${dark ? '#ececec' : '#0d0d0d'}}
 nav{position:fixed;left:0;top:0;bottom:0;width:260px;background:${dark ? '#171717' : '#f9f9f9'};padding:12px;box-sizing:border-box}
 main{margin-left:260px;padding:24px 0 160px}.col{max-width:760px;margin:0 auto;padding:0 24px}
@@ -125,20 +126,32 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     const md = fs.readFileSync(path.join(downloads, `${title} - ${today}.md`), 'utf8');
     check(md.startsWith('---\ntitle: '), 'the Markdown starts with the Obsidian properties');
     // ⚙: the settings in the sidebar. A switch flips in place: no jump, focus kept.
-    await (await inShadow('fast-text', '#gear2')).click();await sleep(200);
+    await (await inShadow('fast-text', '#gear')).click();await sleep(200);
     // The same ⓘ in the sidebar opens it too (through the background worker).
     await (await inShadow('fast-text', '[data-row="proseHtml"] .info')).click();
     const fromPage = await browser.waitForTarget(t => t.url() === base + 'help.html#prose-html', {timeout:10000}).catch(() => null);
     check(!!fromPage, 'the sidebar\'s ⓘ opens the explanation page');if (fromPage) await (await fromPage.asPage()).close();await page.bringToFront();
     const flip = await page.evaluate(async () => {const s = document.querySelector('[data-archive-owned="fast-text"]').shadowRoot, view = s.getElementById('setView');
-      view.scrollTop = 200;const before = view.scrollTop, sw = s.getElementById('timestamps');sw.focus();sw.click();await new Promise(r => setTimeout(r, 150));
+      const sw = s.getElementById('timestamps');sw.scrollIntoView({block:'center'});const before = view.scrollTop;sw.focus();sw.click();await new Promise(r => setTimeout(r, 150));
       return {before, after:view.scrollTop, focus:s.activeElement === sw, same:s.getElementById('timestamps') === sw, checked:sw.checked};});
     check(flip.same && flip.focus && flip.before === flip.after && flip.checked, `a switch flips in place (${JSON.stringify(flip)})`);
     await page.screenshot({path:path.join(out, '5-sidebar-settings.png')});
-    // The settings tab: the same component, all groups open; a change there reaches the page at once.
+    // Where the groups fold (the sidebar, the toolbar panel): the name of the last opens it, leaves the
+    // ones open open, and brings it into view under the head.
+    const folds = root => (async () => {const r = eval(root), sec = r.querySelector('[data-group="adv"]');sec.querySelector('.xgh').click();await new Promise(x => setTimeout(x, 900));
+      const head = r.querySelector('#sbtop, .top').getBoundingClientRect().bottom, box = sec.getBoundingClientRect();
+      return {open:[...r.querySelectorAll('section.open')].map(s => s.dataset.group).join(), under:Math.round(box.top - head), bottom:Math.round(sec.closest('.pb, .setview').getBoundingClientRect().bottom - box.bottom)};})();
+    // The row of groups over the settings tab brings a group under the head.
+    const went = (root, scroller) => (async () => {const r = eval(root), b = r.querySelector('.stoc [data-go="md"]');b.click();await new Promise(x => setTimeout(x, 900));
+      const head = r.querySelector('#sbtop, .top').getBoundingClientRect().bottom, at = r.querySelector('[data-group="md"]').getBoundingClientRect().top;return {on:b.classList.contains('on'), off:Math.round(at - head)};})();
+    const sideGo = await page.evaluate(folds, `document.querySelector('[data-archive-owned="fast-text"]').shadowRoot`);
+    check(sideGo.open === 'md,adv' && sideGo.under >= 0 && sideGo.bottom >= 0, `高级 opens in the sidebar beside Markdown 内容, in view (${JSON.stringify(sideGo)})`);
+    // The settings tab: the same component; a change there reaches the page at once.
     const options = await browser.newPage();await options.goto(base + 'options.html');await sleep(500);
     check(await options.evaluate(() => document.getElementById('timestamps').checked), 'the settings tab shows the change made in the sidebar');
-    check(await options.evaluate(() => document.querySelectorAll('.acc.open').length === 7 && document.querySelectorAll('.acc').length === 7), 'the settings tab opens all seven groups (ChatGPT 原生演示 and Obsidian included)');
+    check(await options.evaluate(() => document.querySelectorAll('section.xsecn').length === 8 && document.querySelectorAll('.stoc button').length === 8), 'the settings tab shows all eight groups, named in the row at the top');
+    const tabGo = await options.evaluate(went, 'document');check(tabGo.on && Math.abs(tabGo.off) <= 2, `the row of groups goes to Markdown 内容 in the settings tab (${JSON.stringify(tabGo)})`);
+    await options.evaluate(() => scrollTo(0, 0));await sleep(200);
     await options.screenshot({path:path.join(out, '6-options.png'), fullPage:true});
     await options.click('#autoClose');await sleep(200);
     check(await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text"]').shadowRoot.getElementById('autoClose').checked), 'a change in the settings tab reaches the sidebar');
@@ -150,7 +163,13 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     check(tipShown && rowBox.y === rowAfter.y, 'ⓘ shows on hover without moving the rows');
     await options.screenshot({path:path.join(out, '7-tooltip.png')});
     await options.emulateMediaFeatures([{name:'prefers-color-scheme', value:'dark'}]);await sleep(200);
-    await options.screenshot({path:path.join(out, '8-options-dark.png'), fullPage:true});
+    await options.screenshot({path:path.join(out, '8-options-dark.png'), fullPage:true});await options.emulateMediaFeatures([]);
+    // 主题色 picked there reaches the sidebar and the buttons on the page.
+    for (const [color, btn] of [['classic', 'rgb(125, 143, 128)'], ['default', 'rgb(13, 13, 13)'], ['chatgpt', 'rgb(83, 181, 89)']]) {
+      await options.click('#pal');await options.click(`#accMenu [data-color="${color}"]`);await sleep(400);
+      const seen = await page.evaluate(() => {const r = n => document.querySelector(`[data-archive-owned="${n}"]`).shadowRoot, bg = e => getComputedStyle(e).backgroundColor;return [bg(r('fast-text').getElementById('exportPill')), bg(r('fast-text-dock').querySelector('.spl.pri'))];});
+      check(seen.every(x => x === btn), `主题色 ${color} fills the export buttons of the page (${seen.join(' ')})`);
+      await options.screenshot({path:path.join(out, `8b-options-${color}.png`)});await page.screenshot({path:path.join(out, `8b-sidebar-${color}.png`)});}
     // The ⓘ of 图文卡片用 HTML opens its explanation in a new tab.
     await options.click('[data-row="htmlCards"] .info');
     const help = await (await browser.waitForTarget(t => t.url() === base + 'help.html#html-cards', {timeout:10000})).asPage();
@@ -163,25 +182,40 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await formHelp.setViewport({width:1000, height:900});await sleep(400);
     check(await formHelp.evaluate(() => {const s = document.querySelector('section#html-form');return !!s && s.querySelectorAll('.opt').length === 2 && !/\b(help|set)\.[a-z]/.test(s.textContent);}), 'the ⓘ of HTML 网页的形式 opens help.html#html-form, with both forms explained');
     await formHelp.screenshot({path:path.join(out, '7c-help-html-form.png'), fullPage:true});await formHelp.close();
+    // And the ⓘ of HTML 里的网络图片, at the section on pictures: three choices drawn, the folded ones counted.
+    await options.click('[data-row="htmlGallery"] .info');
+    const imgHelp = await (await browser.waitForTarget(t => t.url() === base + 'help.html#html-images', {timeout:10000})).asPage();
+    await imgHelp.setViewport({width:1000, height:900});await sleep(4500);
+    check(await imgHelp.evaluate(() => {const s = document.querySelector('section#html-images');return !!s && s.querySelectorAll('.cmp3 .opt').length === 3 && s.querySelectorAll('.cmp .opt').length === 2 && /5/.test(s.querySelector('.gone').textContent) && !/\b(help|set|tip)\.[a-z]/.test(s.textContent);}), 'the ⓘ of HTML 里的网络图片 opens help.html#html-images, its three choices drawn');
+    await imgHelp.evaluate(() => document.querySelector('#html-images').scrollIntoView());await sleep(200);
+    await (await imgHelp.$('#html-images')).screenshot({path:path.join(out, '7d-help-html-images.png')});
+    // The sections on the map button and the buttons by the input box, each drawn with its words, mid-loop.
+    for(const id of ['html-map','page-buttons']){await imgHelp.evaluate(id => document.getElementById(id).scrollIntoView(), id);await sleep(300);
+      check(await imgHelp.evaluate(id => {const s = document.getElementById(id);return !!s && s.querySelectorAll('.opt').length === 2 && !/\b(help|set|tip|html|dock)\.[a-z]/.test(s.textContent);}, id), `help.html#${id} has its two parts, every text filled`);
+      await (await imgHelp.$('#' + id)).screenshot({path:path.join(out, `7e-help-${id}.png`)});}
+    await imgHelp.close();
     await options.close();
     // The toolbar panel, opened over the chat tab.
     await page.bringToFront();
     const sw = await worker.worker();await sw.evaluate(() => chrome.action.openPopup());
     const popupTarget = await browser.waitForTarget(t => t.url() === base + 'popup.html', {timeout:10000});
     const popup = await popupTarget.asPage();
-    await popup.waitForFunction(() => /条消息/.test(document.getElementById('chatMeta')?.textContent || ''), {timeout:20000});
+    await popup.waitForFunction(() => /条消息/.test(document.getElementById('chatTitle')?.title || ''), {timeout:20000});
     check(await popup.evaluate(() => /^v\d/.test(document.getElementById('ver').textContent) && document.getElementById('warn').hidden), 'the toolbar panel shows the version, no warning');
     check(await popup.evaluate(t => document.getElementById('chatTitle').textContent === t, title), 'the toolbar panel shows the current chat');
     await popup.screenshot({path:path.join(out, '9-popup.png'), fullPage:true});
-    const head = await popup.$('[data-group="def"] .acch');await head.click();await sleep(150);
-    await popup.screenshot({path:path.join(out, '10-popup-open-group.png'), fullPage:true});
+    check(await popup.evaluate(() => !document.querySelector('section.open') && !document.querySelector('.stoc') && document.querySelectorAll('.xgh').length === 8), 'the toolbar panel opens with its eight groups folded');
+    const popGo = await popup.evaluate(folds, 'document');check(popGo.open === 'adv' && popGo.under >= 0 && popGo.bottom >= 0, `高级 opens in the toolbar panel, in view (${JSON.stringify(popGo)})`);
+    const both = await popup.evaluate(async () => {document.querySelector('[data-group="html"] .xgh').click();await new Promise(r => setTimeout(r, 300));return [...document.querySelectorAll('section.open')].map(s => s.dataset.group).join();});
+    check(both === 'html,adv', `a second group opens beside the first (${both})`);
+    await popup.screenshot({path:path.join(out, '10-popup-group.png'), fullPage:true});
     await popup.click('#export');
     files = await waitDownload(3);
     // The sidebar made Markdown 纯文字 the default, which the toolbar panel's button follows.
     check(files.length === 3 && files.includes(`${title} - ${today} (1).md`), `导出 in the toolbar panel downloads in the default format (${files.join(', ')})`);
     await popup.close().catch(() => {});
     // Obsidian as the export kind: 导出 becomes the pill 保存到 Obsidian | 打开 beside the input box, in
-    // the sidebar and in the toolbar panel. 打开 stays off until this chat has a saved note.
+    // the sidebar, and 保存到 Obsidian with 打开 in the menu of the toolbar panel. 打开 stays off until this chat has a saved note.
     await page.bringToFront();
     await (await inShadow('fast-text-dock', '[data-menu="mExport"]')).click();await sleep(200);
     await (await inShadow('fast-text-dock', '[data-kind="obsidian"]')).click();await sleep(300);
@@ -197,26 +231,22 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     // The bottom row keeps its place whatever the kind (the list and the button have fixed widths).
     const rowPos = await page.evaluate(async () => {const s = document.querySelector('[data-archive-owned="fast-text"]').shadowRoot, k = s.getElementById('kind'), at = [];
       for (const v of ['md', 'zip', 'html', 'pdf', 'obsidian']) {k.value = v;k.dispatchEvent(new Event('change'));await new Promise(r => setTimeout(r, 150));
-        at.push(['kind', 'exportPill', 'gear2'].map(id => {const r = s.getElementById(id).getBoundingClientRect();return `${Math.round(r.left)}+${Math.round(r.width)}`;}).join(' '));}
+        at.push(['kind', 'exportPill'].map(id => {const r = s.getElementById(id).getBoundingClientRect();return `${Math.round(r.left)}+${Math.round(r.width)}`;}).join(' '));}
       return at;});
     check(new Set(rowPos).size === 1, `the sidebar's bottom row stays put across the five kinds (${rowPos.join(' | ')})`);
     await sw.evaluate(() => chrome.action.openPopup());
     const obsPopup = await (await browser.waitForTarget(t => t.url() === base + 'popup.html', {timeout:10000})).asPage();
-    await obsPopup.waitForFunction(() => /条消息/.test(document.getElementById('chatMeta')?.textContent || ''), {timeout:20000});
-    // ◆ 保存 | 打开 as in the sidebar (the full words in the tooltip), and 选择消息… beside it, not under it.
-    const popupPill = await obsPopup.evaluate(() => {const b = document.getElementById('export'), pill = b.closest('.opill').getBoundingClientRect(), pick = document.getElementById('pick').getBoundingClientRect();
-      return {main:b.textContent, title:b.title, open:document.getElementById('obsOpen')?.disabled === true, apart:pill.right <= pick.left + 1 || pick.top >= pill.bottom - 1, fits:[...b.closest('.opill').children].every(e => e.scrollWidth <= e.clientWidth + 1)};});
-    check(popupPill.main === '保存' && popupPill.title === '保存到 Obsidian' && popupPill.open && popupPill.apart && popupPill.fits, `the toolbar panel shows the pill too, clear of 选择消息… (${JSON.stringify(popupPill)})`);
-    // No 「当前对话」 label; the kind list at the end of the info line switches the default kind.
-    check(await obsPopup.evaluate(() => !document.querySelector('#hero .xk') && document.getElementById('kindSel').value === 'obsidian'), 'the toolbar panel has no 当前对话 label and its kind list shows Obsidian');
-    await obsPopup.select('#kindSel', 'md');await sleep(200);
-    check(await obsPopup.evaluate(() => document.getElementById('export').textContent === '导出 Markdown 纯文字' && !document.getElementById('obsOpen')), 'picking 仅文字 there turns the pill back into 导出仅文字');
-    await obsPopup.screenshot({path:path.join(out, '14b-popup-kind-md.png')});
-    await obsPopup.select('#kindSel', 'obsidian');await sleep(200);
-    // 每次导出时选择保存位置 does not apply to Obsidian: greyed out, and it says why.
-    check(await obsPopup.evaluate(() => {const row = document.querySelector('[data-row="saveAs"]');return row.classList.contains('dim') && document.getElementById('saveAs').disabled && /Obsidian 时不用/.test(row.textContent);}), '下载时选择保存位置 is greyed out while Obsidian is the kind');
-    await (await obsPopup.$('[data-group="obs"] .acch')).click();await sleep(150);
+    await obsPopup.waitForFunction(() => /条消息/.test(document.getElementById('chatTitle')?.title || ''), {timeout:20000});
+    const popupObs = await obsPopup.evaluate(() => {const b = document.getElementById('export');document.getElementById('kindBtn').click();
+      return {main:b.textContent, open:document.getElementById('obsOpen')?.disabled === true, beside:Math.abs(b.getBoundingClientRect().top - document.getElementById('pick').getBoundingClientRect().top) < 2};});
+    check(popupObs.main === '保存到 Obsidian' && popupObs.open && popupObs.beside, `the toolbar panel's button saves to Obsidian, 打开 is in its menu (${JSON.stringify(popupObs)})`);
     await obsPopup.screenshot({path:path.join(out, '14-obsidian-popup.png'), fullPage:true});
+    await obsPopup.click('#kindMenu [data-kind="md"]');await sleep(200);
+    check(await obsPopup.evaluate(() => /^导出/.test(document.getElementById('export').textContent) && !document.getElementById('obsOpen')), 'picking Markdown 纯文字 there turns the button back into 导出');
+    await obsPopup.screenshot({path:path.join(out, '14b-popup-kind-md.png')});
+    await obsPopup.click('#kindBtn');await obsPopup.click('#kindMenu [data-kind="obsidian"]');await sleep(200);
+    // 每次导出时选择保存位置 does not apply to Obsidian: greyed out, and it says why on hover.
+    check(await obsPopup.evaluate(() => {const row = document.querySelector('[data-row="saveAs"]');return row.classList.contains('dim') && document.getElementById('saveAs').disabled && /Obsidian 时不用/.test(row.querySelector('.lab b').title);}), '下载时选择保存位置 is greyed out while Obsidian is the kind');
     await obsPopup.close().catch(() => {});
     // 保存到 Obsidian: the relay tab receives the chat in the background and, with no folder chosen
     // yet, comes to the front to ask for one (the folder dialog itself needs a person).
@@ -260,7 +290,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await savePage.screenshot({path:path.join(out, '16-obsidian-saved.png')});
     await savePage.close().catch(() => {});
     const opts = await browser.newPage();await opts.goto(base + 'options.html');await sleep(500);
-    check(await opts.evaluate(() => {const v = document.querySelector('[data-row="obsFolder"] .val');return v.classList.contains('chip') && v.textContent === 'Vault-Test /';}), '设置 → 笔记文件夹 shows the folder as 「Vault-Test /」 in a grey box');
+    check(await opts.evaluate(() => document.querySelector('[data-row="obsFolder"] .lab b').title === 'Vault-Test /'), '设置 → 笔记文件夹 names the folder on hover: Vault-Test /');
     await (await opts.$('[data-group="obs"]')).screenshot({path:path.join(out, '17-obsidian-setting.png')});
     // 更改… opens the same page on its own: 保存路径 「Vault-Test /」, no 「对话」 label.
     await opts.goto(base + 'obsidian.html?setup=1');await opts.setViewport({width:1000, height:520});await sleep(500);
@@ -271,8 +301,8 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     const blank = await browser.newPage();await blank.goto('about:blank');await blank.bringToFront();
     await sw.evaluate(() => chrome.action.openPopup());
     const other = await (await browser.waitForTarget(t => t.url() === base + 'popup.html', {timeout:10000})).asPage();
-    await other.waitForSelector('#hero .xt');
-    check(await other.evaluate(() => document.querySelector('#hero .xt').textContent === '这里没有 ChatGPT 对话' && !!document.getElementById('openChat')), 'the toolbar panel says when the tab is not a ChatGPT chat');
+    await other.waitForSelector('#openChat');
+    check(await other.evaluate(() => document.getElementById('chatTitle').textContent === '这里没有 ChatGPT 对话'), 'the toolbar panel says when the tab is not a ChatGPT chat');
     await other.screenshot({path:path.join(out, '9b-popup-not-chat.png')});
     await other.close().catch(() => {});await blank.close();await page.bringToFront();
     // A chat with 11 pictures, HTML as one file: the file-name line of the sidebar and the info line of
@@ -293,14 +323,14 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await sw.evaluate(() => chrome.storage.local.set({htmlForm:'single'}));
     await sw.evaluate(() => chrome.action.openPopup());
     const bigPopup = await (await browser.waitForTarget(t => t.url() === base + 'popup.html', {timeout:10000})).asPage();
-    await bigPopup.waitForFunction(() => /⚠/.test(document.getElementById('chatMeta')?.textContent || ''), {timeout:20000}).catch(() => {});
-    const popupLine = () => bigPopup.evaluate(() => ({text:document.getElementById('chatMeta').textContent, button:!!document.getElementById('useFolder'), rows:['kindSel', 'export', 'pick'].map(id => Math.round(document.getElementById(id).getBoundingClientRect().top))}));
+    await bigPopup.waitForSelector('#useFolder', {timeout:20000}).catch(() => {});
+    const popupLine = () => bigPopup.evaluate(() => ({text:document.getElementById('useFolder')?.textContent || '', rows:['export', 'pick'].map(id => Math.round(document.getElementById(id).getBoundingClientRect().top))}));
     const bigTop = await popupLine();
-    check(bigTop.text === '⚠ 文件较大，建议改用多文件 →' && bigTop.button, `the toolbar panel's info line becomes the clickable suggestion to use ZIP (${bigTop.text})`);
+    check(bigTop.text === '⚠ 文件较大，建议改用多文件 →', `the line under the toolbar panel's buttons is the clickable suggestion to use ZIP (${bigTop.text})`);
     await bigPopup.screenshot({path:path.join(out, '20-popup-big-html.png'), fullPage:true});
     await bigPopup.click('#useFolder');await sleep(300);
     const zipTop = await popupLine();
-    check(/条消息/.test(zipTop.text) && !zipTop.button && JSON.stringify(zipTop.rows) === JSON.stringify(bigTop.rows), `改用多文件 in the toolbar panel switches to ZIP and its buttons do not move (${bigTop.rows} → ${zipTop.rows})`);
+    check(!zipTop.text && JSON.stringify(zipTop.rows) === JSON.stringify(bigTop.rows), `改用多文件 in the toolbar panel switches to ZIP and its buttons do not move (${bigTop.rows} → ${zipTop.rows})`);
     await bigPopup.close().catch(() => {});await page.goto(`https://chatgpt.com/c/${id}`);await page.waitForSelector('[data-archive-owned="fast-text-dock"]');await sleep(800);
     // Dark ChatGPT page.
     dark = true;await page.goto(`https://chatgpt.com/c/${id}`);await page.waitForSelector('[data-archive-owned="fast-text-dock"]');await sleep(1200);

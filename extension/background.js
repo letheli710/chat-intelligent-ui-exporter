@@ -42,9 +42,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     // The keys Chrome really bound (a page script cannot ask chrome.commands itself).
     if (message.type === 'commands:get') return {commands: (await chrome.commands.getAll()).map(({name, shortcut}) => ({name, shortcut}))};
     // The explanation page behind the ⓘ of 折叠块等特殊标签, 图文卡片用 HTML, HTML 网页的形式,
-    // the links of native demos, what is asked (导出原生演示时), and their pictures (截图, 免滚动截图不限次数).
+    // the links of native demos, and their pictures (截图, 免滚动截图不限次数); since 1.5.0 also 默认导出格式,
+    // the properties and times, 保存到 Obsidian and 侧边栏快捷键.
     if (message.type === 'open:help') {
-      if (!['prose-html', 'html-cards', 'learning-shot', 'html-form', 'learning-link', 'learning-ask'].includes(message.topic)) throw Error(t('bg.noHelp'));
+      if (!['prose-html', 'html-cards', 'learning-shot', 'html-form', 'learning-link', 'learning-ask', 'html-images', 'html-map', 'page-buttons', 'export-kind', 'file-head', 'obs-save', 'shortcut'].includes(message.topic)) throw Error(t('bg.noHelp'));
       return {tab: (await chrome.tabs.create({url: chrome.runtime.getURL(`help.html#${message.topic}`)})).id};
     }
     // 保存到 Obsidian: the relay tab (obsidian.html) opens in the background beside this one and pulls
@@ -57,6 +58,17 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     // 笔记文件夹 → 更改…: the same page, in front, without a job.
     if (message.type === 'obsidian:setup')
       return {id: (await chrome.tabs.create({url: chrome.runtime.getURL('obsidian.html?setup=1'), index: sender.tab.index + 1, openerTabId: sender.tab.id})).id};
+    // An HTML export with formulas: Temml (which reads TeX and writes MathML) is put into the tab
+    // only now, so a page that never exports a formula does not carry it.
+    if (message.type === 'archive:diagram') {
+      // The same for Mermaid (the tiny build): only when an HTML export has a diagram to draw.
+      await chrome.scripting.executeScript({target: {tabId: sender.tab.id}, files: ['mermaid.tiny.js']});
+      return {ok: true};
+    }
+    if (message.type === 'archive:math') {
+      await chrome.scripting.executeScript({target: {tabId: sender.tab.id}, files: ['temml.min.js', 'temml-assets.js']});
+      return {ok: true};
+    }
     throw Error(t('bg.unknown'));
   })().then(result => reply(result), error => reply({error: error.message}));
   return true;

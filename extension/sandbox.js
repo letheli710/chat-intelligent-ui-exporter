@@ -28,16 +28,23 @@
       const started = performance.now(), render = root.ChatExportDilRender, tree = render.evaluate(request.dil, execute), evaluated = performance.now();
       await fonts(doc);
       const fontsDone = performance.now();
+      // shown: for each picture of the cards, the boxes it is shown in ([width, height, object-fit], in CSS px at the
+      // 720px the cards are laid out at). The export sizes its copy of the picture from them (1.3.79).
+      const sources = new Map(Object.entries(request.dil?.images || {}).filter(([, data]) => typeof data === 'string').map(([url, data]) => [data, url])), shown = {};
       const segments = await Promise.all(render.segments(tree).map(async segment => {
         if (segment.kind !== 'card') return segment;
-        try {return {...segment, ...await render.snapshotPng(render.withImages(segment.tree, request.dil?.images), doc, {waitFonts:false})};}
+        try {
+          const {boxes, ...drawn} = await render.snapshotPng(render.withImages(segment.tree, request.dil?.images), doc, {waitFonts:false, sources});
+          for (const [url, ...box] of boxes || []) (shown[url] ||= []).push(box);
+          return {...segment, ...drawn};
+        }
         catch (e) {return {...segment, error:String(e?.message || e)};}
       }));
       const cards = segments.filter(s => s.kind === 'card');
       // Text shown only in other states; a failure here never costs the cards.
       let variants = [];
       if (cards.length) try {variants = render.stateVariants(request.dil, execute);} catch {}
-      return {segments, variants, timings:{evaluateMs:ms(evaluated - started), fontsMs:ms(fontsDone - evaluated), cardsMs:ms(performance.now() - fontsDone), cards:cards.length, layoutMs:cards.reduce((t, s) => t + (s.layoutMs || 0), 0), rasterMs:cards.reduce((t, s) => t + (s.rasterMs || 0), 0), decodeMs:cards.reduce((t, s) => t + (s.decodeMs || 0), 0), drawMs:cards.reduce((t, s) => t + (s.drawMs || 0), 0), encodeMs:cards.reduce((t, s) => t + (s.encodeMs || 0), 0), totalMs:ms(performance.now() - started)}};
+      return {segments, variants, shown, timings:{evaluateMs:ms(evaluated - started), fontsMs:ms(fontsDone - evaluated), cardsMs:ms(performance.now() - fontsDone), cards:cards.length, layoutMs:cards.reduce((t, s) => t + (s.layoutMs || 0), 0), rasterMs:cards.reduce((t, s) => t + (s.rasterMs || 0), 0), decodeMs:cards.reduce((t, s) => t + (s.decodeMs || 0), 0), drawMs:cards.reduce((t, s) => t + (s.drawMs || 0), 0), encodeMs:cards.reduce((t, s) => t + (s.encodeMs || 0), 0), totalMs:ms(performance.now() - started)}};
     } catch (e) {return {error:String(e?.message || e)};}
   }
   root.ChatExportDilSandbox = {handle, snapshot, warmup, execute};

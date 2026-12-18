@@ -133,8 +133,9 @@ test('export: a picture not copied is a placeholder with only the animation\'s n
   const name = await runExport(vizChat(), {link:'none', storage:{'chatExport.learningMiss':'"name"'}});
   assert.ok(![...name.files.keys()].some(n => n.endsWith('.svg')));assert.doesNotMatch(name.md, /!\[ChatGPT 原生演示/);
   assert.equal(name.warnings.filter(w => /没存到图/.test(w)).length, 3);
+  // 图片 → 显示占位图 (learningShot 'off'): the placeholder, then the name and link, and nothing looked for (1.4.2).
   const off = await runExport(vizChat(), {link:'none', visible:true, storage:{'chatExport.learningShot':'"off"'}});
-  assert.ok(![...off.files.keys()].some(n => /^assets\/learning-/.test(n)));assert.doesNotMatch(off.md, /!\[ChatGPT 原生演示/);
+  assert.ok([...off.files.keys()].filter(n => /^assets\/learning-/.test(n)).every(n => n.endsWith('.svg')));assert.match(off.md, /!\[ChatGPT 原生演示：Ohms Law\]\(assets\/learning-[^)]+\.svg\)/);
   assert.equal(off.warnings.filter(w => /没存到图/.test(w)).length, 0);
   assert.match(off.md, /^🎞 ChatGPT 原生演示：Ohms Law$/m);
 });
@@ -400,9 +401,10 @@ test('nobody answers: the card counts 8 seconds once the pictures are searched f
 });
 test('没人回答时 一直等: the card has no countdown', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs');
-  let bar = null;
-  const answer = async card => {bar = card.querySelector('.cnt');card.querySelector('[data-a="no"]').click();};
-  await runExport(vizChat(), {link:'share', ask:true, answer, storage:{'chatExport.learningWait':'"never"'}});
+  let bar = null, look = '';
+  const answer = async card => {bar = card.querySelector('.cnt');look = card.className;card.querySelector('[data-a="no"]').click();};
+  await runExport(vizChat(), {link:'share', ask:true, answer, storage:{'chatExport.learningWait':'"never"', 'chatExport.themeColor':'"classic"'}});
+  assert.match(look, /\bcx\b.*\bclassic\b/, 'the card takes the 主题色 too');
   assert.equal(bar, null);
 });
 test('导出原生演示时 每次先问 asks whatever the link: 不生成 keeps the link setting (none stays none), 生成链接 makes shared links; 记住选择 keeps the answer and stops asking', async () => {
@@ -482,10 +484,26 @@ test('animations not on the page are copied from the hidden iframe of the same c
   assert.equal(seen.store.chatExportFrameShots.length, 1);
   assert.deepEqual(r.warnings.filter(x => /原生演示/.test(x)), []);assert.deepEqual(r.errors, []);
 });
-test('the limit: five uses in ten minutes, over all tabs; a sixth export opens no iframe, and uses older than ten minutes do not count', async () => {
+// 1.3.63: the iframe is 3000 px tall, so ChatGPT draws only the turns near its screen; it is scrolled to each message wanted.
+test('the hidden iframe stays small and is scrolled to a message whose turn is not in it: all three pictures', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), seen = {};let wheels = [];
+  const turn = (k, id, kinds) => '<div data-turn-key="' + k + '" data-chatgpt-search-message-ids="' + id + '"><div data-dil-message-id="' + id + '">' + kinds.map(x => '<div data-learning-block="true" data-conversation-learning-type="' + x + '"></div>').join('') + '</div></div>';
+  // ChatGPT in the iframe: only the last turn is there; scrolled up, only the first.
+  const setup = w => {frameSetup([], seen, {}, '<div id="box" style="overflow-y:auto">' + turn('t2', 'm2', ['OHMS_LAW']) + '</div>')(w);
+    const iv = setInterval(() => {const d = w.document?.querySelector('iframe[data-archive-owned="fast-text-frame"]')?.contentDocument, box = d?.getElementById('box');if (!box) return;clearInterval(iv);
+      Object.defineProperty(box, 'scrollHeight', {get:() => 9000});Object.defineProperty(box, 'clientHeight', {get:() => 3000});box.scrollBy = () => {};
+      box.addEventListener('wheel', e => {wheels.push(Math.sign(e.deltaY));if (e.deltaY >= 0) return;box.innerHTML = turn('t1', 'm1', ['CHEMIOSMOSIS', 'HOOKES_LAW']);
+        for (const b of d.querySelectorAll('[data-learning-block]')) b.getBoundingClientRect = () => ({width:600, height:200, top:0, bottom:200, left:0, right:600});});}, 10);
+    setTimeout(() => clearInterval(iv), 5000);};
+  const r = await runExport(vizChat(), {link:'none', visible:true, setup});
+  assert.match(seen.style, /height:\s*3000px/);assert.deepEqual(wheels, [-1], 'one step up, to the first message');
+  assert.deepEqual([...r.files.keys()].filter(n => /learning-.*\.png$/.test(n)).sort(), ['assets/learning-m1-1.png', 'assets/learning-m1-2.png', 'assets/learning-m2-1.png']);
+  assert.deepEqual(r.warnings.filter(x => /原生演示/.test(x)), []);assert.deepEqual(r.errors, []);
+});
+test('the limit: eight uses in ten minutes, over all tabs; a ninth export opens no iframe, and uses older than ten minutes do not count', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs'), now = Date.now();
-  const full = {}, r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([1, 2, 3, 4, 5].map(i => now - i * 60000), full)});
-  assert.equal(full.frames, 0);assert.equal(full.store.chatExportFrameShots.length, 5, 'nothing counted');
+  const full = {}, r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([1, 2, 3, 4, 5, 6, 7, 8].map(i => now - i * 60000), full)});
+  assert.equal(full.frames, 0);assert.equal(full.store.chatExportFrameShots.length, 8, 'nothing counted');
   assert.equal([...r.files.keys()].filter(n => /learning-.*\.png$/.test(n)).length, 0);assert.equal([...r.files.keys()].filter(n => /learning-.*\.svg$/.test(n)).length, 3, 'placeholders, as before');
   const old = {}, again = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([1, 2, 3, 4, 5].map(i => now - 11 * 60000 - i), old)});
   assert.equal(old.frames, 1);assert.equal(old.store.chatExportFrameShots.length, 1, 'the old ones are dropped');
@@ -514,10 +532,10 @@ test('a hidden copy of the messages in the iframe is not counted: with the first
   assert.deepEqual([...r.files.keys()].filter(n => /learning-.*\.(png|svg)$/.test(n)).sort(), ['assets/learning-m1-1.png', 'assets/learning-m1-2.png', 'assets/learning-m2-1.png']);
   assert.deepEqual(r.warnings.filter(x => /原生演示/.test(x)), []);
 });
-test('免滚动截图不限次数 on: the iframe is used although five uses are counted, and nothing more is counted', async () => {
+test('免滚动截图不限次数 on: the iframe is used although eight uses are counted, and nothing more is counted', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs'), now = Date.now(), seen = {};
-  const r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([1, 2, 3, 4, 5].map(i => now - i * 60000), seen, {frameNoLimit:true})});
-  assert.equal(seen.frames, 1);assert.equal(seen.store.chatExportFrameShots.length, 5);
+  const r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([1, 2, 3, 4, 5, 6, 7, 8].map(i => now - i * 60000), seen, {frameNoLimit:true})});
+  assert.equal(seen.frames, 1);assert.equal(seen.store.chatExportFrameShots.length, 8);
   assert.equal([...r.files.keys()].filter(n => /learning-.*\.png$/.test(n)).length, 3);
 });
 // The reader goes to another box, and the iframe takes the keyboard before the next look (every
@@ -577,13 +595,13 @@ for (const [how, first] of [['still a preview', 'data-learning-block-pending="tr
   });
 }
 // 1.3.13: the ten minutes start at the first use: once they are over, the later uses do not count either.
-test('the limit starts at the first use: five uses with the first ten minutes old are all back, and the new use is the only one counted', async () => {
+test('the limit starts at the first use: eight uses with the first ten minutes old are all back, and the new use is the only one counted', async () => {
   const {runExport} = require('../scripts/edge-harness.cjs'), now = Date.now(), seen = {};
-  const r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([now - 10 * 60000 - 500, now - 60000, now - 50000, now - 40000, now - 30000], seen)});
+  const r = await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([now - 10 * 60000 - 500, now - 60000, now - 50000, now - 40000, now - 30000, now - 20000, now - 10000, now - 5000], seen)});
   assert.equal(seen.frames, 1);assert.equal(seen.store.chatExportFrameShots.length, 1);
   assert.equal([...r.files.keys()].filter(n => /learning-.*\.png$/.test(n)).length, 3);
-  const full = {};await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([now - 9 * 60000, now - 60000, now - 50000, now - 40000, now - 30000], full)});
-  assert.equal(full.frames, 0, 'within the ten minutes of the first use the five are used up');
+  const full = {};await runExport(vizChat(), {link:'none', visible:true, setup:frameSetup([now - 9 * 60000, now - 60000, now - 50000, now - 40000, now - 30000, now - 20000, now - 10000, now - 5000], full)});
+  assert.equal(full.frames, 0, 'within the ten minutes of the first use the eight are used up');
 });
 // 1.3.14. The kind of the first one comes after it is first seen (a preview without a kind), and its
 // picture then fails: it is still the first place of its kind.
@@ -600,4 +618,119 @@ test('in the iframe, the first of two animations gets its kind after it is first
   const pictures = [...r.md.matchAll(/\]\((assets\/learning-[^)]+)\)/g)].map(x => x[1]);
   assert.equal(pictures.length, 2);assert.match(pictures[0], /\.svg$/, 'the first place has no picture');assert.match(pictures[1], /\.png$/, 'the second place has its own picture');
   assert.ok(r.md.indexOf('第一段') < r.md.indexOf(pictures[0]) && r.md.indexOf(pictures[0]) < r.md.indexOf('第二段') && r.md.indexOf('第二段') < r.md.indexOf(pictures[1]));
+});
+
+// ChatGPT's own widgets (scores, a stock chart, a clock…): the server fills them in and only the page draws them.
+const widgetDil = (body, results) => ({code:`DIL.render(__dil.jsx(()=>${body}))`, constants:{}, appData:{opGenui:{componentResults:results}}, requiredComponents:['NbaScores', 'CurrencyConverterWidgetWithSource', 'Cite'], clientDefinedWidgets:{}, contentReferences:[]});
+const SCORES = '__dil.jsx(__dil.Fragment,null,__dil.jsx("title",null,"昨晚的比分"),__dil.jsx(NbaScores,{"__resolutionId":"r-1","game_ids":["a"]}),__dil.jsx("text",null,"八场都打完了。"))';
+test('a widget the server filled in keeps its place as a picture marker named after it; one that failed, or with no result, leaves nothing', () => {
+  const ok = {'r-1':{status:'resolved', componentName:'NbaScores', state:{rows:[]}}};
+  const tree = render.evaluate(widgetDil(SCORES, ok), exec), parts = render.segments(tree);
+  assert.deepEqual(parts.map(s => s.kind), ['md'], 'the answer stays text');
+  assert.deepEqual(parts[0].tree.children.map(n => n.type), ['title', 'native-widget', 'text']);
+  assert.equal(md(tree), '### 昨晚的比分\n\n![ChatGPT 组件：Nba Scores](learning:wr-1)\n\n八场都打完了。');
+  assert.deepEqual(render.unknownComponents(tree), []);
+  for (const results of [{}, {'r-1':{status:'failed', componentName:'NbaScores'}}, {'r-1':{status:'resolved', componentName:'StockChart', state:{}}}]) assert.equal(md(render.evaluate(widgetDil(SCORES, results), exec)), '### 昨晚的比分\n\n八场都打完了。');
+  const long = render.evaluate(widgetDil('__dil.jsx(CurrencyConverterWidgetWithSource,{"__resolutionId":"r2","amount":100})', {r2:{status:'resolved', componentName:'CurrencyConverterWidgetWithSource', state:{}}}), exec);
+  assert.equal(md(long), '![ChatGPT 组件：Currency Converter](learning:wr2)');
+  // Inside a card it is not copied from the page: the card says its name.
+  const inCard = render.evaluate(widgetDil('__dil.jsx("card",null,__dil.jsx("text",null,"今晚"),__dil.jsx(NbaScores,{"__resolutionId":"r-1"}))', ok), exec);
+  assert.match(render.toHtml(inCard, {live:true}), /<p class="caption">ChatGPT 组件：Nba Scores<\/p>/);
+});
+const widgetChat = () => ({conversation_id:'c1', title:'比分', current_node:'m1', mapping:{
+  q:{parent:null, children:['m1'], message:{id:'q', author:{role:'user'}, recipient:'all', content:{content_type:'text', parts:['昨晚的比分']}, metadata:{}}},
+  m1:{parent:'q', children:[], message:{id:'m1', author:{role:'assistant'}, recipient:'all', content:{content_type:'text', parts:['<NbaScores/>']}, metadata:{content_references:[], model_dil_v2:widgetDil(SCORES, {'r-1':{status:'resolved', componentName:'NbaScores', state:{rows:[]}}})}}}}});
+// The answer on the page: its parts in order, one element each; the widget is the second of three.
+const widgetPage = parts => w => {
+  w.HTMLImageElement.prototype.decode = async () => {};
+  const turn = w.document.createElement('div');turn.setAttribute('data-turn-key', 't1');turn.setAttribute('data-chatgpt-search-message-ids', 'm1');
+  turn.innerHTML = `<div data-dil-message-id="m1">${parts}</div>`;w.document.body.append(turn);
+  for (const el of turn.querySelectorAll('*')) el.getBoundingClientRect = () => ({width:768, height:275, top:0, bottom:275, left:0, right:768});
+};
+test('export: a widget standing in the answer is copied from the page, found by its place among the answer\'s parts; the picture is a WebP', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  const made = [];
+  const setup = parts => w => {widgetPage(parts)(w);const Canvas = w.OffscreenCanvas;w.OffscreenCanvas = class extends Canvas {async convertToBlob(o) {made.push(o?.type);return new w.Blob(['x'], {type:o?.type || 'image/png'});}};};
+  const r = await runExport(widgetChat(), {link:'none', visible:true, setup:setup('<h2>昨晚的比分</h2><div data-d-component="card"><button><span>Grizzlies • 97</span></button></div><p>八场都打完了。</p>')});
+  assert.deepEqual([...r.files.keys()].filter(n => /^assets\/learning-/.test(n)), ['assets/learning-m1-1.webp']);assert.deepEqual(made, ['image/webp']);
+  assert.match(r.md, /## 昨晚的比分\n\n!\[ChatGPT 组件：Nba Scores\]\(assets\/learning-m1-1\.webp\)\n\n八场都打完了。/);
+  assert.deepEqual(r.warnings.filter(x => /没存到图/.test(x)), []);assert.deepEqual(r.errors, []);
+  // The page has one part more than the tree (ChatGPT changed something): nothing is guessed, it is a placeholder.
+  made.length = 0;
+  const off = await runExport(widgetChat(), {link:'none', visible:true, setup:setup('<h2>昨晚的比分</h2><div>新东西</div><div data-d-component="card"></div><p>八场都打完了。</p>')});
+  assert.deepEqual(made, []);assert.deepEqual([...off.files.keys()].filter(n => /^assets\/learning-/.test(n)), ['assets/learning-m1-1.svg']);
+  assert.match(String(await off.files.get('assets/learning-m1-1.svg').text?.() ?? off.files.get('assets/learning-m1-1.svg')), />ChatGPT 组件：Nba Scores</);
+  assert.equal(off.warnings.filter(x => /没存到图/.test(x)).length, 1);
+  // Nothing in it a picture can show (a video from another site): a placeholder, not a blank picture.
+  const blank = await runExport(widgetChat(), {link:'none', visible:true, setup:setup('<h2>昨晚的比分</h2><div><iframe></iframe></div><p>八场都打完了。</p>')});
+  assert.deepEqual(made, []);assert.deepEqual([...blank.files.keys()].filter(n => /^assets\/learning-/.test(n)), ['assets/learning-m1-1.svg']);
+  // A widget the page itself shows blank (a converter whose fields are empty): nothing stands there, nothing is said.
+  const empty = await runExport(widgetChat(), {link:'none', visible:true, setup:setup('<h2>昨晚的比分</h2><div data-d-component="card"><label><span></span><input type="text" value=""></label></div><p>八场都打完了。</p>')});
+  assert.deepEqual(made, []);assert.ok(![...empty.files.keys()].some(n => /^assets\/learning-/.test(n)));assert.equal(empty.md.includes('ChatGPT 组件'), false);assert.equal(empty.warnings.filter(x => /没存到图/.test(x)).length, 0);
+  assert.match(empty.md, /昨晚的比分[\s\S]*八场都打完了。/);
+  // The progress line names what is looked for: widgets only here, so not "native demos" (1.3.35).
+  {const fs = require('node:fs'), src = fs.readFileSync('extension/fast-content.js', 'utf8'), zh = fs.readFileSync('extension/locales/zh_CN.js', 'utf8');
+    assert.match(src, /shotWhat=!widgets\?SHOT_TEXT\[0\]:widgets<all\?SHOT_TEXT\[2\]:SHOT_TEXT\[1\];/);
+    assert.match(zh, /'side\.skip\.title\.widget': '正在找 ChatGPT 组件 \{0\}\/\{1\}'/);assert.match(zh, /'side\.skip\.title\.both': '正在找原生演示和 ChatGPT 组件 \{0\}\/\{1\}'/);}
+  // 图片 → 显示占位图: nothing is looked for; the widget gets the placeholder with its name, and nothing is said (1.4.2).
+  const none = await runExport(widgetChat(), {link:'none', visible:true, setup:setup('<h2>昨晚的比分</h2><div data-d-component="card"></div><p>八场都打完了。</p>'), storage:{'chatExport.learningShot':'"off"'}});
+  const kept = [...none.files.keys()].filter(n => /^assets\/learning-/.test(n));
+  assert.equal(kept.length, 1);assert.match(kept[0], /\.svg$/);assert.match(none.md, /!\[ChatGPT 组件：[^\]]+\]\(assets\/learning-[^)]+\.svg\)/);
+  assert.equal(none.warnings.filter(x => /没存到图/.test(x)).length, 0);
+});
+
+test('widgets on the screen wait for their drawings at the same time, not one after another', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  const ids = ['m1', 'm2', 'm3'], chat = widgetChat(), one = chat.mapping.m1;
+  chat.mapping.m1 = {...one, children:['m2']};
+  chat.mapping.m2 = {parent:'m1', children:['m3'], message:{...one.message, id:'m2'}};
+  chat.mapping.m3 = {parent:'m2', children:[], message:{...one.message, id:'m3'}};chat.current_node = 'm3';
+  const firstLook = new Map();
+  const setup = w => {w.HTMLImageElement.prototype.decode = async () => {};
+    for (const id of ids) {const turn = w.document.createElement('div');turn.setAttribute('data-turn-key', 't-' + id);turn.setAttribute('data-chatgpt-search-message-ids', id);
+      turn.innerHTML = `<div data-dil-message-id="${id}"><h2>昨晚的比分</h2><div data-d-component="card"><button><span>Grizzlies • 97</span></button><svg width="10" height="10"><path d="M0 0L5 5"/></svg></div><p>八场都打完了。</p></div>`;w.document.body.append(turn);
+      for (const el of turn.querySelectorAll('*')) el.getBoundingClientRect = () => ({width:768, height:275, top:0, bottom:275, left:0, right:768});
+      const svg = turn.querySelector('svg'), html = svg.outerHTML;
+      Object.defineProperty(svg, 'outerHTML', {get() {if (!firstLook.has(id)) firstLook.set(id, performance.now());return html;}});}};
+  const r = await runExport(chat, {link:'none', visible:true, setup});
+  assert.deepEqual(r.errors, []);assert.equal(firstLook.size, 3);
+  const at = [...firstLook.values()];
+  // One after another, each widget's drawing is first looked at a quarter of a second after the one before.
+  assert.ok(Math.max(...at) - Math.min(...at) < 200, `first looks ${at.map(t => Math.round(t - at[0])).join(', ')} ms apart`);
+});
+
+test('a widget ChatGPT puts in a new element while it is being copied: the old element is not copied, the new one is', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  const copied = [];
+  const inner = '<button><img src="https://example.com/badge.png" width="20" height="20"><span>Grizzlies • 97</span></button>';
+  const setup = w => {widgetPage('<h2>昨晚的比分</h2><div data-d-component="card">' + inner + '</div><p>八场都打完了。</p>')(w);
+    const Canvas = w.OffscreenCanvas;w.OffscreenCanvas = class extends Canvas {async convertToBlob(o) {return new w.Blob(['x'], {type:o?.type || 'image/png'});}};
+    Object.defineProperty(w.HTMLImageElement.prototype, 'complete', {get: () => true});
+    const box = {width:768, height:275, top:0, bottom:275, left:0, right:768}, none = {width:0, height:0, top:0, bottom:0, left:0, right:0};
+    const old = w.document.querySelector('[data-d-component]');let swapped = false;
+    const watch = (el, name) => {const clone = el.cloneNode.bind(el);el.cloneNode = deep => {copied.push(name);return clone(deep);};
+      for (const x of [el, ...el.querySelectorAll('*')]) x.getBoundingClientRect = () => x.isConnected ? box : none;};
+    watch(old, 'old');
+    // Its picture is fetched before it is copied; the element is replaced during that.
+    Object.defineProperty(old.querySelector('img'), 'currentSrc', {get() {if (!swapped) {swapped = true;const fresh = w.document.createElement('div');fresh.setAttribute('data-d-component', 'card');
+      fresh.innerHTML = inner;old.replaceWith(fresh);watch(fresh, 'new');}return 'https://example.com/badge.png';}});};
+  const r = await runExport(widgetChat(), {link:'none', visible:true, setup});
+  assert.deepEqual(r.errors, []);
+  assert.equal(copied.includes('old'), false, 'the element that left the page was copied');
+  assert.deepEqual(copied, ['new']);
+  assert.deepEqual([...r.files.keys()].filter(n => n.startsWith('assets/learning-')), ['assets/learning-m1-1.webp']);
+});
+
+// 1.3.68: a video from another site is never kept (neither a copy nor a picture can show it). When it is
+// not on the page it is not looked for: the hidden iframe was opened and waited 5 s for it.
+test('a video widget that is not on the page: the placeholder at once, no hidden iframe; another widget is still looked for there', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs');
+  const chat = (name, body) => {const c = widgetChat();c.mapping.m1.message.metadata.model_dil_v2 = {...widgetDil(body, {'r-9':{status:'resolved', componentName:name, state:{url:'https://www.youtube.com/watch?v=x'}}}), requiredComponents:[name]};return c;};
+  const body = name => `__dil.jsx(__dil.Fragment,null,__dil.jsx("title",null,"预告片"),__dil.jsx(${name},{"__resolutionId":"r-9"}),__dil.jsx("text",null,"两分钟。"))`;
+  const seen = {}, r = await runExport(chat('AsyncVideo', body('AsyncVideo')), {link:'none', visible:true, setup:frameSetup([], seen)});
+  assert.equal(seen.frames, 0, 'no iframe for the video');
+  assert.deepEqual([...r.files.keys()].filter(n => /^assets\/learning-/.test(n)), ['assets/learning-m1-1.svg']);
+  assert.match(r.md, /!\[ChatGPT 组件：Async Video\]\(assets\/learning-m1-1\.svg\)/);assert.deepEqual(r.errors, []);
+  const other = {};await runExport(chat('NbaScores', body('NbaScores')), {link:'none', visible:true, setup:frameSetup([], other, {}, '<div></div>')});
+  assert.equal(other.frames, 1, 'a widget that can be kept is looked for in the iframe');
 });

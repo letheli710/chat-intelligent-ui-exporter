@@ -161,7 +161,8 @@ test('panel: a picture-list card becomes a table of thumbnails and text; every f
   for(const c of cases){
     const dom=new JSDOM('<div></div>',{url:'https://chatgpt.com/c/6ad0d397-0000-83e9-a872-c74862120096',runScripts:'outside-only'}),w=dom.window;const files=[];
     w.localStorage.setItem('chatExport.uiFolder','true');w.localStorage.setItem('chatExport.htmlManifest','true');
-    if(c.html)w.localStorage.setItem('chatExportHtmlCards','1');
+    // 图文卡片用 HTML is Obsidian's (1.3.120): saved to Obsidian as a download, read as the ZIP's.
+    w.localStorage.setItem('chatExport.obsSave','"download"');if(c.html)w.localStorage.setItem('chatExportHtmlCards','1');
     if(c.fault)w.chatExportFault=c.fault;
     if(c.fault==='png')w.chatExportFault='table',c.both=true;
     w.fetch=async path=>{if(path.startsWith('https://cdn.example/'))return !c.missing||path.endsWith('a.jpg')?{ok:true,blob:async()=>new w.Blob(['jpeg'],{type:'image/jpeg'})}:{ok:false,status:404};return path==='/api/auth/session'?{ok:true,json:async()=>({accessToken:'t'})}:{ok:true,json:async()=>chat};};
@@ -173,7 +174,8 @@ test('panel: a picture-list card becomes a table of thumbnails and text; every f
     w.JSZip=class{file(name,data){files.push({name,data});}async generateAsync(){return new w.Blob(['zip']);}};
     w.ChatExportDilRender=render;w.eval(fs.readFileSync('extension/fast-text.js','utf8'));w.eval(fs.readFileSync('extension/settings.js','utf8'));w.eval(fs.readFileSync('extension/ui-kit.js','utf8'));w.eval(fs.readFileSync('extension/fast-content.js','utf8'));
     const s=w.document.querySelector('[data-archive-owned]').shadowRoot;await idle(s);
-    (s.getElementById('kind').value='zip',s.getElementById('export').click());await idle(s);
+    (s.getElementById('kind').value='obsidian',s.getElementById('export').click());await idle(s);
+    for(const f of files){const [dir,...rest]=f.name.split('/');f.name=rest.join('/')===`${dir}.md`?'conversation.md':rest.join('/');}
     const md=files.find(f=>f.name==='conversation.md')?.data,manifest=JSON.parse(files.find(f=>f.name==='manifest.json')?.data||'{}');
     assert.ok(md,`${c.name}: the export finished`);
     const [card]=manifest.cards;assert.equal(card.layout,c.layout,c.name);

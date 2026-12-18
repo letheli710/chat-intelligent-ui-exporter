@@ -11,6 +11,11 @@ test('Entity keeps the name in the sentence',()=>{
   const tree=run(`__dil.jsx("text",null,"课程来自 ",__dil.jsx(Entity,{"category":"organization","value":"MIT OCW","__resolutionId":"e1"}),"。")`,{results:{e1:{componentName:'Entity',status:'resolved',state:{value:'MIT OpenCourseWare (OCW)'}}},required:['Entity']});
   assert.equal(md(tree),'课程来自 MIT OpenCourseWare (OCW)。');
 });
+test('Entity: a place with its address opens the map where the card is drawn; in Markdown it stays a name',()=>{
+  const tree=run(`__dil.jsx("title",null,__dil.jsx(Entity,{"value":"Cafe","__resolutionId":"e1"}))`,{results:{e1:{componentName:'Entity',status:'resolved',state:{value:'Hedge Coffee',action_payload:{query:'Hedge Coffee',extraParams:{address:'434 Shotwell St, San Francisco'}}}}},required:['Entity']});
+  assert.equal(md(tree),'### Hedge Coffee');
+  assert.match(render.toHtml(tree,{live:true}),/<a class="link" href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=Hedge%20Coffee%2C%20434%20Shotwell%20St%2C%20San%20Francisco"[^>]*>Hedge Coffee<\/a>/);
+});
 test('AsyncImage and AsyncImageGroup become Markdown images of their resolved content URLs',()=>{
   const results={a:{componentName:'AsyncImage',status:'resolved',state:{images:[{url:'https://ocw.mit.edu/x',content_url:'https://images.openai.com/one',title:'Lecture'}]}},
     g:{componentName:'AsyncImageGroup',status:'resolved',state:{images:[{url:'https://p/1',content_url:'https://images.openai.com/g1'},{url:'https://p/2',content_url:'https://images.openai.com/g2'}]}},
@@ -50,6 +55,72 @@ test('plain-text replies resolve old citation markers into source links',()=>{
   const [m]=api.records([{id:'a',author:{role:'assistant'},content:{content_type:'text',parts:[text]},metadata:{content_references:refs}}]).messages;
   assert.equal(m.md,'没有得到 EA 认可。（[R5Flowstate](https://r5flowstate.org/privacy/?utm_source=chatgpt.com)） 两者不同。（[A](https://a.example/%28x%29)、[B](https://b.example/)）');
 });
+// A group of pictures in a plain answer: its data says which pictures and how they stand; the alt has them one a paragraph.
+const pictureGroup=(n,layout,extra={})=>{
+  const urls=Array.from({length:n},(_,i)=>`https://images.openai.com/p${i+1}?a=(${i+1})`);
+  return {type:'image_group',matched_text:`\uE200image_group\uE202{"layout":"${layout}","n":${n}}\uE201`,layout,aspect_ratio:'1:1',images:urls.map((content_url,i)=>({image_result:{content_url,title:`图 ${i+1} [a|b]`}})),alt:urls.map(u=>`![Image](${u})`).join('\n\n'),...extra};
+};
+const groupMessage=refs=>({id:'a',author:{role:'assistant'},recipient:'all',content:{content_type:'text',parts:[refs.map((r,i)=>`## 第 ${i+1} 组\n\n${r.matched_text}\n\n正文`).join('\n\n')]},metadata:{content_references:refs}});
+const groupMd=r=>api.records([groupMessage([r])]).messages[0].md.replace(/^## 第 1 组\n\n|\n\n正文$/g,'');
+test('a group of pictures in a plain answer stands on one line, by its data',()=>{
+  const pic=(i,w)=>`![图 ${i} a b|${w}](https://images.openai.com/p${i}?a=%28${i}%29)`,row=(n,w)=>Array.from({length:n},(_,i)=>pic(i+1,w)).join(' ');
+  const tidy=s=>s.replace(/ +(?=[\]|(a-z])/g,' ').replace(/ \|/g,'|');
+  assert.equal(tidy(groupMd(pictureGroup(1,'carousel'))),row(1,480));
+  assert.equal(tidy(groupMd(pictureGroup(3,'carousel'))),row(3,250));
+  assert.equal(tidy(groupMd(pictureGroup(4,'bento'))),row(4,200));
+  assert.equal(tidy(groupMd(pictureGroup(2,'bento'))),row(2,250));
+  // a layout or a type name not seen before: a row, no picture lost, with or without the alt
+  assert.equal(tidy(groupMd(pictureGroup(3,'masonry'))),row(3,250));
+  assert.equal(tidy(groupMd(pictureGroup(3,'carousel',{type:'photo_set',alt:undefined}))),row(3,250));
+  // a backtick in two titles would make code of what is between them, and the two pictures one
+  const ticks=pictureGroup(2,'carousel');ticks.images.forEach(i=>{i.image_result.title='a`b';});
+  assert.equal((groupMd(ticks).match(/!\[a b\|250\]/g)||[]).length,2);
+  // no pictures in the data, or an address missing: the alt, as before
+  const plain=pictureGroup(3,'carousel');
+  assert.equal(groupMd({...plain,images:undefined}),plain.alt);
+  assert.equal(groupMd({...plain,images:[...plain.images.slice(0,2),{image_result:{}}]}),plain.alt);
+});
+test('HTML: the groups are a row, one large and two small, or one picture 480 wide, from their addresses',async()=>{
+  const {runExport}=require('../scripts/edge-harness.cjs');
+  const message=groupMessage([pictureGroup(3,'carousel'),pictureGroup(4,'bento'),pictureGroup(1,'carousel')]);
+  const raw={conversation_id:'c',title:'t',current_node:'a',mapping:{r:{id:'r',parent:null,children:['a'],message:null},a:{id:'a',parent:'r',children:[],message}}};
+  const {html,errors}=await runExport(raw,{html:'single'});assert.deepEqual(errors,[]);
+  const row=/<div class="gallery row">(.*?)<\/div>/.exec(html)[1],bento=/<div class="gallery bento">(.*?)<\/div>/.exec(html)[1];
+  assert.equal(row.match(/<img src="https:\/\/images\.openai\.com\//g).length,3);
+  assert.equal(bento.match(/<img src="https:\/\/images\.openai\.com\//g).length,3);
+  assert.match(html,/<summary>\+1<\/summary>/);
+  const one=/<p>(<img [^>]*width="480"[^>]*>)<\/p>/.exec(html);assert.ok(one);assert.doesNotMatch(one[1],/thumb/);
+});
+// A plain answer with one of ChatGPT's widgets: the text has only a marker, the alt is empty, what it shows is in data.
+const widgetMark=n=>`\uE200genui\uE202{"w":${n}}\uE201`;
+const widgetMessage=refs=>({id:'a',author:{role:'assistant'},recipient:'all',content:{content_type:'text',parts:[refs.map((_,i)=>`前 ${i}\n\n${widgetMark(i)}\n\n后 ${i}`).join('\n\n')]},metadata:{content_references:refs.map((r,i)=>({type:'client_defined_widget',matched_text:widgetMark(i),alt:'',refs:[],...r}))}});
+const barChart={category:'visualization',data:{widget_type:'charts_widget_v2',content:{chartType:'bar',layout:'vertical',meta:{title:'多边形数量',description:'部分公开数据',footer:'口径不完全一致。'},xKey:'character',series:[{dataKey:'polygons',label:'面数'}],data:[{character:'Snake',polygons:14000},{character:'Drake',polygons:26584}]}}};
+test('a chart in a plain answer is not lost: its title, numbers and notes are in the text',()=>{
+  const {md}=api.records([widgetMessage([barChart])]).messages[0];
+  assert.equal(md,['前 0','多边形数量','部分公开数据','| character | 面数 |\n| --- | ---: |\n| Snake | 14000 |\n| Drake | 26584 |','口径不完全一致。','后 0'].join('\n\n'));
+});
+test('other widgets in a plain answer: code, a letter, a formula, a map; one not known is named',()=>{
+  const {md,contentReferences}=api.records([widgetMessage([
+    {category:'code_block',data:{widget_type:'code_block',language:'python',content:'print(1)'}},
+    {category:'writing_block',data:{widget_type:'writing_block',variant:'email',subject:'主题',content:'Hi **Bob**'}},
+    {category:'learning_block',data:{content:'a^2'}},
+    {category:'map',data:{points:[{name:'One',address:'1 Main St',latitude:40.7,longitude:-73.8}]}},
+    {category:'app_block',data:{widget_type:'app_block'}},
+    {category:'brand_new',data:{widget_type:'brand_new',title:'新组件'}},
+    {category:'code_block',alt:'替代文字',data:{widget_type:'code_block',content:'x'}}
+  ])]).messages[0];
+  const part=n=>md.slice(md.indexOf(`前 ${n}`)+3,md.indexOf(`后 ${n}`)).trim();
+  assert.equal(part(0),'```python\nprint(1)\n```');assert.equal(part(1),'**主题**\n\nHi **Bob**');assert.equal(part(2),'$$\na^2\n$$');
+  assert.match(part(3),/!\[[^\]]*\]\(map:3\)[\s\S]*\*\*One\*\*[\s\S]*1 Main St/);assert.equal(contentReferences.length,7);
+  assert.equal(part(4),'ChatGPT 组件：app_block');assert.equal(part(5),'ChatGPT 组件：新组件');assert.equal(part(6),'替代文字');
+  assert.doesNotMatch(md,/[\uE000-\uF8FF]/);
+});
+test('the chart of a plain answer is in the HTML, the ZIP and the PDF',async()=>{
+  const {runExport}=require('../scripts/edge-harness.cjs');
+  const raw={conversation_id:'c',title:'t',current_node:'a',mapping:{r:{id:'r',parent:null,children:['a'],message:null},a:{id:'a',parent:'r',children:[],message:widgetMessage([barChart])}}};
+  const page=(await runExport(structuredClone(raw),{html:'single'})).html.replace(/<script[\s\S]*?<\/script>/g,''),zip=(await runExport(structuredClone(raw),{})).md,pdf=(await runExport(structuredClone(raw),{mode:'pdf'})).pdf.md;
+  for(const text of [page,zip,pdf])for(const word of ['多边形数量','Drake','26584','口径不完全一致。'])assert.ok(text.includes(word),word);
+});
 test('search images are fetched through the extension, other hosts through the page',async()=>{
   const seen=[],png=new Uint8Array([0x89,0x50,0x4e,0x47,13,10,26,10]);
   const files=await api.downloadUrls({urls:['https://images.openai.com/a','https://cdn.example/b.png'],fetch:async u=>{seen.push(['page',u]);return {ok:true,headers:{get:()=>'image/png'},blob:async()=>new Blob([png],{type:'image/png'})};},fetchImage:async u=>{seen.push(['ext',u]);return new Blob([png]);},prefix:'assets/ui-m-'});
@@ -69,4 +140,12 @@ test('map widgets become a map picture marker, then a place list with category, 
     '  1 Main St, Queens, NY · [地图](https://www.google.com/maps/search/?api=1&query=40.75,-73.87)',
     '  Live lobster tanks.'].join('\n'));
   assert.deepEqual(render.appBlocks({clientDefinedWidgets:{m1:{refIndex:1}}},refs),[]);
+});
+test('a product page address in card data is not fetched as a picture, and a web page that comes back is not kept',async()=>{
+  const page='https://shop.example/products/x?utm_source=chatgpt.com';
+  const dil={constants:{hero:{imageUrl:'https://cdn.example/hero.png'},cover:{url:'https://cdn.example/cover.jpg'},buy:{productUrl:page,page_url:page,link:{url:page}}},
+    appData:{opGenui:{linkMetadataByUrl:{[page]:{linkType:'PRODUCT_OFFER',productUrl:page,imageUrl:'https://cdn.example/never.png'}},entityActions:{ready:true}}}};
+  assert.deepEqual(api.dilImageUrls(dil).sort(),['https://cdn.example/cover.jpg','https://cdn.example/hero.png']);
+  const files=await api.downloadUrls({urls:[page,'https://cdn.example/hero.png'],fetch:async u=>({ok:true,headers:{get:()=>u===page?'text/html; charset=utf-8':'image/png'},blob:async()=>new Blob(['x'],{type:u===page?'text/html':'image/png'})})});
+  assert.equal(files[0].error,'not an image');assert.equal(files[0].blob,undefined);assert.ok(files[1].blob);
 });

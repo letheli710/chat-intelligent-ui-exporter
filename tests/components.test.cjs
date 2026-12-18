@@ -44,7 +44,7 @@ test('card HTML is well-formed and draws each component kind',()=>{
   assert.match(sim,/<div class="slider"><div class="slider-thumb" style="left:calc\(2px \+ \(100% - 24px\) \* 0\.3333\)">/);assert.match(sim,/<span class="icon icon-xs"><svg [^>]*><path d="M3 12a9 9 0 1 0 9-9 9\.75 9\.75 0 0 0-6\.74 2\.74L3 8"\/><path d="M3 3v5h5"\/><\/svg><\/span>/);assert.match(sim,/btn-outline/);
   assert.equal((quiz.match(/class="rb"/g)||[]).length,9);
   const [chart,grid]=html['59cd99a4'];
-  assert.equal((chart.match(/<rect [^>]*rx="2" fill="#3a83f7"/g)||[]).length,8);assert.match(chart,/<span class="select"><span>第7天<\/span>/);
+  assert.equal((chart.match(/<rect [^>]*rx="2" fill="#6bc67f"/g)||[]).length,7);assert.match(chart,/<span class="select"><span>第7天<\/span>/);
   assert.match(grid,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   const [flow]=html['9a3073ce'];
   assert.match(flow,/<svg viewBox="0 0 350 440" width="100%" xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);assert.match(flow,/<marker id="r03arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">/);
@@ -55,7 +55,7 @@ test('client-defined widgets: code blocks become fenced Markdown, visualizations
   assert.match(md,/^```python\nfrom dataclasses import dataclass\n\n@dataclass\nclass SolarConfig:/m);
   assert.match(md,/^```text\nDay 1: battery=1\.12 kWh, unserved=0\.00 kWh, curtailed=0\.00 kWh\n/m);assert.match(md,/^```json\n\{\n  "project": "Campus Solar Learning Corner",/m);
   const card=cards('7fe02b34')[1];assert.match(render.toMarkdown(card.tree),/不同日照情景下的每日发电量\n\n概率分别为20%、50%、30%。\n\n\| hours \| 发电量 \|\n\| --- \| ---: \|\n\| 2 h · 20% \| 640 Wh \|/);
-  assert.equal((render.toHtml(card.tree).match(/<rect [^>]*rx="2" fill="#3a83f7"/g)||[]).length,4);
+  assert.equal((render.toHtml(card.tree).match(/<rect [^>]*rx="2" fill="#6bc67f"/g)||[]).length,3);
   assert.match(render.toHtml({type:'code-block',props:{value:'\na < b\n'},children:[]}),/^<pre class="codeblk"><code>a &lt; b<\/code><\/pre>$/);
 });
 test('a checkbox inside a list item is a task-list item',()=>{
@@ -90,4 +90,55 @@ test('panel end to end: ZIP Markdown keeps widget code blocks and draws the widg
   assert.doesNotMatch(md,/嵌入应用/);assert.match(md,/^```python\nfrom dataclasses import dataclass/m);assert.match(md,/^```text\nDay 1: battery=1\.12 kWh/m);
   assert.match(md,/> 不同日照情景下的每日发电量\n>\n> 概率分别为20%、50%、30%。\n>\n> \| hours \| 发电量 \|/);
   dom.window.close();
+});
+
+// Read from the ChatGPT page (Dec 2026): the largest title, the round checkbox, the card's padding, and a chart with
+// no frame, ChatGPT's series colours, faint dashed lines across and the key under it.
+test('cards as ChatGPT draws them: 48px title, round checkbox, a chart without a frame and its key below',()=>{
+  const css=render.CARD_CSS||render.css||'';const page=render.toHtml({type:'card',props:{},children:[{type:'title',props:{size:'3xl'},children:['¥134,750']},{type:'checkbox',props:{checked:false},children:['a']}]});
+  assert.match(page,/class="[^"]*ts-3xl/);assert.match(page,/<span class="cb-box"><\/span>/);
+  const src=fs.readFileSync('extension/dil-render.js','utf8');
+  assert.match(src,/\.ts-3xl\{font-size:48px;line-height:48px\}/);assert.match(src,/\.cb-box\{flex:none;width:20px;height:20px;box-sizing:border-box;border:1px solid #cdcdcd;border-radius:50%/);assert.match(src,/\.card\{[^}]*padding:16px/);
+  // The range a chart names is its axis (a rate drawn from 0 was a flat line), with the series' sign; its table keeps every digit.
+  const rate=render.toHtml({type:'chart',props:{data:[{d:'Nov 2',r:.8935},{d:'Dec 2',r:.9213}],series:[{dataKey:'r',label:'EUR per USD',valuePrefix:'€'}],xAxis:{dataKey:'d'},showDots:true,yMin:.885,yMax:.925},children:[]},{live:true});
+  assert.deepEqual([...rate.matchAll(/text-anchor="end">(€[^<]+)</g)].map(m=>m[1]),['€0.885','€0.895','€0.905','€0.915','€0.925']);assert.match(rate,/<td>Nov 2<\/td><td>€0\.8935<\/td>/);
+  assert.match(rate,/<polyline points="[\d.]+,(3[0-9]{2}|2[89][0-9])\.[0-9] [\d.]+,[1-9]?[0-9]\.[0-9]"/);
+  // Under the pointer: each place has its values in the drawing, hidden until .hv:hover (2026-12-04).
+  assert.equal((rate.match(/<g class="hv">/g)||[]).length,2);assert.ok(rate.includes('<g class="tip" display="none" pointer-events="none">'));
+  assert.ok(rate.includes('font-weight="600">Nov 2</text>')&&rate.includes('>EUR per USD: €0.8935</text>'));assert.ok(css.includes('.hv:hover>.tip{display:inline}'));
+  const chart=render.toHtml({type:'chart',props:{data:[{n:'100',a:1,b:2},{n:'300',a:3,b:5}],series:[{dataKey:'a',label:'Quick'},{dataKey:'b',label:'Merge'}],xAxis:{dataKey:'n'},showDots:true},children:[]});
+  assert.match(chart,/viewBox="0 0 752 400"/);assert.match(chart,/<polyline [^>]*stroke="#6bc67f"/);assert.match(chart,/<polyline [^>]*stroke="#ef8b57"/);assert.match(chart,/stroke-dasharray="3 3"/);
+  assert.match(chart,/<circle [^>]*r="4" fill="#6bc67f" stroke="#f3f3f3"/);assert.match(chart,/text-anchor="start">100</);assert.match(chart,/text-anchor="end">300</);
+  assert.match(chart,/<\/svg><div class="chart-key"><span><i style="background:#6bc67f"><\/i>Quick<\/span><span><i style="background:#ef8b57"><\/i>Merge<\/span><\/div>$/);
+  assert.equal(xml(chart).getElementsByTagName('parsererror').length,0);
+  // A series given a colour keeps it; one unnamed series has no key.
+  assert.match(render.toHtml({type:'chart',props:{data:[{n:'a',v:1}],series:[{dataKey:'v',color:'#123456'}],xAxis:'n'},children:[]}),/rx="2" fill="#123456"\/><g class="hv">.*<\/g><\/g><\/svg>$/);
+  // The chart ChatGPT draws from the answer's own data (PRO-01) stands without a frame.
+  const viz=cards('7fe02b34')[1].tree;assert.equal(viz.type,'box');assert.equal(viz.props.border,undefined);assert.equal(viz.props.padding,undefined);
+});
+
+// In a column of a card (a shop's list: badge, name, price) a badge is as wide as its words, as on ChatGPT;
+// the column would otherwise stretch it across the whole row (2026-12-10).
+test('a badge in a column keeps the width of its words', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../extension/dil-render.js'), 'utf8');
+  assert.match(src, /\.badge\{display:inline-flex;align-items:center;width:fit-content;max-width:100%;/);
+});
+
+// 2026-12-10: a trip card's gallery (AsyncImageGroup, layout "bento" in its data) came out as a row of all seven
+// pictures; ChatGPT shows one large and two small, as it does for a gallery in the answer's text.
+test('a gallery in a card shows three pictures, the others folded or left out as the export asks', () => {
+  const img = n => ({type:'image', props:{src:`https://a/${n}.jpg`, width:'248.89px', ratio:'16:9'}, children:[]});
+  const group = (layout, n) => ({type:'image-group', props:{layout}, children:Array.from({length:n}, (_, i) => img(i))});
+  const opts = {live:true, image:src => src};
+  const all = render.toHtml(group('bento', 7), opts), shown = render.toHtml(group('bento', 7), {...opts, galleryRest:false});
+  assert.match(all, /^<div class="img-bento">/);assert.equal((all.split('<details class="img-more">')[0].match(/<img /g) || []).length, 3);
+  assert.match(all, /<summary>\+4<\/summary>/);assert.equal((all.match(/<img /g) || []).length, 7);
+  assert.equal((shown.match(/<img /g) || []).length, 3);assert.doesNotMatch(shown, /img-more/);
+  // Only what the data calls a bento, with three or more; a card's own picture (not the HTML export) is as before.
+  assert.match(render.toHtml(group('', 7), opts), /^<div class="img-row">/);assert.match(render.toHtml(group('bento', 2), opts), /^<div class="img-row">/);
+  assert.match(render.toHtml(group('bento', 7)), /^<div class="img-row">/);
+  // The pictures past the third are known from the data, whatever tab the gallery is under; one shown elsewhere is kept.
+  const api = require('../extension/fast-text.js'), im = (...n) => n.map(x => ({content_url:`https://a/${x}.jpg`}));
+  const results = {a:{componentName:'AsyncImageGroup', state:{layout:'bento', images:im(1, 2, 3, 4, 5)}}, b:{componentName:'AsyncImageGroup', state:{layout:'bento', images:im(5, 6, 7)}}, c:{componentName:'AsyncImage', state:{images:im(8)}}, d:{componentName:'AsyncImageGroup', state:{images:im(9, 10, 11, 12)}}};
+  assert.deepEqual(api.dilFoldedUrls({appData:{opGenui:{componentResults:results}}}), ['https://a/4.jpg']);
 });
