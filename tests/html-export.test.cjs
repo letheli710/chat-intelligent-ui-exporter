@@ -150,6 +150,166 @@ const chatOf = text => {
   const say = (id, role, text, parent, child) => ({parent, children:child ? [child] : [], message:{id, author:{role}, channel:'final', recipient:'all', content:{content_type:'text', parts:[text]}}});
   return {conversation_id:'look', title:'look', current_node:'a', mapping:{u:say('u', 'user', 'show me', null, 'a'), a:say('a', 'assistant', text, 'u', null)}};
 };
+const counter = n => ({
+  type:'client_defined_widget', category:'app_block', name:'visualize', alt:null,
+  matched_text:'\uE200visualize\uE202{"path":"/workspace/counter-' + n + '.html"}\uE201',
+  data:{widget_type:'app_block', language:'html', variant:'inline', title:'Counter',
+    content:'<button id="add">Add one</button><output>' + n + '</output><script>document.getElementById("add").onclick=()=>document.querySelector("output").value++;</script>'}
+});
+const withRefs = (text, ...refs) => {
+  const chat = chatOf(text);chat.mapping.a.message.metadata = {content_references:refs};return chat;
+};
+for (const html of ['single', 'folder']) test('inline AppBlock in a plain reply stays between the paragraphs: ' + html, async () => {
+  const ref = counter(0), chat = withRefs('Before\n\n' + ref.matched_text + '\n\nAfter', ref);
+  const doc = page((await runExport(chat, {html})).html), box = doc.querySelector('.turn.assistant');
+  const frames = box.querySelectorAll('figure.appblock iframe.ab-frame[srcdoc]');
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].getAttribute('sandbox'), 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+  assert.match(frames[0].srcdoc, /ab:size/);assert.ok(frames[0].srcdoc.includes(ref.data.content));
+  assert.equal(box.querySelectorAll('img.ab-poster').length, 1);
+  assert.deepEqual([...box.querySelectorAll('p, iframe')].map(n => n.textContent.trim()), ['Before', '', 'After']);
+  assert.equal(doc.querySelector('#add'), null);assert.doesNotMatch(box.textContent, /visualize|APPBLOCK/);
+});
+test('inline AppBlocks follow the text, even with identical titles and a repeated marker', async () => {
+  const a = counter(1), b = counter(2), c = {...counter(3), matched_text:a.matched_text};
+  const chat = withRefs(a.matched_text + b.matched_text + '\n\n' + c.matched_text, counter(4), b, a, c);
+  const doc = page((await runExport(chat, {html:'folder'})).html);
+  assert.deepEqual([...doc.querySelectorAll('.ab-frame')].map(f => f.srcdoc.match(/<output>(\d+)</)[1]), ['1','2','3']);
+  const zip = await runExport(chat), links = [...zip.md.matchAll(/\]\((ui\/appblock-[^)]+\.html)\)/g)].map(m => m[1]);
+  assert.equal(new Set(links).size, 3);assert.equal([...zip.files.keys()].filter(p => p.startsWith('ui/')).length, 3);
+  links.forEach((path, i) => assert.ok(zip.files.get(path).includes(counter(i+1).data.content)));
+  assert.equal([...zip.files.keys()].filter(p => /^assets\/appblock-.*\.png$/.test(p)).length, 3);
+  const text = (await runExport(chat, {preview:true})).preview;
+  assert.equal(text.match(/Counter/g).length, 3);assert.doesNotMatch(text + zip.md, /\0|APPBLOCK:|visualize|<script>/);
+});
+test('only matched inline AppBlocks in assistant prose reach the preview or the page', async () => {
+  const code = counter(1), link = counter(2), other = counter(3), invalid = counter(4), missing = counter(5);
+  const literal = counter(6), math = counter(7), raw = counter(8);
+  other.data.widget_type = 'code_block';invalid.data.content = '   ';
+  const text = ['visualize', '<button>demo</button>', '~~~html\n' + code.matched_text + '\n~~~', '`' + literal.matched_text + '`', '$$' + math.matched_text + '$$',
+    '[' + link.matched_text + '](https://example.com)', other.matched_text, invalid.matched_text, 'Example: <code>' + raw.matched_text + '</code>',
+    '> [!chatgpt-appblock] [demo](ui/appblock-a-ref-4.html)', 'CITE'].join('\n\n');
+  const chat = withRefs(text, code, link, other, invalid, missing, literal, math, raw, {matched_text:'CITE', items:[{url:'https://example.org', attribution:'Source'}]});
+  chat.mapping.u.message.metadata = {content_references:[missing]};chat.mapping.u.message.content.parts = [missing.matched_text];
+  const seen = [], doc = page((await runExport(chat, {html:'single', appPreview:async b => {seen.push(b.title);return {};}})).html);
+  assert.deepEqual(seen, []);assert.equal(doc.querySelector('.ab-frame'), null);
+  assert.match(doc.querySelector('.turn.assistant').textContent, /visualize/);assert.ok(doc.querySelector('a[href^="https://example.org"]'));
+});
+for (const [name, template, order] of [
+  ['a price before inline code', 'Price $5, example `$x={M}`'],
+  ['code spans containing dollar signs', 'See `$$`.\n\n{M}\n\nClose `$$`.', ['See $$.', '', 'Close $$.']],
+  ['an app after a price and code', 'Price $5, example `$x=3` then {M} and `abc`.', ['Price $5, example $x=3 then', '', 'and abc.']],
+  ['a price and linked code', 'Price $5, see {M} then [`$HOME`](https://example.com).', ['Price $5, see', '', 'then $HOME.']],
+  ['an indented display formula', ' $$\nx\n-\n{M}\n$$'],
+  ['a formula in prose', 'See \\[{M}\\] here.']
+]) test('inline AppBlock boundaries: ' + name, async () => {
+  const ref = counter(0), text = template.replace('{M}', ref.matched_text), chat = withRefs(text, ref);
+  const expected = order ? 1 : 0, example = text.includes('`$x=' + ref.matched_text);
+  for (const html of ['single', 'folder', null]) {
+    let calls = 0;
+    const out = await runExport(chat, {html, appPreview:async () => {calls++;return {};}});
+    assert.equal(calls, expected, 'sandbox previews');
+    if (!html) {
+      const files = [...out.files.keys()].filter(f => /^ui\/appblock-.*\.html$/.test(f));
+      assert.equal(files.length, expected);
+      for (const f of files) assert.ok(out.md.includes('](' + f + ')'));
+      if (example) assert.ok(out.md.includes(text));
+      continue;
+    }
+    const box = page(out.html).querySelector('.turn.assistant');
+    assert.equal(box.querySelectorAll('iframe.ab-frame').length, expected);
+    if (order) assert.deepEqual([...box.querySelectorAll('p, iframe')].map(n => n.textContent.trim()), order);
+    if (example) assert.equal(box.querySelector('code')?.textContent, '$x=' + ref.matched_text);
+  }
+});
+test('an inline AppBlock example leaves nearby formulas and prices alone', async () => {
+  const ref = counter(0), api = require('../extension/fast-text');
+  for (const [text, expected] of [
+    ['Compare $5 and {M} then $10.', 1], ['Compare \\$5 and {M} then \\$10.', 1],
+    ['Price $5, example `$x={M}` then {M} and `abc`.', 1],
+    ['Price $5, see {M} then **`$HOME`**.', 1],
+    ['See `\\[`.\n\n{M}\n\nClose `\\]`.', 1], ['$$\n{M}\n$$', 0], ['$x={M}$', 0], ['See \\({M}\\) here.', 0],
+    ['$$\nx\n-\n{M}\n$$', 0], ['\\[\nx\n-\n{M}\n\\]', 0],
+    ['   $$\nx\n-\n{M}\n$$', 0], [' \\[\nx\n-\n{M}\n\\]', 0], ['$$\nx\n-\n{M}\n$$。', 0],
+    ['    $$\n    {M}\n    $$\n\n{M}', 1]
+  ]) {
+    const reply = api.parseTree(withRefs(text.replaceAll('{M}', ref.matched_text), ref)).messages.at(-1);
+    assert.equal(reply.inlineApps?.length || 0, expected, text);
+  }
+  const mixed = 'See $x=\\text{`code`}+{M}$ and {M} then `x`.'.replaceAll('{M}', ref.matched_text);
+  const inMath = {...ref, start_idx:mixed.indexOf(ref.matched_text)};
+  assert.equal(api.parseTree(withRefs(mixed, inMath)).messages.at(-1).inlineApps, undefined);
+  const after = counter(1), adjacent = ' $$\nx\n-\n' + ref.matched_text + '\n$$。 Next ' + after.matched_text;
+  const reply = api.parseTree(withRefs(adjacent, ref, after)).messages.at(-1);
+  assert.deepEqual(reply.inlineApps.map(b => b.content), [after.data.content]);
+  const literals = 'Example `$x` and `$y=' + ref.matched_text + '`.';
+  assert.ok(api.parseTree(withRefs(literals + '\n\n' + ref.matched_text, ref)).messages.at(-1).md.includes(literals));
+  const example = withRefs('See $x=\\text{`hello`}$ and `' + ref.matched_text + '`.', ref);
+  const box = page((await runExport(example, {html:'single'})).html).querySelector('.turn.assistant');
+  assert.ok(box.querySelector('math'));assert.equal(box.querySelector('code').textContent, ref.matched_text);
+});
+test('editing earlier code keeps identical inline AppBlock markers in their original order', async () => {
+  const a = counter(1), marker = a.matched_text, b = {...counter(2), matched_text:marker};
+  const text = '~~~js\nx\n~~~\n\n' + marker + '\n\n' + marker;
+  a.start_idx = text.indexOf(marker);b.start_idx = text.lastIndexOf(marker);
+  // In the second edit the first marker moves exactly to the second marker's old offset.
+  for (const [content, refs] of [['xyz', [b, a]], ['x'.repeat(marker.length + 3), [a, b]], [marker, [b, a]]]) {
+    const chat = withRefs(text, ...refs);
+    chat.mapping.a.message.metadata.code_blocks = {0:{edited:true, language:'js', content}};
+    const box = page((await runExport(chat, {html:'single'})).html).querySelector('.turn.assistant');
+    assert.equal(box.querySelector('pre code').textContent.trim(), content);
+    assert.deepEqual([...box.querySelectorAll('.ab-frame')].map(f => f.srcdoc.match(/<output>(\d+)</)[1]), ['1','2']);
+  }
+});
+test('inline AppBlock titles distinguish app-only replies in the sidebar', async () => {
+  const first = counter(1), second = counter(2), unnamed = counter(3);second.data.title = 'Timer';delete unnamed.data.title;
+  const chat = withRefs(first.matched_text, first);
+  chat.mapping.a.children = ['b'];chat.current_node = 'b';
+  chat.mapping.b = {parent:'a', children:[], message:{...withRefs(second.matched_text + '\n\n' + unnamed.matched_text, second, unnamed).mapping.a.message, id:'b'}};
+  let summaries;
+  await runExport(chat, {locale:'en', after(w) {
+    const panel = w.document.querySelector('[data-archive-owned]').shadowRoot;
+    summaries = [...panel.querySelectorAll('.smsg .mtx')].map(el => el.textContent);
+  }});
+  assert.deepEqual(summaries, ['show me', 'Embedded app: Counter', 'Embedded app: Timer Embedded app']);
+});
+test('an inline AppBlock uses the prose occurrence, never a copied link, code or token', async () => {
+  const ref = counter(9), marker = ref.matched_text;
+  const text = ['~~~\n' + marker + '\n~~~', '0', marker, 'ALT', '> [!chatgpt-appblock] [copy](ui/appblock-a-ref-1.html)'].join('\n\n');
+  ref.start_idx = text.lastIndexOf(marker);ref.end_idx = ref.start_idx + marker.length;
+  const chat = withRefs(text, {matched_text:'0', alt:'Start'}, ref, {matched_text:'ALT', alt:'\u0000APPBLOCK:ref-1\u0000'});
+  const doc = page((await runExport(chat, {html:'single'})).html);
+  assert.equal(doc.querySelectorAll('.ab-frame').length, 1);
+  assert.equal(doc.querySelector('figure.appblock').previousElementSibling.textContent.trim(), 'Start');
+  assert.ok(doc.querySelector('pre').textContent.includes(marker));
+});
+test('a failed inline AppBlock preview still leaves a working frame and a ZIP attachment', async () => {
+  const ref = counter(8), chat = withRefs(ref.matched_text, ref), appPreview = async () => {throw Error('No picture');};
+  const doc = page((await runExport(chat, {html:'single', appPreview})).html);
+  assert.ok(doc.querySelector('.ab-frame').srcdoc.includes(ref.data.content));assert.equal(doc.querySelector('.ab-poster'), null);
+  const zip = await runExport(chat, {appPreview, storage:{'chatExport.uiFolder':'false'}});
+  assert.match(zip.md, /No picture/);
+  assert.ok(zip.files.get(zip.md.match(/\]\((ui\/appblock-[^)]+\.html)\)/)[1]).includes(ref.data.content));
+});
+test('inline AppBlock parsing requires a structured HTML reference and a private marker', () => {
+  const api = require('../extension/fast-text'), ref = counter(0);
+  const parse = r => api.parseTree(withRefs(r.matched_text, r));
+  for (const change of [{language:'js'}, {variant:'artifact'}, {content:null}, {content:{}}, {content_is_placeholder:true}, {content_type:'placeholder'}]) {
+    assert.equal(parse({...ref, data:{...ref.data, ...change}}).messages.at(-1).inlineApps, undefined);
+  }
+  for (const change of [{type:'citation'}, {category:'other'}, {matched_text:'visualize'}, {matched_text:'[show](appblock:0)'}]) {
+    assert.equal(parse({...ref, ...change}).messages.at(-1).inlineApps, undefined);
+  }
+  const chat = parse(ref), md = api.markdown(chat, ['a'], 'https://chatgpt.com/c/look');
+  assert.equal(chat.messages.at(-1).dil, undefined);assert.match(md, /Counter/);assert.doesNotMatch(md, /\0|APPBLOCK:|<script>/);
+});
+test('a DIL AppBlock still follows the program even without a marker in the answer', async () => {
+  const ref = counter(6), chat = withRefs('Fallback', counter(7), ref);
+  chat.mapping.a.message.metadata.model_dil_v2 = {code:'DIL.render(__dil.jsx("__chatgptClientDefinedWidget",{invocationId:"w"}))',
+    fallbackMarkdown:'Fallback', clientDefinedWidgets:{w:{refIndex:1}}};
+  const frames = page((await runExport(chat, {html:'single'})).html).querySelectorAll('.ab-frame');
+  assert.equal(frames.length, 1);assert.ok(frames[0].srcdoc.includes(ref.data.content));
+});
 test('a code block is titled with its language\'s name, has wrap and copy buttons, and Python, JavaScript and JSON are coloured', async () => {
   const source = 'def add(a, b):\n    return a + 1  # sum\n\nprint("x < y & z")';
   const d = page((await runExport(chatOf('```python\n' + source + '\n```\n\n```json\n{"k": 1, "on": true}\n```\n\n```haskell\nmain = pure ()\n```'), {html:'single'})).html);

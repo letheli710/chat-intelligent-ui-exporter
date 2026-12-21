@@ -47,7 +47,10 @@
 > 애니메이션과 스크린샷은 영어 화면입니다. 확장 프로그램은 브라우저 언어를 따릅니다.
 
 > [!NOTE]
-> **1.5.0의 새 기능** · [릴리스 노트](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
+> **1.5.1의 새 기능** · [릴리스 노트](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.1)
+> 일반 답변에 삽입된 Visualize 앱을 HTML로 내보낸 후에도 조작할 수 있습니다.
+>
+> 1.5.0의 주요 변경 사항
 > - **HTML 웹페이지가 ChatGPT와 훨씬 비슷해졌습니다.** ChatGPT가 직접 그린 차트, 지도, 이미지 그룹, 위젯은 페이지에 그려진 그대로 남고, 수식은 브라우저가 그립니다.
 > - **새 디자인:** 사이드바, 도구 모음 패널, 설정이 새로워졌고 라이트와 다크, 테마 색을 고를 수 있습니다.
 > - **형식별로 묶인 설정:** Obsidian은 따로 한 그룹이 되었고, 노트를 폴더에 저장하는 대신 ZIP으로 내려받을 수도 있습니다.

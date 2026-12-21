@@ -47,7 +47,10 @@
 > Die Animationen und Screenshots zeigen die englische Oberfläche; die Erweiterung folgt der Sprache deines Browsers.
 
 > [!NOTE]
-> **Neu in 1.5.0** · [Versionshinweise](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
+> **Neu in 1.5.1** · [Versionshinweise](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.1)
+> In normalen Antworten eingebettete Visualize-Apps bleiben beim HTML-Export interaktiv.
+>
+> Neuerungen in 1.5.0
 > - **Die HTML-Seite sieht ChatGPT viel ähnlicher.** ChatGPTs eigene Diagramme, Karten, Bildgruppen und Widgets bleiben so, wie die Seite sie gezeichnet hat, und Formeln zeichnet der Browser.
 > - **Ein neues Aussehen** für die Seitenleiste, das Symbolleisten-Fenster und die Einstellungen, hell oder dunkel, mit einer Themenfarbe.
 > - **Einstellungen nach Format gruppiert.** Obsidian hat eine eigene Gruppe, und eine Notiz lässt sich auch als ZIP herunterladen, statt in einem Ordner gespeichert zu werden.

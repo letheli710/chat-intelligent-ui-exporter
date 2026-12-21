@@ -47,7 +47,10 @@
 > 動畫和截圖是英文介面；擴充功能會跟隨瀏覽器語言，中文瀏覽器裡顯示的就是中文。
 
 > [!NOTE]
-> **1.5.0 新增** · [版本資訊](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
+> **1.5.1 新增** · [版本資訊](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.1)
+> 一般回覆中嵌入的 Visualize 應用程式匯出為 HTML 後仍可互動。
+>
+> 1.5.0 的主要改進
 > - **HTML 網頁更像 ChatGPT 了**：ChatGPT 自己畫的圖表、地圖、圖集和元件按頁面上的樣子保留，公式由瀏覽器來畫。
 > - **新外觀**：側邊欄、工具列面板和設定換了樣子，可選淺色、深色和主題色。
 > - **設定按格式分組**：Obsidian 單獨一組，筆記也可以直接下載成 ZIP，不必選資料夾。

@@ -259,19 +259,8 @@
     let plots = 0;
     const plotNamed = new RegExp(`^${I18n.pattern('md.plotNamed').source.replace('(.+?)', '(.+)')}$`);
     const plotTitle = alt => {const text = String(alt).trim(), m = plotNamed.exec(text);return m ? m[1].trim() : text === t('md.plot') ? `${t('md.plot')} ${++plots}` : null;};
-    md.use({extensions:[
-      {name:'blockMath', level:'block', start:src => src.match(/^(?:\$\$|\\\[)/m)?.index,
-        tokenizer(src) {const m = /^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n+|$)/.exec(src);if (m) return {type:'blockMath', raw:m[0], text:m[1] ?? m[2]};},
-        renderer:t => math(t.text, true)},
-      // Inline $…$ follows pandoc: no space inside either dollar, and none followed by a digit ("$5 and $10" stays text).
-      {name:'inlineMath', level:'inline', start:src => {const m = /\$|\\\(/.exec(src);return m ? m.index : undefined;},
-        tokenizer(src) {
-          let m = /^\$\$((?:\\.|[^\\$])+?)\$\$/.exec(src);if (m) return {type:'inlineMath', raw:m[0], text:m[1], display:true};
-          m = /^\\\(((?:\\.|[^\\])+?)\\\)/.exec(src);if (m) return {type:'inlineMath', raw:m[0], text:m[1]};
-          m = /^\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)/.exec(src);if (m) return {type:'inlineMath', raw:m[0], text:m[1]};
-        },
-        renderer:t => math(t.text, !!t.display)}
-    ], renderer:{
+    const text = root.FastTextExporter || (typeof module !== 'undefined' ? require('./fast-text.js') : null);
+    md.use({extensions:text.mathExtensions(math, ctx.checkApps), renderer:{
       heading({tokens, depth}) {const n = Math.min(6, depth + 2);return `<h${n}>${this.parser.parseInline(tokens)}</h${n}>\n`;},
       code({text, lang}) {
         const language = String(lang || '').trim().split(/\s/)[0], source = text.replace(/\n$/, '');
@@ -805,7 +794,7 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
       if (item.role === 'user') {turn.parts.push(userHtml(item.md, {resolve}));continue;}
       // Per message: its program, the pictures its cards show (small copies, as data URLs in
       // both forms so the frames look the same) and its AppBlocks.
-      const k = messages.length, blocks = item.dil ? R.appBlocks(item.dil, item.contentReferences) : [];
+      const k = messages.length, blocks = item.dil ? R.appBlocks(item.dil, item.contentReferences) : item.inlineApps || [];
       const blockOf = new Map(blocks.map(b => [`ui/appblock-${safeName(item.id)}-${safeName(b.id)}.html`, b]));
       const images = {};
       for (const [url, blob] of item.smallImages instanceof Map ? item.smallImages : []) try {images[url] = await dataUrlOf('x.jpg', blob);} catch {}
@@ -816,12 +805,15 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
       const inCardIds = new Set();(function walk(n) {if (!n || typeof n !== 'object') return;if (Array.isArray(n)) return n.forEach(walk);if (n.type === '__chatgptClientDefinedWidget') inCardIds.add(n.props?.invocationId);walk(n.children);})(cardTrees.map(s => s.tree));
       const preview = b => {const p = `ui/appblock-${safeName(item.id)}-${safeName(b.id)}.html`.replace(/^ui\//, 'assets/').replace(/\.html$/, '.png');return resolve(p);};
       const inCard = new Set([...blockOf].filter(([, b]) => inCardIds.has(b.invocationId)).map(([p]) => p));
-      const ctx = {nonce, resolve, blockPaths:new Set(blockOf.keys()), inCard, temml, frozen:item.frozen, doc};
+      const checkApps = !item.dil && (!!item.inlineApps || item.md?.includes('\uE200visualize\uE202'));
+      const ctx = {nonce, resolve, blockPaths:new Set(item.dil ? blockOf.keys() : []), inCard, temml, frozen:item.frozen, doc, checkApps};
       const toHtml = markdownRenderer(ctx);
       let md = String(item.md || '').replace(/\u0000CARD:(\d+)\u0000/g, (x, i) => `\n\n<x-slot data-k="${nonce}" data-card="${i}"></x-slot>\n\n`)
         .replace(/\u0000RICH:(\d+):(\d+)\u0000/g, (x, i, j) => `\n\n<x-slot data-k="${nonce}" data-rich="${i}-${j}"></x-slot>\n\n`)
         .replace(/\u0000WB:([\w-]*):([^\u0000]*)\u0000/g, (x, kind, subject) => {let said = '';try {said = decodeURIComponent(subject);} catch {}return `\n\n<x-slot data-k="${nonce}" data-wb="${kind}" data-subject="${escapeHtml(said)}"></x-slot>\n\n`;})
         .replace(/\u0000WBEND\u0000/g, `\n\n<x-slot data-k="${nonce}" data-wbend="1"></x-slot>\n\n`);
+      if (item.inlineApps) md = md.replace(/\u0000APPBLOCK:(ref-\d+)\u0000/g, (_, id) =>
+        `<x-slot data-k="${nonce}" data-app="ui/appblock-${safeName(item.id)}-${id}.html"></x-slot>`);
       // Pictures the image tool made (fast-text toolImages, made), as on ChatGPT (measured 2026-12-11): one alone at
       // the width its shape gets there; two or more from one message, one large and a column of small ones (genPictures).
       const gens = [], made = new Map((item.images || []).filter(i => i.made).map(i => [i.fileId, i]));
