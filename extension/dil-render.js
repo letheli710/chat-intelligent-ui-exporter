@@ -1875,6 +1875,16 @@ a.link{color:#2964aa}a.img-link{display:contents}.img-bento{display:grid;grid-te
       return {invocationId, id:String(data.app_block_id || invocationId), title:data.title || t('dil.app'), language:data.language, content:data.content};
     }).filter(Boolean);
   }
+  // A plain reply has no program or invocation ids. Its reference index distinguishes even
+  // two apps with the same title and no app_block_id. Only a complete inline HTML app can run.
+  function inlineAppBlock(ref, index) {
+    const data = ref.data;
+    if (ref.type !== 'client_defined_widget' || ref.category !== 'app_block' || data?.widget_type !== 'app_block' ||
+        data.language !== 'html' || data.variant !== 'inline' || isPlaceholder(data) || typeof data.content !== 'string' || !data.content.trim() ||
+        typeof ref.matched_text !== 'string' || !/^\uE200visualize\uE202[^\uE200\uE201\r\n]+\uE201$/.test(ref.matched_text)) return null;
+    const id = 'ref-' + index, title = typeof data.title === 'string' && data.title.replace(/[\x00-\x1f[\]<>\\]/g, ' ').trim();
+    return {invocationId:id, id, title:title || t('dil.app'), language:data.language, content:data.content};
+  }
   const escapeHtml = text => String(text).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
   // AppBlocks are written against ChatGPT's Tailwind utilities; outside ChatGPT a
   // small subset of the common ones keeps their layout and spacing.
@@ -2034,7 +2044,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.img-bento{display:grid;grid-te
   const api = {chartNodes, chartLabels, innerWidgets, operated, evaluate, rescued, stateVariants, rowPipes, tableReader, toMarkdown, tidyMarkdown,segments, rich, isLearningViz, learningVizMarkdown, widgetMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
-    LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
+    LIVE_CSS, mathml, mountLive, morph, inlineAppBlock, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
   root.ChatExportDilRender = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

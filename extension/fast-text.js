@@ -36,6 +36,51 @@
   // the ChatGPT page; with escapeHtml its "<" becomes "&lt;" so a viewer shows it as text too.
   // Autolinks (<https://…>, <a@b.c>) are not tags and stay links.
   const rawHtml = /<(?=\/?[A-Za-z][\w-]*(?::[\w-]+)?(?:[\s/>]|$)|!)/g;
+  const markedLib = () => root.marked || (typeof require === 'function' ? require('./marked.umd.js') : null);
+  const dilRender = () => root.ChatExportDilRender || (typeof module !== 'undefined' ? require('./dil-render.js') : null);
+  // In "$5, `$x=…`" the second dollar belongs to code. Ask marked about that
+  // position, since a real formula can itself contain a pair of backticks.
+  function endsInCode(raw, src, at = 0) {
+    if (!raw.startsWith('$') || raw.startsWith('$$') || !raw.includes('`')) return false;
+    // Keep the opening backtick even if it precedes the first dollar. The
+    // code span may itself be inside a link or emphasis.
+    const start = src.lastIndexOf('\n', at) + 1, line = src.slice(start).split('\n', 1)[0];
+    function inCode(tokens, offset) {
+      for (const token of tokens) {
+        if (offset >= token.raw.length) {offset -= token.raw.length;continue;}
+        if (token.type === 'codespan') return true;
+        const inner = token.tokens ? token.raw.indexOf(token.text) : -1;
+        return inner >= 0 && offset >= inner && inCode(token.tokens, offset - inner);
+      }
+      return false;
+    }
+    return inCode(markedLib()?.Lexer.lexInline(line) || [], at - start + raw.length - 1);
+  }
+  // Use the same marked rules to find apps and to render prose. When checking
+  // positions alone, also exclude \[...\] in a sentence, even if left as text.
+  function mathExtensions(render, checkApps = !render) {
+    // When locating apps, protect a display formula up to its closing delimiter
+    // even with Markdown indentation or prose after it. Keep rendering unchanged.
+    const start = render ? /^(?:\$\$|\\\[)/m : /^ {0,3}(?:\$\$|\\\[)/m;
+    const block = render ? /^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n+|$)/
+                         : /^ {0,3}(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])/;
+    return [
+      {name:'blockMath', level:'block', start:src => start.exec(src)?.index,
+        tokenizer(src) {const m = block.exec(src);if (m) return {type:'blockMath', raw:m[0], text:m[1] ?? m[2]};},
+        renderer:render && (t => render(t.text, true))},
+      // Inline $…$ follows pandoc: no space inside either dollar, and none followed by a digit ("$5 and $10" stays text).
+      {name:'inlineMath', level:'inline', start:src => (render ? /\$|\\\(/ : /\$|\\[(\[]/).exec(src)?.index,
+        tokenizer(src) {
+          let m = /^\$\$((?:\\.|[^\\$])+?)\$\$/.exec(src);if (m) return {type:'inlineMath', raw:m[0], text:m[1], display:true};
+          m = /^\\\(((?:\\.|[^\\])+?)\\\)/.exec(src);if (m) return {type:'inlineMath', raw:m[0], text:m[1]};
+          if (!render) {m = /^\\\[((?:\\.|[^\\])+?)\\\]/.exec(src);if (m) return {type:'inlineMath', raw:m[0], text:m[1]};}
+          m = /^\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)/.exec(src);
+          if (m && checkApps && endsInCode(m[0], src)) return;
+          if (m) return {type:'inlineMath', raw:m[0], text:m[1]};
+        },
+        renderer:render && (t => render(t.text, !!t.display))}
+    ];
+  }
   function normalizeText(text, options = {}) {
     const uiReasons = new Set(), proseTags = new Set(); let needsTableUI = false;
     // Never rewrite literals, code examples, or equations while repairing prose.
@@ -95,6 +140,7 @@
     };
     let md='',last=0,owed=false,midRow=false;
     for(const match of text.matchAll(protectedPattern)) {
+      if (options.checkApps && endsInCode(match[0], text, match.index)) continue;
       md+=prose(text.slice(last,match.index),true)+match[0];last=match.index+match[0].length;
     }
     md+=prose(text.slice(last));
@@ -201,9 +247,56 @@
     return text;
   }
   const savedState = message => {const kept = message.metadata?.view_state?.root;return kept && typeof kept === 'object' && !Array.isArray(kept) && Object.keys(kept).length ? kept : null;};
+  // Mark the actual occurrences before fence edits or other references change their offsets. Numbering the
+  // markers in a copy lets marked distinguish prose from code and links with the very same text.
+  function markInlineApps(text, refs, apps) {
+    const R = dilRender();
+    if (!R?.inlineAppBlock) return {text, refs};
+    const marker = /\uE200visualize\uE202[^\uE200\uE201\r\n]+\uE201/g, byText = new Map();
+    const other = refs.map((r, i) => {
+      const app = r?.category === 'app_block' && R.inlineAppBlock(r, i);
+      if (!app) return r;
+      const key = r.matched_text, at = r.start_idx;
+      if (!byText.has(key)) byText.set(key, []);
+      byText.get(key).push({app, at:Number.isInteger(at) && at >= 0 && text.startsWith(key, at) ? at : null});
+      return null; // Keep indices for maps and learning blocks. Leave examples in code alone.
+    });
+    if (!byText.size) return {text, refs};
+    const lib = markedLib();
+    const numbered = text.replace(marker, (_, at) => '\uE200visualize\uE202' + at + '\uE201');
+    // A marker must be prose both in Markdown and with formulas enabled. Stripping
+    // math first can eat the opening backtick in a price followed by a code sample.
+    const positions = blocks => {
+      const found = new Set();
+      for (const block of blocks) if (block.type === 'paragraph') {
+        for (const token of block.tokens) if (token.type === 'text' && !token.escaped) {
+          for (const [, at] of token.raw.matchAll(/\uE200visualize\uE202(\d+)\uE201/g)) found.add(Number(at));
+        }
+      }
+      return found;
+    };
+    let prose;
+    try {
+      prose = positions(lib.lexer(numbered));
+      if (prose.size && /\$|\\[(\[]/.test(numbered)) {
+        const reader = new lib.Marked({extensions:mathExtensions()});
+        const outsideMath = positions(reader.lexer(numbered));
+        for (const at of prose) if (!outsideMath.has(at)) prose.delete(at);
+      }
+    } catch {return {text, refs};}
+    text = text.replace(marker, (match, at) => {
+      const choices = byText.get(match);if (!choices || !prose.has(at)) return match;
+      let i = choices.findIndex(c => c.at === at);
+      if (i < 0) i = choices.findIndex(c => c.at === null);
+      if (i < 0) return match;
+      apps.push(choices.splice(i, 1)[0].app);
+      return '\u0001\u0003\u0001';
+    });
+    return {text, refs:other};
+  }
   // Plain-text replies mark citations, entities and images inline with private-use
   // markers (matched_text); content_references says what each one stands for.
-  function applyReferences(text, refs) {
+  function applyReferences(text, refs, animated = false) {
     if (!Array.isArray(refs) || !refs.length || typeof text !== 'string') return text;
     const url = u => String(u).replace(/[()\s<>]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
     const link = (label, u) => `[${String(label).replace(/([[\]])/g, '\\$1')}](${url(u)})`;
@@ -228,7 +321,7 @@
     };
     // A ready-made ChatGPT animation: its description is the matched text; it becomes the same
     // picture marker, description and link as in a card (dil-render), not an empty string.
-    const R = root.ChatExportDilRender || (typeof module !== 'undefined' ? require('./dil-render.js') : null);
+    const R = dilRender();
     const viz = r => R?.isLearningViz?.(r) ? R.learningVizMarkdown(r, refs.indexOf(r)) : null;
     // Longest markers first, so a marker that contains another is replaced whole.
     // An animation is put between two \u0001 marks, so that only the line breaks around it are tidied:
@@ -238,7 +331,7 @@
     // its matched text) is never matched again; the tokens are filled in at the end. An animation
     // takes the first place of its text still left: two animations with the same text take one each,
     // in order.
-    let animated = false;const put = [];
+    const put = [];
     for (const r of refs.filter(r => typeof r?.matched_text === 'string' && r.matched_text.trim()).sort((a, b) => b.matched_text.length - a.matched_text.length)) {
       const at = text.indexOf(r.matched_text);if (at < 0) continue;
       const md = viz(r), token = `\u0002${put.push(md === null ? render(r) : `\u0001${md}\u0001`) - 1}\u0002`;
@@ -287,12 +380,31 @@
       if (message.recipient && message.recipient !== 'all') continue;
       if (!message.id || seen.has(message.id)) error(t('err.messageId'));
       seen.add(message.id);
-      const text = message.metadata?.model_dil_v2 ? editedFallback(textOf(message, warnings), message) : editedFences(textOf(message, warnings), message);
-      const source =message.metadata?.model_dil_v2 ? text : applyReferences(text, message.metadata?.content_references);
-      const normalized = normalizeText(source);
+      let text = textOf(message, warnings), refs = message.metadata?.content_references;
+      const checkApps = role === 'assistant' && !message.metadata?.model_dil_v2 && text.includes('\uE200visualize\uE202');
+      const inlineApps = [];
+      if (checkApps && Array.isArray(refs) && !text.includes('\u0003') && !editedBlocks(message).some(([, b]) => b.content.includes('\u0003'))) {
+        ({text, refs} = markInlineApps(text, refs, inlineApps));
+      }
+      const source = message.metadata?.model_dil_v2 ? editedFallback(text, message) : applyReferences(editedFences(text, message), refs, !!inlineApps.length);
+      const normalized = normalizeText(source, {checkApps});
       // The same text with prose HTML escaped, for the generic Markdown profile (the panel picks one).
-      const escaped = source.includes('<') ? normalizeText(source, {escapeHtml:true}) : normalized;
+      const escaped = source.includes('<') ? normalizeText(source, {checkApps, escapeHtml:true}) : normalized;
       normalized.mdEscaped = escaped.md;
+      if (inlineApps.length) {
+        // Only our positions become AppBlock tokens, never literal tokens supplied by Markdown or another reference.
+        const place = md => {
+          const parts = md.replace(/\0/g, '\uFFFD').split('\u0003');
+          if (parts.length !== inlineApps.length + 1) return null;
+          return parts.map((s, i) => i ? '\u0000APPBLOCK:' + inlineApps[i-1].id + '\u0000' + s : s).join('');
+        };
+        const plain = place(normalized.md), safe = place(normalized.mdEscaped);
+        if (plain !== null && safe !== null) {
+          normalized.inlineApps = inlineApps;normalized.md = plain;normalized.mdEscaped = safe;
+        } else {
+          normalized.md = normalized.md.replace(/\u0003/g, '\uFFFD');normalized.mdEscaped = normalized.mdEscaped.replace(/\u0003/g, '\uFFFD');
+        }
+      }
       // The tags the answer itself writes, outside code and formulas (the HTML export says when they work there).
       if (escaped.proseTags) normalized.proseTags = escaped.proseTags;
       if (message.metadata?.model_dil_v2) {
@@ -627,6 +739,7 @@
     let body = '', last = null;
     for (const m of conversation.messages.filter(m => selected.has(m.id))) {
       let md = stripTracking(demoteHeadings(m.md));
+      if (m.inlineApps) md = md.replace(/\u0000APPBLOCK:([^\u0000]*)\u0000/g, (_, id) => t('md.appInZip', m.inlineApps.find(b => b.invocationId === id)?.title || id));
       // What the model said before it started working (folded under "Worked for 9s" on ChatGPT) is
       // set apart as a note with that title, so it does not read as part of the answer.
       if (Number.isFinite(m.worked)) {const s = Math.max(0, Math.round(m.worked));md = `> [!note] ${t('html.worked', s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`)}\n${md.split('\n').map(line => line ? `> ${line}` : '>').join('\n')}`;}
@@ -671,7 +784,7 @@
     }
     return out;
   }
-  const api = {fileIdOf,textOf,normalizeText,applyReferences,toolImages,records,parseTree,loadConversation,shareLearning,downloadFiles,downloadSandboxFiles,dilImageUrls,dilFoldedUrls,downloadUrls,csvTable,markdown};
+  const api = {fileIdOf,textOf,mathExtensions,normalizeText,applyReferences,toolImages,records,parseTree,loadConversation,shareLearning,downloadFiles,downloadSandboxFiles,dilImageUrls,dilFoldedUrls,downloadUrls,csvTable,markdown};
   root.FastTextExporter = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

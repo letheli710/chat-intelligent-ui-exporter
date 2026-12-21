@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.5.0';
+  const version='1.5.1';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -85,18 +85,18 @@
       const rest=kept.join('\n'),prose=kept.slice(1).join('\n');
       // A card's gallery folds its fourth and later too (dil-render, image-group; 1.3.85): known from the data, whatever tab it is under.
       return new Set([...[...out].filter(u=>!rest.includes(u)),...api.dilFoldedUrls(dil).filter(u=>!prose.includes(u))]);}catch(e){if(e?.name==='AbortError')throw e;return none;}}
-  async function renderStatic(messages,sandbox){const started=performance.now(),targets=messages.filter(m=>m.dil?.code),round=v=>Math.round(v);
+  async function renderStatic(messages,sandbox){const started=performance.now(),targets=messages.filter(m=>m.dil?.code||m.inlineApps),round=v=>Math.round(v);
     if(!targets.length||!dilRender)return {uiMessages:targets.length};
     $('status').textContent=t('status.rendering',targets.length);
     const client=sandbox?.client,evaluate=globalThis.ChatExportDilEvaluate||client,snapshot=globalThis.ChatExportDilSnapshot||client?.snapshot,preview=globalThis.ChatExportAppBlockPreview||client?.appblock,toMd=cardMd;
     // All messages go to the sandbox at once; cards within a message are also drawn in parallel.
     await Promise.all(targets.map(async m=>{const sent=performance.now();
       // Widgets (code blocks, charts) resolve from the message's content references.
-      const dil={...m.dil,contentReferences:m.contentReferences};
+      const dil=m.dil&&{...m.dil,contentReferences:m.contentReferences};
       // Cards are drawn to PNG in the sandbox; if that fails, text alone is kept.
       // Their search images are downloaded first (the sandbox cannot fetch them) and drawn in.
       // The pictures are kept on the message, so a card drawn again later does not download them again.
-      const cards=(async()=>{try{let picturesMs=0;try{dil.images=m.cardPictures=await pictures(m,await foldedEarly(m,dil,evaluate));}catch(e){if(e?.name==='AbortError')throw e;}finally{picturesMs=round(performance.now()-sent);}const result=await snapshot(dil);applySnapshot(m,result);m.renderTimings={...result.timings,picturesMs,roundTripMs:round(performance.now()-sent)};}
+      const cards=dil&&(async()=>{try{let picturesMs=0;try{dil.images=m.cardPictures=await pictures(m,await foldedEarly(m,dil,evaluate));}catch(e){if(e?.name==='AbortError')throw e;}finally{picturesMs=round(performance.now()-sent);}const result=await snapshot(dil);applySnapshot(m,result);m.renderTimings={...result.timings,picturesMs,roundTripMs:round(performance.now()-sent)};}
       // A drawing that failed as a whole (it timed out) while the program runs keeps the cards, each
       // marked as having no picture: the HTML export still shows them working, the ZIP keeps their text
       // and says so, and they are drawn again later.
@@ -104,7 +104,7 @@
       // on its own (quizzes, search images) is added from the card's data; no code runs for that.
       catch(e){m.drawError=e?.message||String(e);try{const tree=await evaluate(dil);applySnapshot(m,{segments:dilRender.segments(tree).map(s=>s.kind==='card'?{...s,error:m.drawError}:s),variants:[]});}catch(e){m.renderError=e.message;try{m.rescuedMd=rescueMd(dilRender.rescued?.(dil));}catch{m.rescuedMd=null;}}}})();
       // Each AppBlock runs briefly in its own sandboxed frame and is drawn to a preview PNG.
-      const shots=Promise.all((preview?dilRender.appBlocks(m.dil,m.contentReferences):[]).map(async b=>{const t=performance.now();try{return [b.invocationId,{...await preview(b),ms:round(performance.now()-t)}];}catch(e){return [b.invocationId,{error:e.message,ms:round(performance.now()-t)}];}}));
+      const shots=Promise.all((preview?blocksOf(m):[]).map(async b=>{const t=performance.now();try{return [b.invocationId,{...await preview(b),ms:round(performance.now()-t)}];}catch(e){return [b.invocationId,{error:e.message,ms:round(performance.now()-t)}];}}));
       const [,previews]=await Promise.all([cards,shots]);m.appPreviews=Object.fromEntries(previews);
       if(previews.length&&m.renderTimings)m.renderTimings.appBlocks=previews.map(([id,p])=>({id,ms:p.ms,...(p.error?{error:p.error}:{width:p.width,height:p.height})}));
     }));
@@ -1126,7 +1126,7 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
   })());
   if(failed.length)warnings.push(`${m.id}: ${failed.length>1?t('warn.cardImagesFailed',failed.length,failed[0]):t('warn.cardImageFailed',failed[0])}`);
   return parts.filter(Boolean).join('\n\n');}
-  const blocksOf=m=>dilRender&&m.dil?dilRender.appBlocks(m.dil,m.contentReferences):[];
+  const blocksOf=m=>dilRender&&m.dil?dilRender.appBlocks(m.dil,m.contentReferences):m.inlineApps||[];
   // Text the cards show only in another state, folded under the answer (card images show the default state).
   function withVariants(m,md){if(!m.variants?.length)return md;const titles=new Map(blocksOf(m).map(b=>[b.invocationId,b.title]));
     const body=m.variants.map(v=>`**${v.label}**\n\n${v.md.replace(I18n.pattern('dil.appToken','g'),(x,id)=>t('md.appNamed',titles.get(id)||id))}`).join('\n\n');
@@ -1256,20 +1256,12 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     freezeOn=html&&!!globalThis.ChatExportWidgetFreeze?.take;
     for(const m of messages){m.charts=freezeOn&&m.segments&&dilRender?.chartNodes?dilRender.chartNodes(m.segments).length:0;m.inner=freezeOn&&m.segments&&dilRender?.innerWidgets?innerParts(m.segments):null;if(!m.inner?.items.length)m.inner=null;}
     const learningShots=await shootLearning(messages);searched();freezeOn=false;runMark('frame');
-    for(const m of messages)if(!m.dil)await captureLearning(m,assets,warnings,learningShots);
+    for(const m of messages)if(!m.dil){await captureLearning(m,assets,warnings,learningShots);if(m.inlineApps)attachApps(m);}
     for(const {m,images} of uiData){
       const path=`ui/msg-${safe(m.id)}.json`,localAssets={};
       for(const image of images){if(image.blob){localAssets[image.url]=image.path;assets.push({path:image.path,blob:image.blob,messageId:m.id,kind:'ui-image'});m.md=m.md.split(`](${image.url})`).join(`](${image.path})`);}else warnings.push(`${m.id}: ${t('warn.uiImageFailed',image.error)}`);}
       if(!html)await stripGalleries(m,images,assets);else await runSum('galleries',sizeGalleries(m,assets,localAssets));await runSum('maps',captureMaps(m,assets,warnings,html));await runSum('widgets',captureLearning(m,assets,warnings,learningShots));
-      const blocks=blocksOf(m).map(b=>({...b,path:`ui/appblock-${safe(m.id)}-${safe(b.id)}.html`})),linked=new Set();
-      for(const b of blocks)assets.push({path:b.path,blob:new Blob([dilRender.standaloneHtml(b)],{type:'text/html'}),messageId:m.id,kind:'appblock'});
-      // The preview image goes above the link; inside a folded card note each new line keeps the quote prefix.
-      m.md=m.md.replace(/^([> ]*)(.*?)\u0000APPBLOCK:([^\u0000]*)\u0000/gm,(_,quote,before,id)=>{const b=blocks.find(x=>x.invocationId===id);if(!b)return `${quote}${before}${t('md.appMissing',id)}`;linked.add(b.path);
-        const shot=m.appPreviews?.[id],lines=[];
-        if(shot?.png){const png=b.path.replace(/^ui\//,'assets/').replace(/\.html$/,'.png');assets.push({path:png,blob:new Blob([shot.png],{type:'image/png'}),messageId:m.id,width:shot.width,height:shot.height,kind:'appblock-preview'});lines.push(`![${t('md.appPreview',b.title)}](${png})`,'');}
-        else if(shot?.error)warnings.push(`${m.id}: ${t('warn.appPreviewFailed',b.title,shot.error)}`);
-        lines.push(`> [!chatgpt-appblock] ${t('md.appLink',b.title,`[${b.path}](${b.path})`)}`);
-        return `${quote}${before}${lines.join(`\n${quote}`)}`;});
+      const {blocks,linked}=attachApps(m);
       // AppBlocks hidden in the default state (e.g. behind a checkbox) are still listed.
       const hidden=blocks.filter(b=>!linked.has(b.path)).map(b=>`\n> - ${t('md.hiddenApp',b.title,`[${b.path}](${b.path})`)}`).join('');
       const record={messageId:m.id,format:'model_dil_v2',source:m.dilSource,staticMarkdown:m.staticMd??null,variants:m.variants||[],renderError:m.renderError??null,rescuedMarkdown:m.rescuedMd??null,unknownComponents:m.unknownComponents||[],appBlocks:blocks.map(({id,invocationId,title,path})=>({id,invocationId,title,path})),localAssets,dil:m.dil,contentReferences:m.contentReferences};
@@ -1278,6 +1270,20 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
       // Replies that compiled to plain prose need no pointer in the note; their JSON is still saved.
       // The raw data stays in ui/ (listed in manifest.json) without a pointer in every reply.
       if(hidden)m.md+=`\n\n> [!chatgpt-appblock]- ${t('md.hiddenApps')}${hidden}\n`;
+    }
+    function attachApps(m){
+      const blocks=blocksOf(m).map(b=>({...b,path:`ui/appblock-${safe(m.id)}-${safe(b.id)}.html`})),linked=new Set();
+      for(const b of blocks)assets.push({path:b.path,blob:new Blob([dilRender.standaloneHtml(b)],{type:'text/html'}),messageId:m.id,kind:'appblock'});
+      // The preview image goes above the link; inside a folded card note each new line keeps the quote prefix.
+      m.md=m.md.replace(/^([> ]*)(.*?)\u0000APPBLOCK:([^\u0000]*)\u0000/gm,(match,quote,before,id)=>{const b=blocks.find(x=>x.invocationId===id);if(!b)return `${quote}${before}${t('md.appMissing',id)}`;linked.add(b.path);
+        const shot=m.appPreviews?.[id],lines=[];
+        if(shot?.png){const png=b.path.replace(/^ui\//,'assets/').replace(/\.html$/,'.png');assets.push({path:png,blob:new Blob([shot.png],{type:'image/png'}),messageId:m.id,width:shot.width,height:shot.height,kind:'appblock-preview'});lines.push(`![${t('md.appPreview',b.title)}](${png})`,'');}
+        else if(shot?.error)warnings.push(`${m.id}: ${t('warn.appPreviewFailed',b.title,shot.error)}`);
+        // In plain replies HTML uses the original slot, so a handwritten callout cannot add a frame.
+        if(html&&m.inlineApps)return match;
+        lines.push(`> [!chatgpt-appblock] ${t('md.appLink',b.title,`[${b.path}](${b.path})`)}`);
+        return `${quote}${before}${lines.join(`\n${quote}`)}`;});
+      return {blocks,linked};
     }
   }
   // A title can end in a newline or spaces ("化工工艺教学 \n"); Windows also drops trailing dots.
@@ -1467,7 +1473,11 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     role.className=m.role==='user'?'role':'role a';role.textContent=Settings.role(v,m.role==='user'?'user':'assistant');top.append(role);
     for(const [n,key] of [[(m.segments||[]).filter(s=>s.kind==='card').length,'count.cards'],[(m.images||[]).length,'count.images'],[(m.attachments||[]).length,'count.attachments']])if(n){const b=document.createElement('span');b.className='bdg';b.textContent=t(key,n);top.append(b);}
     if(m.createTime){const t=document.createElement('span');t.className='time';t.textContent=clock(m.createTime);top.append(t);}
-    text.textContent=words(words(m.staticMd||m.md||m.summary||'')).replace(/\u0000[^\u0000]*\u0000/g,'').replace(/\*\*|^#{1,6}\s+|^>\s?/gm,'').replace(/\s+/g,' ').trim().slice(0,600);
+    let summary=m.staticMd||m.md||m.summary||'';
+    if(m.inlineApps)summary=summary.replace(widgetToken,(_,id)=>{
+      const app=m.inlineApps.find(b=>b.invocationId===id);if(!app)return '';
+      return app.title===t('dil.app')?app.title:t('md.appNamedPlain',app.title);});
+    text.textContent=words(words(summary)).replace(/\u0000[^\u0000]*\u0000/g,'').replace(/\*\*|^#{1,6}\s+|^>\s?/gm,'').replace(/\s+/g,' ').trim().slice(0,600);
     body.append(top,text);label.append(box,body);return label;}
   // The sidebar's two views: the message list, and the settings (the toolbar panel's, in place).
   function showView(view){const set=view==='settings';$('listView').hidden=$('sbf').hidden=set;$('setView').hidden=$('back').hidden=!set;$('logo').hidden=set;$('reload').hidden=set;$('gear').hidden=set;$('sbTitle').textContent=set?t('side.settings'):t('side.title');
