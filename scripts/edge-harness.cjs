@@ -17,6 +17,8 @@ const root = path.join(__dirname, '..');
 const render = require('../extension/dil-render');
 const exec = (code, scope) => vm.runInNewContext(code, {...scope}, {timeout:3000});
 
+// cardHtml(segment): the HTML (or cardError) the sandbox would have made of a card, {html, images, tex}; it
+// needs a real layout, so there is none here unless a test hands it in (profile obsidian uses it).
 // html: 'folder' | 'single' clicks the HTML export in that form instead (maps: the map option).
 // locale: the language to export in (the one the tests run in when not given).
 async function runExport(raw, {locale, ...options} = {}) {
@@ -32,7 +34,7 @@ async function runExport(raw, {locale, ...options} = {}) {
 // hash: the page is opened with it (a 「回到原对话」 link, #cx-anim=…). setup(w): runs before the panel
 // code, to put the chat on the page or replace what the browser has. after(w): awaited once the
 // export is done, before the results are read (to wait for what goes on in the page meanwhile).
-async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after, math = true} = {}) {
+async function exportIn(raw, {respond, storage = {}, fault, searchImages = false, html = null, maps = true, mode = 'zip', snapshot, cardHtml, appPreview, message, visible = false, link = 'none', ask = false, answer, preview = false, then, hash = '', setup, after, math = true} = {}) {
   const id = raw.conversation_id || 'chat';
   const dom = new JSDOM('<div></div>', {url:`https://chatgpt.com/c/${id}${hash}`, runScripts:'outside-only', ...(visible ? {pretendToBeVisual:true} : {})}), w = dom.window;
   // ChatGPT titles the tab after the chat.
@@ -59,7 +61,7 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
     // The card HTML the sandbox would rasterize must be well-formed XHTML.
     try {const doc = new w.DOMParser().parseFromString(`<div xmlns="http://www.w3.org/1999/xhtml">${render.toHtml(s.tree)}</div>`, 'application/xml');if (doc.getElementsByTagName('parsererror').length) errors.push('card XHTML parse error');}
     catch (e) {errors.push('toHtml: ' + e.message);}
-    return {...s, png:new Uint8Array([137, 80, 78, 71]).buffer, width:600, height:400};
+    return {...s, ...cardHtml?.(s), png:new Uint8Array([137, 80, 78, 71]).buffer, width:600, height:400};
   })});
   w.ChatExportAppBlockPreview = appPreview || (async () => ({png:new Uint8Array([137, 80, 78, 71]).buffer, width:600, height:400}));
   // The print page is a frame (another window): it says it is ready, then receives the export.
@@ -83,7 +85,7 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   const blobs = [];w.URL.createObjectURL = b => {blobs.push(b);return 'blob:https://chatgpt.com/t';};w.URL.revokeObjectURL = () => {};
   w.JSZip = class {file(name, data) {files.push({name, data});}async generateAsync() {return new w.Blob(['zip']);}};
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
-  // Panel settings (e.g. chatExportHtmlCards) as the page's localStorage holds them.
+  // Panel settings (e.g. chatExportProfile) as the page's localStorage holds them.
   // 高级 → 附带调试数据 on, so the checks can read manifest.json (a test can pass 'false').
   for (const [k, v] of Object.entries({'chatExport.uiFolder': 'true', 'chatExport.htmlManifest': 'true', 'chatExport.learningLink': JSON.stringify(link), 'chatExport.learningAsk': JSON.stringify(ask), ...(mode === 'obsidian' ? {'chatExport.obsSave': '"download"'} : {}), ...storage})) w.localStorage.setItem(k, v);
   // fault: force a card fallback ('list', 'image', 'thumb', 'table', 'html' or 'png').
@@ -94,7 +96,7 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   if (!w.CompressionStream && typeof CompressionStream === 'function') {w.CompressionStream = CompressionStream;w.TextEncoder ||= TextEncoder;}
   w.ChatExportDilRender = render;
   setup?.(w);
-  w.eval(fs.readFileSync(path.join(root, 'extension/marked.min.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/fast-text.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/html-export.js'), 'utf8'));for (const file of ['settings.js', 'ui-kit.js', 'fast-content.js']) w.eval(fs.readFileSync(path.join(root, 'extension', file), 'utf8'));
+  w.eval(fs.readFileSync(path.join(root, 'extension/marked.min.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/fast-text.js'), 'utf8'));w.eval(fs.readFileSync(path.join(root, 'extension/html-export.js'), 'utf8'));for (const file of ['card-html.js', 'settings.js', 'ui-kit.js', 'fast-content.js']) w.eval(fs.readFileSync(path.join(root, 'extension', file), 'utf8'));
   const s = w.document.querySelector('[data-archive-owned]').shadowRoot, status = () => s.getElementById('status').textContent;
   const idle = async () => {for (let i = 0; i < 2000 && s.getElementById('preview').disabled; i++) await new Promise(r => setTimeout(r, 5));};
   await idle();

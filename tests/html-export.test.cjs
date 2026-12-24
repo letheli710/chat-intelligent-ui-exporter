@@ -208,10 +208,11 @@ test('what the model says before it works is folded under "Worked for …", as o
   assert.equal(page((await runExport(chat(9), {html:'single', locale:'en'})).html).querySelector('details.worked summary').textContent, 'Worked for 9s');
   const plain = page((await runExport(chat(null), {html:'single', locale:'en'})).html);
   assert.equal(plain.querySelector('details.worked'), null, 'with no recap giving the time, it stays as it was');assert.ok(plain.querySelector('.md[data-message-id="p"]'));
-  // In Markdown (and so in the PDF, made from it) it is a note with the same title, not folded.
+  // In Markdown (and so in the PDF, made from it) it is a note with the same title, not folded; in the style's own way
+  // (GitHub by default; md-layout has the others).
   const md = (await runExport(chat(9), {locale:'en'})).md;
-  assert.match(md, /## ChatGPT\n\n> \[!note\] Worked for 9s\n> I will run the benchmark first\.\n\n> \[!note\] Worked for 9s\n> Then I will draw it\.\n\nDone: \*\*3 ms\*\*\./);
-  assert.doesNotMatch((await runExport(chat(null), {locale:'en'})).md, /\[!note\]/);
+  assert.match(md, /## ChatGPT\n\n> \[!NOTE\]\n> \*\*Worked for 9s\*\*\n>\n> I will run the benchmark first\.\n\n> \[!NOTE\]\n> \*\*Worked for 9s\*\*\n>\n> Then I will draw it\.\n\nDone: \*\*3 ms\*\*\./);
+  assert.doesNotMatch((await runExport(chat(null), {locale:'en'})).md, /\[!NOTE\]/);
 });
 test('long code blocks keep to a height unless the setting is off; the setting has its row and its words', async () => {
   const chat = chatOf('```js\nlet a = 1;\n```');
@@ -450,7 +451,9 @@ test('sources stand in one pill ("A +1"), and the code a chart came from is fold
 });
 
 test('GENUI-L2: an email in its frame, the places folded under the map, the picture group as one large and two small', async () => {
-  const d = page((await runExport(JSON.parse(fs.readFileSync('tests/fixtures/genui-2026-12/GENUI-L2.raw.json', 'utf8')), {html:'single'})).html);
+  // HTML 里的图集图片 全部: the five folded ones are there (the default leaves them out, and reading for Markdown first may
+  // already have left them undownloaded).
+  const d = page((await runExport(JSON.parse(fs.readFileSync('tests/fixtures/genui-2026-12/GENUI-L2.raw.json', 'utf8')), {html:'single', storage:{'chatExport.htmlGallery':'"full"'}})).html);
   // The writing block: the subject on top, the text inside (ChatGPT: a card with the subject and the letter).
   const mail = d.querySelector('.wb.wb-email');
   assert.equal(mail.querySelector('.wb-head').textContent, '项目进度会议邀请');
@@ -472,7 +475,7 @@ test('GENUI-L2: an email in its frame, the places folded under the map, the pict
 test('a writing block keeps plain Markdown outside the HTML export; pictures written by hand stay a plain row', async () => {
   const raw = JSON.parse(fs.readFileSync('tests/fixtures/genui-2026-12/GENUI-L2.raw.json', 'utf8'));
   const md = (await runExport(raw, {})).md;
-  assert.match(md, /^各位同事：$/m);assert.doesNotMatch(md, /\u0000|WBEND/);
+  assert.match(md, /^\*\*项目进度会议邀请\*\*\n\n各位同事：$/m);assert.doesNotMatch(md, /\u0000|WBEND/);
   const d = page((await runExport(chatOf('![a](https://a.example/1.png) ![b](https://a.example/2.png) ![c](https://a.example/3.png) ![d](https://a.example/4.png)'), {html:'single'})).html);
   assert.equal(d.querySelectorAll('.gallery > img').length, 4);assert.equal(d.querySelector('.gallery.bento, .gallery-more'), null);
 });
@@ -513,7 +516,8 @@ test('HTML: a table with badges and a list with markers of its own are drawn as 
   assert.equal(table.querySelector('.badge.b-success').textContent, '支持');assert.ok(table.querySelector('.badge.b-warning, .badge.b-danger'));
   assert.ok(!table.textContent.includes('［'));
   // The list of films: a year as each item's marker, a line down to the next, the poster beside its text at its width.
-  const t = page((await runExport(travel, {html:'single', searchImages:true})).html), list = t.querySelector('.dil-root.rich ol.lst-m.lst-line');
+  // (A list with pictures is a card since the Markdown merge: drawn by the same renderer, as the card keeps it.)
+  const t = page((await runExport(travel, {html:'single', searchImages:true})).html), list = t.querySelector('.dil-root ol.lst-m.lst-line');
   assert.ok(list);assert.equal(list.children.length, 13);
   assert.equal(list.querySelector('li > .li-mark > .caption').textContent, '1998');
   assert.match(list.querySelector('li > .li-body .row img.img-real').getAttribute('style'), /width:76px;height:114px/);
@@ -542,9 +546,9 @@ test('HTML 里的网络图片 / 生成图片: a picture is measured and only one
   assert.ok(src.includes("if(larger&&k===1){bitmap.close?.();return blob;}"));
   assert.ok(src.includes("const small=await thumbnail(a.blob,1024,'#fff',true);if(small.size<a.blob.size){a.blob=small;a.shrunk=true;}"));
   assert.equal(settings.defaults.htmlMade, 'original');assert.deepEqual(settings.choices.htmlMade, ['original', 'small']);
-  assert.ok(src.includes("async function shrinkMade(files,messages){if(cfg().htmlMade!=='small')return;"));
+  assert.ok(src.includes("async function shrinkMade(files,messages,always=false){if(!always&&cfg().htmlMade!=='small')return;"));
   // A PNG of the chat is kept as a WebP when that is smaller, after the choice above, in the HTML export only (1.3.76).
-  assert.ok(src.includes("if(html){await shrinkMade(files,messages);await packPng(files);await fitPictures(messages);}runMark('shrink');"));
+  assert.ok(src.includes("if(html){await shrinkMade(files,messages);await packPng(files);await fitPictures(messages);}"));
   assert.ok(src.includes("files.filter(f=>f.blob?.size>2e5&&/\\.png$/i.test(f.path))"));
   assert.ok(src.includes("const small=await canvasFile(canvas,'image/webp',.9);if(small.size<f.blob.size){f.blob=small;f.packed=true;f.path=f.path.replace(/\\.\\w+$/,'.webp');}"));
   assert.ok(src.includes("messages.filter(m=>m.role!=='user')"));
@@ -611,7 +615,7 @@ test('a card picture is sized from the box the card shows it in', () => {
   assert.ok(sandbox.includes("for (const [url, ...box] of boxes || []) (shown[url] ||= []).push(box);"));
   assert.ok(sandbox.includes("return {segments, variants, shown, timings:{"));
   assert.ok(src.includes("function applySnapshot(m,result){m.pictureBoxes=result.shown||null;"));
-  assert.ok(src.includes("if(html){await shrinkMade(files,messages);await packPng(files);await fitPictures(messages);}runMark('shrink');"));
+  assert.ok(src.includes("if(html){await shrinkMade(files,messages);await packPng(files);await fitPictures(messages);}"));
   assert.ok(src.includes("const need=Math.min(long,Math.ceil(share*long*2*768/720))"));
   assert.ok(src.includes("if(!(need>0)||(need<=has*1.1&&need>=has*.75))return;"));
 });

@@ -8,7 +8,7 @@
   const ICONS={
     list:'<path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/>',
     chev:'<path d="m6 9 6 6 6-6"/>',
-    archive:'<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    archive:'<circle cx="15" cy="19" r="2"/><path d="M20.9 19.8A2 2 0 0 0 22 18V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h5.1"/><path d="M15 11v-1"/><path d="M15 17v-2"/>',
     file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
     code:'<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
     printer:'<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
@@ -17,6 +17,7 @@
     gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     refresh:'<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
     x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    image:'<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
     camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
     ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
@@ -39,7 +40,7 @@
   const kindIcon={md:'file',zip:'archive',html:'code',pdf:'printer',obsidian:'obsidian'};
   // The words are looked up when the settings are drawn, in the language picked then.
   const TIPS={};
-  for(const k of ['saveAs','prose','cards','htmlForm','map','codeScroll','share','fver','yaml','ui','htmlManifest','htmlPack','shortcut','obs','ver','language','animAsk','animShot','animMiss','animWait','frameLimit','gallery','made','dock','dockPos','kind','roles','stamps','model','raw','obsSave','obsProse','obsYaml'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
+  for(const k of ['saveAs','prose','profile','obsidianFormat','mdGallery','galleryOriginals','cardText','htmlForm','map','codeScroll','share','fver','yaml','ui','htmlManifest','htmlPack','shortcut','obs','ver','language','animAsk','animShot','animMiss','animWait','frameLimit','gallery','made','dock','dockPos','kind','roles','stamps','model','raw','obsSave','obsYaml'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
   // An ⓘ with help also opens the explanation page (help.html#<help>) on click or Enter.
   const info=(key,help)=>`<span class="info" tabindex="0" role="${help?'button':'img'}" aria-label="${esc(TIPS[key])}${help?esc(t('set.helpHint')):''}" data-tip="${esc(TIPS[key]+(help&&!TIPS[key].includes('ⓘ')?'\n\n'+t('tip.seeHelp'):''))}"${help?` data-help="${help}"`:''}>${icon('info')}</span>`;
   const onOff=(on,off)=>(v,ctx,own)=>own?t(on):t(off||'set.off');
@@ -67,23 +68,31 @@
       {key:'htmlMap',label:t('set.html.map'),tip:'map',help:'html-map',value:onOff('set.on','set.htmlMap.off'),control:'switch'},
       {key:'htmlCodeScroll',label:t('set.htmlCodeScroll'),tip:'codeScroll',value:onOff('set.on','set.htmlCodeScroll.off'),control:'switch'},
     ]},
-    // Markdown: the text file and the ZIP (and 折叠块等特殊标签 the HTML page too).
+    // Markdown: the text file and the ZIP (and 折叠块等特殊标签 the HTML page too). Markdown 写法: where what ChatGPT
+    // keeps aside goes (Settings.layout); Obsidian's own Markdown is 保存到 Obsidian's.
     {key:'md',title:t('set.md'),rows:[
+      {key:'profile',label:t('set.profile'),tip:'profile',help:'md-style',value:v=>t(`set.profile.${v.profile}Short`),control:'seg',options:[['basic',t('set.profile.basicShort')],['generic',t('set.profile.genericShort')]]},
       {key:'proseHtml',label:t('set.proseHtml'),tip:'prose',help:'prose-html',value:v=>v.proseHtml==='keep'?t('set.proseHtml.keep'):t('set.proseHtml.escape'),control:'seg',options:[['escape',t('set.proseHtml.escapeShort')],['keep',t('set.proseHtml.keepShort')]]},
-      {key:'yaml',label:t('set.yaml'),tip:'yaml',help:'file-head',value:onOff('set.yaml.on','set.yaml.off'),control:'switch'},
+      {key:'yaml',label:t('set.yaml'),tip:'yaml',help:'file-head',sep:true,value:onOff('set.yaml.on','set.yaml.off'),control:'switch'},
       {key:'model',label:t('set.model'),tip:'model',help:'file-head',dim:v=>!v.yaml,value:onOff('set.model.on'),control:'switch'},
       {key:'timestamps',label:t('set.timestamps'),tip:'stamps',help:'file-head',value:onOff('set.timestamps.on'),control:'switch'},
     ]},
     // Where a note goes, then (sep) Obsidian's own options. In an incognito window the folder is that
-    // window's own and its name is not kept (settings.js).
+    // window's own and its name is not kept (settings.js). 卡片用 HTML also keeps or makes text of the answers' HTML.
     {key:'obs',title:'Obsidian',rows:[
       {key:'obsSave',label:t('set.obsSave'),tip:'obsSave',help:'obs-save',control:'seg',options:[['folder',t('set.obsFolder')],['download',t('set.obsSave.download')]]},
       {key:'obsFolder',label:t('set.obsFolder'),tip:'obs',help:'obs-save',dim:v=>v.obsSave==='download',value:v=>S.incognito?t('set.obsFolder.incognito'):v.obsidianFolder?`${v.obsidianFolder} /`:t('set.obsFolder.none'),control:'button',text:t('set.obsFolder.button')},
-      {key:'obsProseHtml',label:t('set.proseHtml'),tip:'obsProse',help:'prose-html',sep:true,control:'seg',options:[['escape',t('set.proseHtml.escapeShort')],['keep',t('set.proseHtml.keepShort')]]},
-      {key:'obsYaml',label:t('set.obsYaml'),tip:'obsYaml',help:'file-head',control:'switch'},
+      {key:'obsidianFormat',label:t('set.obsidianFormat'),tip:'obsidianFormat',help:'cards-html',sep:true,value:onOff('set.obsidianFormat.on','set.obsidianFormat.off'),control:'switch'},
+      {key:'obsYaml',label:t('set.obsYaml'),tip:'obsYaml',help:'file-head',sep:true,control:'switch'},
       {key:'obsModel',label:t('set.model'),tip:'model',help:'file-head',dim:v=>!v.obsYaml,control:'switch'},
       {key:'obsTimestamps',label:t('set.timestamps'),tip:'stamps',help:'file-head',control:'switch'},
-      {key:'htmlCards',label:t('set.htmlCards'),beta:true,tip:'cards',help:'html-cards',value:onOff('set.htmlCards.on','set.htmlCards.off'),control:'switch'},
+    ]},
+    // The pictures of Markdown and Obsidian, one set for both (1.5.14): right after Obsidian, its name says whose they
+    // are. The HTML page has its own (网络图片, 生成图片).
+    {key:'pics',title:t('set.mdPics'),rows:[
+      {key:'gallery',label:t('set.gallery'),tip:'mdGallery',help:'gallery',value:v=>t(`set.gallery.${v.gallery}`),control:'select',options:['shown','box','sheet'].map(k=>[k,t(`set.gallery.${k}`)])},
+      {key:'galleryOriginals',label:t('set.galleryOriginals'),tip:'galleryOriginals',help:'gallery-originals',value:onOff('set.galleryOriginals.on','set.galleryOriginals.off'),control:'switch'},
+      {key:'cardText',label:t('set.cardText'),tip:'cardText',help:'card-text',value:onOff('set.cardText.on','set.cardText.off'),control:'switch'},
     ]},
     // ChatGPT animations, in two parts with a line between (sep): asking (卡片等待 counts only while the card
     // asks), then the link and the pictures.
@@ -105,7 +114,7 @@
     ]},
     {key:'btns',title:t('set.btns'),rows:[
       {key:'dockShow',label:t('set.dockShow'),tip:'dock',help:'page-buttons',value:onOff('set.dockShow.on','set.dockShow.off'),control:'switch'},
-      {key:'dockPos',label:t('set.dockPos'),tip:'dockPos',help:'page-buttons',dep:true,dim:v=>!v.dockShow,value:v=>v.dockPos==='corner'?t('set.dockPos.corner'):t('set.dockPos.input'),control:'seg',options:[['input',t('set.dockPos.inputShort')],['corner',t('set.dockPos.cornerShort')]]},
+      {key:'dockPos',label:t('set.dockPos'),tip:'dockPos',help:'page-buttons',dep:true,dim:v=>!v.dockShow,value:v=>t(`set.dockPos.${v.dockPos}`),control:'select',options:[['corner',t('set.dockPos.corner')],['title',t('set.dockPos.title')],['share',t('set.dockPos.share')]]},
       // What Chrome really bound (ctx.keys, read by mountSettings): Chrome gives the suggested
       // Alt+Shift+E only on a first install, and a key put on its own toolbar-panel row opens that instead.
       {key:'shortcut',label:t('set.shortcut'),tip:'shortcut',help:'shortcut',value:(v,ctx)=>!ctx.keys?'':ctx.keys.sidebar?t('set.shortcut.value',ctx.keys.sidebar):ctx.keys.action?t('set.shortcut.onAction',ctx.keys.action):t('set.shortcut.none'),control:'button',text:t('set.shortcut.button')},
@@ -159,7 +168,7 @@
     for(const r of under)r.classList.add('narrow');}
 
   // The mark before each group's name where they fold.
-  const GROUP_ICONS={general:'download',html:'code',anim:'camera',name:'list',md:'file',obs:'obsidian',btns:'listchecks',adv:'gear'};
+  const GROUP_ICONS={general:'download',html:'code',anim:'camera',name:'list',md:'file',obs:'obsidian',pics:'image',btns:'listchecks',adv:'gear'};
   // Draws the settings into container and keeps them in step with the store, 每次导出时选择保存位置 in
   // 通用 (unless save is false). fold: each group a card that opens and folds under its name, several
   // open at once if wanted (the toolbar panel and the sidebar, as before the new look); else every group is
@@ -542,7 +551,7 @@
 #output{width:100%;height:120px;border:0;border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--hair);font:11.5px/1.5 ui-monospace,Consolas,monospace;padding:10px 12px;resize:vertical}
 .setview{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:calc(var(--sbt,90px) + 2px) 0 24px}
 /* The two buttons: the same width whatever the format, as in the toolbar panel (the longest name fits). */
-.dock{position:fixed;z-index:2147483645;display:flex;flex-direction:column;gap:8px;min-width:178px;align-items:stretch}
+.dock{position:fixed;z-index:2147483645;display:flex;flex-direction:column;gap:8px;align-items:stretch}
 .spl{display:flex;position:relative;border-radius:999px;background:var(--surface);box-shadow:var(--float);color:var(--text)}
 .spl>button{height:36px;padding:0 12px 0 14px;border:0;border-radius:0;background:transparent;font-size:13.5px;font-weight:500;color:inherit;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .spl>button:hover:not(:disabled){background:var(--hover)}
@@ -557,15 +566,46 @@
 .spl.pri .arr,.spl.pri>.oopen{border-left:1px solid color-mix(in srgb,var(--onbtn) 30%,transparent)}
 .spl.pri>.oopen{padding:0 10px}
 .spl.pri>.oopen:disabled{opacity:.5;cursor:default}
-.dock.narrow,.dock.compact{min-width:0}
-.dock.narrow .spl .main span,.dock.narrow .spl .main small{display:none}
-.dock.narrow .spl>.main{padding:0 10px 0 13px}
-.dock.compact{gap:6px}
-.dock.compact .spl .main small{display:none}
-.dock.compact .spl>button{height:32px;padding:0 11px;font-size:13px}
-.dock.compact .spl .arr,.dock.compact .spl.pri>.oopen{padding:0 8px}
 .dock.busy .spl{opacity:.55;pointer-events:none}
 .dock .menu{bottom:calc(100% + 8px);right:0;min-width:232px}
+/* In ChatGPT's title bar (button position, 1.5.1): side by side and of one width, the white one outlined rather than lifted, the format left out (it is in the Export tooltip and its arrow's menu). */
+.dock.inline{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.dock.inline .spl{box-shadow:inset 0 0 0 1px var(--hair)}
+.dock.inline .spl.pri{box-shadow:none}
+.dock.inline .spl>button{height:34px}
+.dock.inline .spl .main small{display:none}
+.dock.inline .spl>.main{padding:0 6px 0 11px;gap:5px;font-size:13px;justify-content:center}
+.dock.inline .spl .arr{padding:0 7px 0 5px}
+.lab{display:grid;justify-items:center}
+.lab>i{grid-area:1/1;font-style:normal;display:flex;align-items:center;gap:5px;visibility:hidden}
+.lab>i.on{visibility:visible}
+.dock.inline.icons .spl .main>span:not(.lab),.dock.inline.icons .lab span{display:none}
+.dock.inline.icons .spl>.main{padding:0 8px 0 11px}
+/* In the bottom right corner (按钮位置 右下角, 1.5.18): two round icons, the format's arrow a small one on the second. */
+.dock.round{gap:10px;min-width:0;width:44px}
+.dock.round .spl{width:44px;height:44px;border-radius:50%}
+.dock.round .spl>.main{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}
+.dock.round .spl .main .ic{width:20px;height:20px}
+.dock.round .spl .main>span:not(.lab),.dock.round .lab span,.dock.round .spl:not(.pri)>.arr{display:none}
+.dock.round .spl.pri>.arr{position:absolute;right:-4px;bottom:-4px;width:22px;height:22px;padding:0;justify-content:center;border:0;border-radius:50%;background:var(--surface);color:var(--text);box-shadow:var(--float)}
+.dock.round .spl.pri>.arr:hover:not(:disabled){background:color-mix(in srgb,var(--text) 8%,var(--surface))}
+.dock.round .spl.pri>.arr .ic{width:12px;height:12px}
+/* With no room there, the same two above the input box, smaller, side by side (ABOVE in fast-content.js has the sizes). */
+.dock.round.above{flex-direction:row;gap:8px;width:auto}
+.dock.round.above .spl,.dock.round.above .spl>.main{width:36px;height:36px}
+.dock.round.above .spl .main .ic{width:18px;height:18px}
+.dock.round.above .spl.pri>.arr{width:18px;height:18px}
+/* ChatGPT shows something over the whole chat (a picture, its settings). All of it: the icon shown in .lab says visible itself. */
+.dock.away,.dock.away *{visibility:hidden!important}
+.dock.down .menu{top:calc(100% + 8px);bottom:auto}
+.dock.left .menu{left:0;right:auto}
+.dock.ring{border-radius:999px;animation:cx-ring 1.2s ease-in-out 3}
+@keyframes cx-ring{0%,100%{box-shadow:0 0 0 3px var(--btn)}50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--btn) 30%,transparent)}}
+@media (prefers-reduced-motion:reduce){.dock.ring{animation:none;box-shadow:0 0 0 3px var(--btn)}}
+.moved{position:fixed;z-index:2147483646;width:280px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:12px 14px;border-radius:18px;background:var(--surface);color:var(--text);box-shadow:var(--float);font-size:13px;line-height:1.5}
+.moved b{display:block;font-size:13.5px;font-weight:600;margin-bottom:2px}
+.moved p{margin:0 0 10px;white-space:pre-line}
+.moved button{border:0;border-radius:999px;padding:6px 14px;background:var(--btn);color:var(--onbtn);font-size:13px;font-weight:500}
 .mi small{color:var(--muted);font-size:12px}
 .mi .ok{margin-left:auto;display:grid;visibility:hidden}
 .mi .ok .ic{color:var(--text)}

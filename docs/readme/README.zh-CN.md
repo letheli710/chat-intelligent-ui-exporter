@@ -47,12 +47,10 @@
 > ChatGPT 原生演示部分的两段动图是中文界面，其他动图和截图是英文界面；扩展会跟随浏览器语言，中文浏览器里显示的就是中文。
 
 > [!NOTE]
-> **1.5.0 新增** · [发布说明](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
-> - **HTML 网页更像 ChatGPT 了**：ChatGPT 自己画的图表、地图、图集和组件按页面上的样子保留，公式由浏览器来画。
-> - **新外观**：侧边栏、工具栏面板和设置换了样子，可选浅色、深色和主题色。
-> - **设置按格式分组**：Obsidian 单独一组，笔记也可以直接下载成 ZIP，不必选文件夹。
-> - **原生演示的图片**：可以截图，也可以只放写着名称的占位图。
-> - **说明页加了动画**：怎么选格式、文件开头和消息时间、图片、保存到 Obsidian、快捷键，点设置旁的 ⓘ 就能看。
+> **1.6.0 新增** · [发布说明](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.6.0)
+> - **Markdown 按你看笔记的地方写**：「Markdown 写法」选 GitHub 风格（默认）时，卡片文字这类附加内容放进提示框；选基础在哪里都显示得整齐。存到 Obsidian 的笔记把附加内容折叠起来，图片大小和 ChatGPT 上差不多；开着「卡片用 HTML」时，卡片写成跟着主题变色的 HTML。图集、原图和卡片文字在「Markdown 和 Obsidian 的图片」里统一设。
+> - **卡片里的 Mermaid 图**：Markdown 里放到卡片图片下面，Obsidian 和 GitHub 能直接画出来，不再藏在折叠的卡片文字里（[#18](https://github.com/letheli710/chat-intelligent-ui-exporter/issues/18)）。
+> - **按钮更小，放在右下角**：输入框右边的两个圆形图标；那里放不下时（比如打开了 Work 的右侧面板），移到输入框上方。在设置的「按钮位置」里可以换到 ChatGPT 顶栏，放在对话标题后面或「分享」按钮旁。放大图片时按钮不再盖在上面；对话加载完之前也不会显示任何东西。
 
 ## 为什么做这个
 
@@ -79,7 +77,7 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 
 ## 安装
 
-**[从 Chrome 应用商店添加](https://chromewebstore.google.com/detail/ihafokdfebfimnngnbkcafbpajkkloef)**，然后在 [chatgpt.com](https://chatgpt.com) 打开一段对话，输入框旁会出现两个按钮。
+**[从 Chrome 应用商店添加](https://chromewebstore.google.com/detail/ihafokdfebfimnngnbkcafbpajkkloef)**，然后在 [chatgpt.com](https://chatgpt.com) 打开一段对话，右下角输入框旁会出现两个圆形按钮。
 
 应用商店的版本要等 Google 审核后才更新，可能比这里的最新版本晚几天。
 
@@ -97,19 +95,19 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 
 ## 快速上手
 
-在 [chatgpt.com](https://chatgpt.com) 打开一段对话，输入框右侧会出现两个按钮：上面是**选择**（列表图标），下面是**导出**，显示当前格式的图标。每个按钮都带一个小箭头，点它会打开对应的菜单。
+在 [chatgpt.com](https://chatgpt.com) 打开一段对话，右下角输入框旁会出现两个圆形按钮：**选择**（列表图标）和导出按钮，导出按钮的图标就是当前格式，鼠标停在上面能看到名称。点导出按钮上的小箭头可以换格式。在设置的「按钮位置」里可以把它们换到 ChatGPT 顶栏，放在对话标题后面或「分享」按钮旁。
 
 <p align="center">
-  <img src="../images/buttons.png" width="680" alt="ChatGPT 输入框右侧的两个按钮：上面是「选择」，下面是「导出」，各带一个打开菜单的箭头">
+  <img src="../images/buttons.png" width="680" alt="ChatGPT 输入框旁的两个圆形按钮：「选择」，和带小箭头的导出按钮">
 </p>
 
 ### 导出整段对话
 
-1. **先选格式。** 点**导出**旁的箭头，选择 Markdown 纯文字、Markdown 压缩包、HTML 网页、PDF 或 Obsidian。选过会记住，按钮上会显示它的图标。
-2. **点导出。** 对话会立刻按这个格式导出：所有消息都导出，除非你只勾选了其中一部分（见下文）。如果从没选过格式，就是 Markdown 压缩包（`.zip`）。
+1. **先选格式。** 点导出按钮旁的箭头，选择 Markdown 纯文字、Markdown 压缩包、HTML 网页、PDF 或 Obsidian。选过会记住，按钮上会显示这个格式的图标。
+2. **点导出按钮。** 对话会立刻按这个格式导出：所有消息都导出，除非你只勾选了其中一部分（见下文）。如果从没选过格式，就是 Markdown 压缩包（`.zip`）。
 
 <p align="center">
-  <img src="../images/export-html.gif" width="860" alt="点「导出」旁的箭头，选 HTML 网页，再点「导出」；提示 HTML 已导出">
+  <img src="../images/export-html.gif" width="860" alt="点导出按钮旁的箭头，选 HTML 网页，再点图标变成 HTML 的按钮；提示 HTML 已导出">
 </p>
 
 ### 只导出部分消息
@@ -118,10 +116,10 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 2. 取消勾选不要的消息。顶部的按钮（「全部」「只选提问」「只选回答」）可以一次勾选全部消息、只勾选你的提问或只勾选回答。
 3. 点侧边栏底部的**导出**。格式菜单也在那里。
 
-不打开侧边栏也能快速选择：点**选择**旁的箭头，选*全部消息*、*只选提问*或*只选回答*，再点输入框旁的**导出**。
+按钮放在 ChatGPT 顶栏时，不打开侧边栏也能快速选择：点**选择**旁的箭头，选*全部消息*、*只选提问*或*只选回答*，再点导出按钮。
 
 <p align="center">
-  <img src="../images/export-flow.gif" width="860" alt="点「选择」，在侧边栏里取消勾选两条消息，再在选好 HTML 网页的情况下点「导出」">
+  <img src="../images/export-flow.gif" width="860" alt="点「选择」，在侧边栏里取消勾选两条消息，再点侧边栏底部的「导出」">
 </p>
 
 ### 从工具栏
@@ -149,7 +147,7 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
 | **PDF（打印）** | 通过打印对话框 | 打印、提交。文字能选中、能搜索，A4 排版。 |
 | **Obsidian** | 你笔记库里的一篇笔记，附带 `assets/` 和 `files/` | 把对话存进 Obsidian。内容和 Markdown 压缩包一样，直接存进你选的笔记文件夹。也可以直接下载成 ZIP。 |
 
-**Obsidian 笔记是什么样的。** 它是 Obsidian 能直接读的 Markdown：顶部是属性（标题、来源、时间和模型）；大多数卡片是一张图，后面跟着一个折叠的标注框（callout，`> [!note]-`），里面是卡片的文字；图片放在笔记旁边的 `assets/` 里。ChatGPT 写在回答里的 HTML，比如 `<details>` 折叠块或小的 `<svg>` 图，默认保留效果：折叠块能展开和收起，图会显示出来。这一项和属性在设置里有 Obsidian 自己的一组，和 Markdown 分开设；Markdown 默认像在 ChatGPT 上一样把这些 HTML 显示成文字，换什么软件看都一样。见[Markdown 和 Obsidian 的设置](../export-formats.md#markdown-and-obsidian-settings)（英文）。
+**Obsidian 笔记是什么样的。** 它是 Obsidian 能直接读的 Markdown：顶部是属性（标题、来源、时间和模型）；只展示内容的卡片写成跟着主题变色的 HTML；带按钮、滑块的卡片是一张图，后面跟着一个折叠的标注框（callout，`> [!note]-`），里面是卡片的文字；图片放在笔记旁边的 `assets/` 里。ChatGPT 写在回答里的 HTML，比如 `<details>` 折叠块或小的 `<svg>` 图，默认保留效果：折叠块能展开和收起，图会显示出来。关掉「卡片用 HTML」，笔记里就没有 HTML，卡片全是图片。这一项和属性在设置里有 Obsidian 自己的一组，和 Markdown 分开设；Markdown 默认像在 ChatGPT 上一样把这些 HTML 显示成文字，换什么软件看都一样。见[Markdown 和 Obsidian 的设置](../export-formats.md#markdown-and-obsidian-settings)（英文）。
 
 可以导出整段对话，也可以只导出勾选的消息；已保存的对话（`/c/…`）和分享链接（`/share/…`）都行。长对话通常一秒左右导完，标签页在后台也可以。各格式的细节见 [docs/export-formats.md](../export-formats.md)（英文）。
 
@@ -162,18 +160,20 @@ ChatGPT 的回答早就不只是文字了：表格、公式、生成的图片、
     <td width="50%" valign="top">
       <b>HTML 网页：卡片照样能用</b><br><br>
       <i>1. 在 ChatGPT 里选 HTML 网页，点导出。</i><br>
-      <img src="../images/export-html.gif" alt="在 ChatGPT 里：在「导出」旁的菜单中选 HTML 网页，再点「导出」"><br><br>
+      <img src="../images/export-html.gif" alt="在 ChatGPT 里：在导出按钮旁的菜单中选 HTML 网页，再点这个按钮"><br><br>
       <i>2. 在 Chrome 里离线打开导出的 <code>.html</code> 文件。卡片会重新运行：Budget / Comfort / Luxury 和天数滑块会改变总价。</i><br>
       <img src="../images/html-card.gif" alt="在 Chrome 里打开导出的 HTML 文件：在 Budget、Comfort、Luxury 之间切换，拖动天数滑块，总价跟着变">
     </td>
     <td width="50%" valign="top">
       <b>Markdown：一张图加可搜索的文字</b><br><br>
-      <i>Markdown 压缩包里的卡片图 <code>assets/card-a2-1.png</code>。它是卡片默认状态的静态图片，里面什么都点不了。</i><br>
-      <img src="../images/markdown-card.png" alt="为 Markdown 导出画成静态图片的卡片"><br><br>
-      <i>在 <code>conversation.md</code> 里，图片后面跟着一个折叠的标注框，里面是卡片的文字，可以搜索和复制：</i>
-<pre lang="markdown">![交互卡片](assets/card-a2-1.png)
+      <i>Markdown 压缩包里的卡片图 <code>assets/card-a2-1.jpg</code>。它是卡片默认状态的静态图片，里面什么都点不了。</i><br>
+      <img src="../images/markdown-card.jpg" alt="为 Markdown 导出画成静态图片的卡片"><br><br>
+      <i>在 <code>conversation.md</code> 里，图片后面跟着一个提示框，里面是卡片的文字，可以搜索和复制：</i>
+<pre lang="markdown">![交互卡片](assets/card-a2-1.jpg)
 
-&gt; [!note]- 卡片文字
+&gt; [!NOTE]
+&gt; **卡片文字**
+&gt;
 &gt; **Kyoto trip budget** · [Estimate]
 &gt; 选项：Budget / **Comfort** / Luxury
 &gt; | Item  | Per day | Total |
@@ -240,18 +240,19 @@ flowchart LR
 <details>
 <summary><b>看看设置页</b></summary>
 <br>
-<img src="../images/settings.png" width="560" alt="设置页，按格式分组：通用、HTML 网页、Markdown、Obsidian、ChatGPT 原生演示、文件名、页面上的按钮、高级">
+<img src="../images/settings.png" width="560" alt="设置页，按格式分组：通用、HTML 网页、Markdown、Obsidian、Markdown 和 Obsidian 的图片、ChatGPT 原生演示、文件名、页面上的按钮、高级">
 </details>
 
 | 分组 | 里面有什么 |
 | --- | --- |
 | **通用** | 默认导出格式；**每次导出时选择保存位置**（而不是直接放进「下载」）；导出后自动关闭侧边栏；角色名称；语言（跟随浏览器，或在 10 种语言里选）。 |
 | **HTML 网页** | **网页的形式**：单文件（默认，方便发送）或带文件夹的 ZIP（图片多时更合适）。网络图片和生成图片保留原样还是压缩；联网地图按钮；长代码块限高滚动。[详情](../export-formats.md#html-page) |
-| **Markdown** | 管纯文字和压缩包。**折叠块等特殊标签**：ChatGPT 写在回答里的 HTML 转成文字（换什么软件看都一样）或保留效果，HTML 网页也按这一项；YAML 属性（标题、来源、时间、模型）；消息时间戳。 |
-| **Obsidian** | **保存到**：笔记文件夹（默认），或**直接下载**一个 ZIP，解压到库里。有自己的一套，和 Markdown 分开设：折叠块等特殊标签（默认保留效果）、笔记属性、模型名称、消息时间戳。**图文卡片用 HTML**（Beta）：图文列表卡片写成左图右文，而不是表格。[详情](../export-formats.md#obsidian) |
+| **Markdown** | 管纯文字和压缩包。**Markdown 写法**：GitHub 风格（默认）把卡片文字、图集里其余的图这类附加内容放进提示框，GitHub、Typora、Obsidian 都认；基础在哪里都显示得整齐。**折叠块等特殊标签**：ChatGPT 写在回答里的 HTML 转成文字（换什么软件看都一样）或保留效果，HTML 网页也按这一项；YAML 属性（标题、来源、时间、模型）；消息时间戳。 |
+| **Obsidian** | **保存到**：笔记文件夹（默认），或**直接下载**一个 ZIP，解压到库里。**卡片用 HTML**（开）：卡片用 HTML、跟着主题变色，回答里的 HTML 保留；关掉后笔记里没有 HTML，卡片是图片。笔记属性、模型名称、消息时间戳和 Markdown 分开设。[详情](../export-formats.md#obsidian) |
+| **Markdown 和 Obsidian 的图片** | **图集**：只留 ChatGPT 先显示的几张（默认），其余放提示框，或全部拼成一张。**保留原图**关着时（默认）大图会缩小，ZIP 更小。**卡片文字**：截图下面附上卡片里的字，可以复制和搜索。 |
 | **ChatGPT 原生演示** | 每次询问或直接导出；卡片等待多久；链接（分享链接 / 回到原对话 / 不添加）；**图片**：截图或显示占位图；截图失败时显示占位图或仅留名称；免滚动截图不限次数。见 [ChatGPT 原生演示](#chatgpt-原生演示)。 |
 | **文件名** | 标题、标题加日期、日期加标题，或自定义前缀；可以在末尾加版本号。 |
-| **页面上的按钮** | 在输入框旁显示按钮（放在输入框旁或右下角）；侧边栏快捷键。 |
+| **页面上的按钮** | 页面上的按钮（放在对话标题后面、「分享」按钮旁或右下角）；侧边栏快捷键。 |
 | **高级** | 排查问题用的数据文件、HTML 的压缩、导出原始 JSON、恢复默认设置。 |
 
 ## 隐私和权限

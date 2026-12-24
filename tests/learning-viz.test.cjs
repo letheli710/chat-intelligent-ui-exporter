@@ -619,6 +619,27 @@ test('in the iframe, the first of two animations gets its kind after it is first
   assert.equal(pictures.length, 2);assert.match(pictures[0], /\.svg$/, 'the first place has no picture');assert.match(pictures[1], /\.png$/, 'the second place has its own picture');
   assert.ok(r.md.indexOf('第一段') < r.md.indexOf(pictures[0]) && r.md.indexOf(pictures[0]) < r.md.indexOf('第二段') && r.md.indexOf('第二段') < r.md.indexOf(pictures[1]));
 });
+// 1.3.108 (main 1.3.52): a map whose answer is not on the page is copied from the hidden iframe, with the
+// animations, and the chat the reader sees is not scrolled for it.
+test('a map not on the page comes from the hidden iframe: its picture is in the export and the page is not scrolled', async () => {
+  const {runExport} = require('../scripts/edge-harness.cjs'), seen = {};
+  const refs = [{type:'client_defined_widget', category:'map', data:{points:[{name:'Jmart', latitude:40.759, longitude:-73.829, entity:{rating:3}}]}}];
+  const dil = {code:'DIL.render(__dil.jsx(()=>__dil.jsx(__dil.Fragment,null,__dil.jsx("text",null,"去哪里买"),__dil.jsx("__chatgptClientDefinedWidget",{"invocationId":"w"}))))', constants:{}, requiredComponents:[], clientDefinedWidgets:{w:{status:'resolved', refIndex:0}}, appData:{}, fallbackMarkdown:'去哪里买'};
+  const chat = {conversation_id:'c1', title:'地图', current_node:'m', mapping:{q:{parent:null, children:['m'], message:{id:'q', author:{role:'user'}, content:{content_type:'text', parts:['哪里买']}, metadata:{}}},
+    m:{parent:'q', children:[], message:{id:'m', author:{role:'assistant'}, recipient:'all', content:{content_type:'text', parts:['x']}, metadata:{model_dil_v2:dil, content_references:refs}}}}};
+  const inside = '<div data-turn-key="t1" data-chatgpt-search-message-ids="m"><div data-dil-message-id="m"><div class="mapboxgl-map"><canvas class="mapboxgl-canvas" width="768" height="400"></canvas></div></div></div>';
+  let wheels = 0;
+  const setup = w => {frameSetup([], seen, {}, inside)(w);w.CSS ??= {escape:s => String(s)};
+    const context = new Proxy({}, {get:(t, k) => k === 'measureText' ? () => ({width:20}) : k === 'getImageData' ? (x, y, cw, ch) => ({data:new Uint8ClampedArray(cw * ch * 4).fill(255)}) : k in t ? t[k] : () => {}, set:(t, k, v) => (t[k] = v, true)});
+    w.OffscreenCanvas = class {constructor(a, b) {this.width = a;this.height = b;}getContext() {return context;}async convertToBlob() {return new w.Blob(['map'], {type:'image/jpeg'});}};
+    w.addEventListener('wheel', () => wheels++, true);};
+  const r = await runExport(chat, {link:'none', visible:true, setup});
+  assert.equal(seen.frames, 1, 'the iframe was opened for the map');
+  assert.ok(r.files.has('assets/map-m-1.jpg'), [...r.files.keys()].join(' '));
+  assert.match(r.md, /!\[地图：1 个地点\]\(assets\/map-m-1\.jpg\)/);
+  assert.deepEqual(r.warnings.filter(x => /地图/.test(x)), []);
+  assert.equal(wheels, 0, 'the chat on the page is not scrolled');
+});
 
 // ChatGPT's own widgets (scores, a stock chart, a clock…): the server fills them in and only the page draws them.
 const widgetDil = (body, results) => ({code:`DIL.render(__dil.jsx(()=>${body}))`, constants:{}, appData:{opGenui:{componentResults:results}}, requiredComponents:['NbaScores', 'CurrencyConverterWidgetWithSource', 'Cite'], clientDefinedWidgets:{}, contentReferences:[]});
@@ -652,7 +673,9 @@ test('export: a widget standing in the answer is copied from the page, found by 
   const made = [];
   const setup = parts => w => {widgetPage(parts)(w);const Canvas = w.OffscreenCanvas;w.OffscreenCanvas = class extends Canvas {async convertToBlob(o) {made.push(o?.type);return new w.Blob(['x'], {type:o?.type || 'image/png'});}};};
   const r = await runExport(widgetChat(), {link:'none', visible:true, setup:setup('<h2>昨晚的比分</h2><div data-d-component="card"><button><span>Grizzlies • 97</span></button></div><p>八场都打完了。</p>')});
-  assert.deepEqual([...r.files.keys()].filter(n => /^assets\/learning-/.test(n)), ['assets/learning-m1-1.webp']);assert.deepEqual(made, ['image/webp']);
+  // Copied as a WebP. The Markdown then makes it a JPEG that says its display size, as the cards (1.3.111); jsdom's Blob
+  // cannot be read back, so here that step is only tried (image/jpeg) and the WebP stays; it was checked in Chrome (1.3.111).
+  assert.deepEqual([...r.files.keys()].filter(n => /^assets\/learning-/.test(n)), ['assets/learning-m1-1.webp']);assert.deepEqual(made, ['image/webp', 'image/jpeg']);
   assert.match(r.md, /## 昨晚的比分\n\n!\[ChatGPT 组件：Nba Scores\]\(assets\/learning-m1-1\.webp\)\n\n八场都打完了。/);
   assert.deepEqual(r.warnings.filter(x => /没存到图/.test(x)), []);assert.deepEqual(r.errors, []);
   // The page has one part more than the tree (ChatGPT changed something): nothing is guessed, it is a placeholder.

@@ -247,33 +247,36 @@ table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
    ticks the messages, Export saves the file. At rest (reduced motion): the sidebar open and the file saved. Beside it,
    where the two places put them. */
 .dk-box{position:relative;height:178px;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:8px 0 2px;overflow:hidden}
-.dk-chat{position:absolute;left:12px;top:12px;width:62%;display:grid;gap:7px}
+.dk-chat{position:absolute;left:12px;top:38px;width:62%;display:grid;gap:7px}
 .dk-chat i{height:6px;border-radius:3px;background:color-mix(in srgb,var(--text) 10%,var(--surface));width:90%}.dk-chat i.s{width:60%}.dk-chat i.u{width:40%;height:11px;border-radius:6px;background:var(--tint);justify-self:end}
 .dk-input{position:absolute;left:8px;width:42%;bottom:10px;height:22px;border-radius:11px;border:1px solid var(--line);background:var(--bg);box-sizing:border-box}
 .dk-dock{position:absolute;display:grid;gap:3px;font-size:9.5px;line-height:1;font-weight:600}
 .dk-dock>span{display:flex;align-items:center;gap:3px;border-radius:999px;padding:3px 4px 3px 6px;white-space:nowrap}
 .dk-sel{background:var(--surface);border:1px solid var(--line);color:var(--text)}.dk-exp{background:var(--btn);color:var(--onbtn);border:1px solid var(--btn)}
 .dk-ic,.dk-cv{width:9px;height:9px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}.dk-cv{margin-left:auto;opacity:.7}
-.dk-play{left:calc(42% + 16px);bottom:8px}
+.dk-play{right:calc(27% + 8px);bottom:10px;gap:4px}.dk-play>span{padding:4px}.dk-box>.dk-input{width:56%}
+.dk-bar{position:absolute;left:0;right:0;top:0;height:26px;border-bottom:1px solid var(--line)}.dk-bar i{position:absolute;top:9px;height:8px;border-radius:4px;background:color-mix(in srgb,var(--text) 18%,var(--surface))}.dk-bar .dk-t{left:8px;width:14%}.dk-bar .dk-sh{right:8px;width:8px}
 .dk-side{position:absolute;top:0;right:0;bottom:0;width:27%;background:var(--bg);border-left:1px solid var(--line);padding:12px 8px;display:grid;align-content:start;gap:9px;box-sizing:border-box}
 .dk-side span{display:flex;align-items:center;gap:5px}.dk-side i{height:5px;flex:1;border-radius:3px;background:color-mix(in srgb,var(--text) 12%,var(--bg))}.dk-side i.s{flex:.6}
 .dk-side u{width:10px;height:10px;border-radius:3px;background:var(--pri);color:var(--onpri);font-size:8px;line-height:10px;text-align:center;text-decoration:none;flex:none}
-.dk-toast{position:absolute;left:calc(42% + 8px);bottom:58px;background:var(--surface);border:1px solid var(--hair);border-radius:8px;padding:4px 8px;font-size:10px;font-weight:600;color:var(--text);filter:drop-shadow(0 3px 6px rgba(0,0,0,.14));white-space:nowrap}
+.dk-toast{position:absolute;right:calc(27% + 8px);bottom:58px;background:var(--surface);border:1px solid var(--hair);border-radius:8px;padding:4px 8px;font-size:10px;font-weight:600;color:var(--text);filter:drop-shadow(0 3px 6px rgba(0,0,0,.14));white-space:nowrap}
 .dk-box .am-cur{opacity:0}
-@keyframes dk-cur{0%,4%{opacity:0;left:60%;top:20%}8%{opacity:1;left:60%;top:20%}18%{left:calc(42% + 36px);top:70%;transform:none}20%{transform:scale(.8)}22%{transform:none}38%{left:calc(42% + 36px);top:70%}48%{left:calc(42% + 36px);top:86%;transform:none}50%{transform:scale(.8)}52%{transform:none;opacity:1}62%,100%{opacity:0;left:calc(42% + 36px);top:86%}}
+@keyframes dk-cur{0%,4%{opacity:0;left:60%;top:45%}8%{opacity:1;left:60%;top:45%}18%{left:calc(100% - 19px);top:calc(100% - 44px);transform:none}20%{transform:scale(.8)}22%{transform:none}30%{left:calc(100% - 19px);top:calc(100% - 44px)}48%{left:calc(73% - 19px);top:calc(100% - 21px);transform:none}50%{transform:scale(.8)}52%{transform:none;opacity:1}62%,100%{opacity:0;left:calc(73% - 19px);top:calc(100% - 21px)}}
+@keyframes dk-shift{0%,20%{right:8px}28%,88%{right:calc(27% + 8px)}94%,100%{right:8px}}
 @keyframes dk-side{0%,20%{transform:translateX(105%)}28%,88%{transform:none}94%,100%{transform:translateX(105%)}}
 @keyframes dk-tick{0%,28%{opacity:0}34%,88%{opacity:1}94%,100%{opacity:0}}
 @keyframes dk-toast{0%,52%{opacity:0;transform:translateY(6px)}56%,86%{opacity:1;transform:none}90%,100%{opacity:0}}
 @keyframes dk-press1{0%,19%{filter:none}20%{filter:brightness(.85)}23%,100%{filter:none}}
 @keyframes dk-press2{0%,49%{filter:none}50%{filter:brightness(.85)}53%,100%{filter:none}}
 .dk-cur{animation:dk-cur 9s linear infinite}.dk-side{animation:dk-side 9s ease infinite}.dk-side u{animation:dk-tick 9s linear infinite}
-.dk-toast{animation:dk-toast 9s ease infinite}.dk-play .dk-sel{animation:dk-press1 9s linear infinite}.dk-play .dk-exp{animation:dk-press2 9s linear infinite}
+.dk-toast{animation:dk-toast 9s ease infinite}.dk-play{animation:dk-shift 9s ease infinite}.dk-play .dk-sel{animation:dk-press1 9s linear infinite}.dk-play .dk-exp{animation:dk-press2 9s linear infinite}
 .dk-where{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 2px}
 .dk-where .cap{display:block;text-align:center;margin:4px 0 0}
 .dk-mini{position:relative;height:96px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.dk-mini .dk-input{width:58%;left:6px;bottom:8px;height:16px}.dk-mini .dk-input.mid{left:18%;width:50%}
+.dk-mini .dk-input{width:76%;left:12%;bottom:8px;height:16px}
 .dk-mini .dk-dock{font-size:0;gap:2px}.dk-mini .dk-dock>span{padding:2px 3px}.dk-mini .dk-cv{display:none}
-.dk-at{left:calc(58% + 10px);bottom:6px}.dk-corner{right:5px;bottom:5px}
+.dk-mini .dk-bar{height:18px}.dk-mini .dk-bar i{top:6px;height:6px}.dk-mini .dk-dock{grid-auto-flow:column}
+.dk-at-title{left:calc(14% + 12px);top:4px}.dk-at-share{right:20px;top:4px}.dk-mini .dk-at-corner{right:5px;bottom:7px;grid-auto-flow:row;gap:3px}.dk-mini .dk-at-corner>span,.dk-mini .dk-at-above>span{padding:3px}.dk-at-above{right:14%;bottom:28px}
 #html-map.still *,#page-buttons.still *{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){#html-map *,#page-buttons *{animation:none!important}}
 /* 导出格式怎么选, 文件开头和消息时间, 导出文件里的图片 (Markdown), 保存到 Obsidian, 侧边栏快捷键 (1.5.0). The loops are timed by
@@ -487,6 +490,16 @@ table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
 @keyframes ob-cur2{0%,4%{opacity:0;left:40%;top:30%}6%{opacity:1;left:40%;top:30%}13%{left:82%;top:86%;transform:none}14.5%{transform:scale(.8)}16%{transform:none;opacity:1}18%,67%{opacity:0;left:82%;top:86%}68%{opacity:0;left:78%;top:44%}70%{opacity:1;left:78%;top:44%}84%{opacity:1;left:22%;top:48%}87%,100%{opacity:0;left:22%;top:48%}}
 @keyframes ob-drag{0%,70%{left:70%;top:38%}84%,100%{left:14%;top:42%}}
 .ob-cur1{animation:ob-cur1 12s linear infinite}.ob-cur2{animation:ob-cur2 10s linear infinite}.ob-drag{animation:ob-drag 10s ease-in-out infinite}
+/* Markdown 和 Obsidian 的图片, Markdown 写法, 卡片用 HTML (1.5.14): a card drawn as HTML (pcard) or as a picture of it
+   (shot); a box under a picture (callout) holding a row of small pictures. */
+.pcard{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface)}
+.file .pcard.shot{height:auto}/* not the 34px of the older file drawings */
+.pcard.shot{background:linear-gradient(135deg,color-mix(in srgb,var(--tint) 45%,var(--surface)),color-mix(in srgb,var(--acc) 35%,var(--surface)))}
+.pcard-row{display:grid;grid-template-columns:34px 1fr;gap:6px;align-items:center;margin-top:4px}
+.pcard-row i{display:block;height:28px;border-radius:4px;background:linear-gradient(135deg,var(--tint),var(--acc))}
+.mdimg .callout .strip{margin:3px 0 1px}.mdimg .callout .strip i{height:12px}
+#gallery .opt,#card-text .opt,#gallery-originals .opt,#md-style .opt,#cards-html .opt{min-width:0}
+table.st{margin-top:8px;font-size:13px}table.st small{color:var(--muted)}
 </style></head>
 <body data-page="help">
 <main class="help">
@@ -495,8 +508,9 @@ table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
 <dl class="toc">
 <dt data-i18n="set.general"></dt><dd><a href="#export-kind" data-i18n="help.kind.title"></a><a href="#file-head" data-i18n="help.head.title"></a><a href="#html-images" data-i18n="help.img.title"></a></dd>
 <dt data-i18n="set.html"></dt><dd><a href="#html-form" data-i18n="help.form.title"></a><a href="#html-map" data-i18n="set.html.map"></a></dd>
-<dt data-i18n="set.md"></dt><dd><a href="#prose-html" data-i18n="set.proseHtml"></a></dd>
-<dt>Obsidian</dt><dd><a href="#obs-save" data-i18n="obs.title"></a><a href="#html-cards" data-i18n="set.htmlCards"></a></dd>
+<dt data-i18n="set.md"></dt><dd><a href="#md-style" data-i18n="set.profile"></a><a href="#prose-html" data-i18n="set.proseHtml"></a></dd>
+<dt>Obsidian</dt><dd><a href="#obs-save" data-i18n="obs.title"></a><a href="#cards-html" data-i18n="set.obsidianFormat"></a></dd>
+<dt data-i18n="set.mdPics"></dt><dd><a href="#gallery" data-i18n="set.gallery"></a><a href="#gallery-originals" data-i18n="set.galleryOriginals"></a><a href="#card-text" data-i18n="set.cardText"></a></dd>
 <dt data-i18n="set.anim"></dt><dd><a href="#learning-link" data-i18n="set.learningLinkShort"></a><a href="#learning-shot" data-i18n="help.shot.title"></a><a href="#learning-ask" data-i18n="set.learningAsk"></a></dd>
 <dt data-i18n="set.btns"></dt><dd><a href="#page-buttons" data-i18n="set.dockShow"></a><a href="#shortcut" data-i18n="set.shortcut"></a></dd>
 </dl>
@@ -580,19 +594,6 @@ created: 2026-12-17T14:30:12Z</span><span class="ln t-line-10-45-100"><span clas
 <div class="opt"><b data-i18n="set.htmlMade.small"></b><p data-i18n="help.made.small"></p><div class="see mono" data-i18n="help.made.chipSmall"></div></div>
 </div>
 <div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.img.pick"></span></div>
-<h3 class="sub" id="img-md" data-i18n="help.imgmd.title"></h3>
-<p data-i18n="help.imgmd.intro"></p>
-<div class="cmp">
-<div class="opt"><b data-i18n="help.imgmd.group"></b>
-<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.img.page"></div>
-<div class="im-page"><i class="big"></i><i></i><i></i><span class="im-more">+5</span></div>
-<div class="arrow"><span>↓</span> <span data-i18n="help.img.export"></span></div>
-<div class="cap" data-i18n="help.imgmd.inNote"></div>
-<div class="file"><div class="strip t-win-9-12-100"><i></i><i class="t-win-9-14-100"></i><i class="t-win-9-16-100"></i><i class="t-win-9-18-100"></i><i class="t-win-9-20-100"></i><i class="t-win-9-22-100"></i><i class="t-win-9-24-100"></i><i class="t-win-9-26-100"></i></div>
-<div class="callout t-win-9-36-100"><span class="hd"><span class="tw"><span class="t-win-9-36-55">▸</span><span class="t-win-9-55-100">▾</span></span><span data-fill="md.originals" data-args="8"></span></span><span class="ln t-line-9-58-100" data-fill="help.imgmd.pic" data-args="1"></span><span class="ln t-line-9-60-100" data-fill="help.imgmd.pic" data-args="2"></span><span class="ln t-line-9-62-100">…</span><span class="ln t-line-9-64-100" data-fill="help.imgmd.pic" data-args="8"></span></div></div></div></div>
-<div class="opt"><b data-i18n="help.imgmd.howTitle"></b>
-<ul class="pts"><li><b data-i18n="help.img.savesLabel"></b><span data-i18n="help.imgmd.saves"></span></li><li><b data-i18n="help.imgmd.showLabel"></b><span data-i18n="help.imgmd.show"></span></li><li><b data-i18n="help.imgmd.origLabel"></b><span data-i18n="help.imgmd.orig"></span></li><li><b data-i18n="help.imgmd.otherLabel"></b><span data-i18n="help.imgmd.other"></span></li></ul></div>
-</div>
 </section>
 <div class="grp" data-i18n="set.html"></div>
 <section id="html-form">
@@ -635,6 +636,26 @@ created: 2026-12-17T14:30:12Z</span><span class="ln t-line-10-45-100"><span clas
 </div>
 <p class="note" data-i18n="help.prose.note"></p>
 <div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.prose.pick"></span></div>
+</section>
+<section id="md-style">
+<h2 data-i18n="set.profile"></h2>
+<p data-i18n="help.style.intro"></p>
+<div class="cmp">
+<div class="opt"><b><span data-i18n="set.profile.basicShort"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="strip"><i></i><i></i><i></i></div><div class="bar m"></div><div class="bar"></div><div class="bar s"></div></div></div>
+<ul class="pts"><li><b data-i18n="help.form.forLabel"></b><span data-i18n="set.style.basicFor"></span></li><li><b data-i18n="help.form.prosLabel"></b><span data-i18n="help.style.basicPros"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.style.basicNote"></span></li></ul></div>
+<div class="opt"><b><span data-i18n="set.profile.genericShort"></span><span class="tag" data-i18n="help.img.default"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="strip"><i></i><i></i><i></i></div><div class="callout"><span class="hd"><span>ⓘ Note</span></span><div class="bar"></div><div class="bar s"></div></div></div></div>
+<ul class="pts"><li><b data-i18n="help.form.forLabel"></b>GitHub · Typora · Obsidian</li><li><b data-i18n="help.form.prosLabel"></b><span data-i18n="help.style.genericPros"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.style.genericNote"></span></li></ul></div>
+</div>
+<h3 data-i18n="help.style.appsTitle"></h3>
+<table class="t st"><tr><td data-i18n="help.style.app"></td><td data-i18n="set.profile.basicShort"></td><td data-i18n="set.profile.genericShort"></td></tr>
+<tr><td>GitHub</td><td>✓</td><td>✓</td></tr>
+<tr><td>Typora</td><td>✓</td><td>✓ <small data-i18n="help.style.typoraOn"></small></td></tr>
+<tr><td>Obsidian</td><td>✓</td><td>✓</td></tr>
+<tr><td data-i18n="help.style.other"></td><td>✓</td><td><small data-i18n="help.style.otherCheck"></small></td></tr></table>
+<p class="note" data-i18n="help.style.obsidianHint"></p>
+<div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.style.pick"></span></div>
 </section>
 <div class="grp">Obsidian</div>
 <section class="loops" id="obs-save">
@@ -690,17 +711,63 @@ created: 2026-12-17T14:30:12Z</span><span class="ln t-line-10-45-100"><span clas
 </div>
 <div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.obs.pick"></span></div>
 </section>
-<section id="html-cards">
-<h2><span data-i18n="set.htmlCards"></span> <span class="beta">Beta</span></h2>
+<section id="cards-html">
+<h2 data-i18n="set.obsidianFormat"></h2>
 <p data-i18n="help.cards.intro"></p>
 <div class="cmp">
-<div class="opt"><b data-i18n="help.cards.off"></b><p data-i18n="help.cards.offText"></p>
-<div class="see"><table class="t"><tr><td style="width:52px"><div class="pic"></div></td><td>ESP32-S3</td></tr><tr><td><div class="pic b"></div></td><td>STM32 Nucleo</td></tr></table></div></div>
-<div class="opt"><b data-i18n="help.cards.on"></b><p data-i18n="help.cards.onText"></p>
-<div class="see"><div class="row"><div class="pic"></div><span>ESP32-S3</span></div><div class="row"><div class="pic b"></div><span>STM32 Nucleo</span></div></div></div>
+<div class="opt"><b><span data-i18n="set.on"></span><span class="tag" data-i18n="help.img.default"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="pcard"><div class="bar m"></div><div class="pcard-row"><i></i><div><div class="bar"></div><div class="bar s"></div></div></div></div><div class="bar"></div><div class="bar s"></div></div></div>
+<ul class="pts"><li><b data-i18n="help.form.prosLabel"></b><span data-i18n="help.cards.onPros"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.cards.onNote"></span></li></ul></div>
+<div class="opt"><b><span data-i18n="set.off"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="pcard shot"><div class="bar m"></div><div class="pcard-row"><i></i><div><div class="bar"></div><div class="bar s"></div></div></div></div><div class="callout"><span class="hd">▸ <span data-i18n="md.cardText"></span></span></div><div class="bar"></div><div class="bar s"></div></div></div>
+<ul class="pts"><li><b data-i18n="help.form.prosLabel"></b><span data-i18n="help.cards.offPros"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.cards.offNote"></span></li></ul></div>
 </div>
-<p class="note" data-i18n="help.cards.note"></p>
 <div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.cards.pick"></span></div>
+</section>
+<div class="grp" data-i18n="set.mdPics"></div>
+<section id="gallery">
+<h2 data-i18n="set.gallery"></h2>
+<p data-i18n="help.gallery.intro"></p>
+<div class="cmp3">
+<div class="opt"><b><span data-i18n="set.gallery.shown"></span><span class="tag" data-i18n="help.img.default"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.img.page"></div><div class="im-page"><i class="big"></i><i></i><i></i><span class="im-more">+5</span></div><div class="arrow"><span>↓</span> <span data-i18n="help.img.export"></span></div><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="strip"><i></i><i></i><i></i></div><div class="gone" data-fill="help.img.left" data-args="5"></div></div></div>
+<ul class="pts"><li><b data-i18n="help.img.savesLabel"></b><span data-i18n="help.gallery.shownSaves"></span></li><li><b data-i18n="help.img.sizeLabel"></b><span data-i18n="help.gallery.shownSize"></span></li></ul></div>
+<div class="opt"><b><span data-i18n="set.gallery.box"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.img.page"></div><div class="im-page"><i class="big"></i><i></i><i></i><span class="im-more">+5</span></div><div class="arrow"><span>↓</span> <span data-i18n="help.img.export"></span></div><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="strip"><i></i><i></i><i></i></div><div class="callout"><span class="hd">▾ <span data-fill="md.restImages" data-args="5"></span></span><div class="strip"><i></i><i></i><i></i><i></i><i></i></div></div></div></div>
+<ul class="pts"><li><b data-i18n="help.img.savesLabel"></b><span data-i18n="help.gallery.boxSaves"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.gallery.boxNote"></span></li></ul></div>
+<div class="opt"><b><span data-i18n="set.gallery.sheet"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.img.page"></div><div class="im-page"><i class="big"></i><i></i><i></i><span class="im-more">+5</span></div><div class="arrow"><span>↓</span> <span data-i18n="help.img.export"></span></div><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="strip"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+<ul class="pts"><li><b data-i18n="help.img.savesLabel"></b><span data-i18n="help.gallery.sheetSaves"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.gallery.sheetNote"></span></li></ul></div>
+</div>
+<p class="note" data-i18n="help.gallery.note"></p>
+<div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.gallery.pick"></span></div>
+</section>
+<section id="gallery-originals">
+<h2 data-i18n="set.galleryOriginals"></h2>
+<p data-i18n="help.originals.intro"></p>
+<div class="cmp">
+<div class="opt"><b><span data-i18n="set.off"></span><span class="tag" data-i18n="help.img.default"></span></b><p data-i18n="help.originals.off"></p>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="strip"><i></i><i></i><i></i></div></div></div>
+<ul class="pts"><li><b data-i18n="help.form.prosLabel"></b><span data-i18n="help.originals.offPros"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.originals.offNote"></span></li></ul></div>
+<div class="opt"><b><span data-i18n="set.on"></span></b><p data-i18n="help.originals.on"></p>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="strip"><i></i><i></i><i></i></div><div class="callout"><span class="hd">▾ <span data-fill="md.originals" data-args="8"></span></span><span class="ln" data-fill="help.imgmd.pic" data-args="1"></span><span class="ln" data-fill="help.imgmd.pic" data-args="2"></span><span class="ln">…</span></div></div></div>
+<ul class="pts"><li><b data-i18n="help.form.prosLabel"></b><span data-i18n="help.originals.onPros"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.originals.onNote"></span></li></ul></div>
+</div>
+<div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.originals.pick"></span></div>
+</section>
+<section id="card-text">
+<h2 data-i18n="set.cardText"></h2>
+<p data-i18n="help.cardText.intro"></p>
+<div class="cmp">
+<div class="opt"><b><span data-i18n="set.on"></span><span class="tag" data-i18n="help.img.default"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="pcard shot"><div class="bar m"></div><div class="pcard-row"><i></i><div><div class="bar"></div><div class="bar s"></div></div></div></div><div class="callout"><span class="hd">▾ <span data-i18n="md.cardText"></span></span><div class="bar"></div><div class="bar s"></div><span class="ln" data-i18n="help.cardText.link"></span></div></div></div>
+<ul class="pts"><li><b data-i18n="help.form.prosLabel"></b><span data-i18n="help.cardText.onPros"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.cardText.onNote"></span></li></ul></div>
+<div class="opt"><b><span data-i18n="set.off"></span></b>
+<div class="mock flow im mdimg" aria-hidden="true"><div class="cap" data-i18n="help.imgmd.inNote"></div><div class="file"><div class="pcard shot"><div class="bar m"></div><div class="pcard-row"><i></i><div><div class="bar"></div><div class="bar s"></div></div></div></div></div></div>
+<ul class="pts"><li><b data-i18n="help.form.prosLabel"></b><span data-i18n="help.cardText.offPros"></span></li><li><b data-i18n="help.form.noteLabel"></b><span data-i18n="help.cardText.offNote"></span></li></ul></div>
+</div>
+<p class="note" data-i18n="help.cardText.note"></p>
+<div class="pick"><b data-i18n="help.how"></b><span data-i18n="help.cardText.pick"></span></div>
 </section>
 <div class="grp" data-i18n="set.anim"></div>
 <section id="learning-link">
@@ -800,14 +867,13 @@ created: 2026-12-17T14:30:12Z</span><span class="ln t-line-10-45-100"><span clas
 <p data-i18n="help.dock.intro"></p>
 <div class="cmp">
 <div class="opt"><b data-i18n="help.dock.useTitle"></b>
-<div class="dk-box" aria-hidden="true"><div class="dk-chat"><i class="u"></i><i></i><i class="s"></i><i></i></div><div class="dk-input"></div><div class="dk-dock dk-play"><span class="dk-sel"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg><span data-i18n="dock.select"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span><span class="dk-exp"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8"/></svg><span data-i18n="help.img.export"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span></div>
+<div class="dk-box" aria-hidden="true"><div class="dk-bar"><i class="dk-t"></i><i class="dk-sh"></i></div><div class="dk-chat"><i class="u"></i><i></i><i class="s"></i><i></i></div><div class="dk-input"></div><div class="dk-dock dk-play"><span class="dk-sel"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg></span><span class="dk-exp"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8"/></svg></span></div>
 <div class="dk-side"><span><u>✓</u><i></i></span><span><u>✓</u><i class="s"></i></span><span><u>✓</u><i></i></span></div>
 <div class="dk-toast">✓ <span data-i18n="help.shot.file"></span></div><svg class="am-cur dk-cur" viewBox="0 0 16 20"><path d="M1 1v14l4-3.5L7.6 18l2.6-1.1L7.6 10.6H13Z"/></svg></div>
 <ul class="pts"><li data-i18n="help.dock.select"></li><li data-i18n="help.dock.export"></li></ul></div>
 <div class="opt"><b data-i18n="set.dockPos"></b>
-<div class="dk-where"><div><div class="dk-mini"><div class="dk-input"></div><div class="dk-dock dk-at"><span class="dk-sel"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg><span data-i18n="dock.select"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span><span class="dk-exp"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8"/></svg><span data-i18n="help.img.export"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span></div></div><span class="cap" data-i18n="set.dockPos.inputShort"></span></div>
-<div><div class="dk-mini"><div class="dk-input mid"></div><div class="dk-dock dk-corner"><span class="dk-sel"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg><span data-i18n="dock.select"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span><span class="dk-exp"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8"/></svg><span data-i18n="help.img.export"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span></div></div><span class="cap" data-i18n="set.dockPos.cornerShort"></span></div></div>
-<ul class="pts"><li data-i18n="help.dock.input"></li><li data-i18n="help.dock.corner"></li></ul></div>
+<div class="dk-where"><div><div class="dk-mini"><div class="dk-bar"><i class="dk-t"></i><i class="dk-sh"></i></div><div class="dk-input"></div><div class="dk-dock dk-at-corner"><span class="dk-sel"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg></span><span class="dk-exp"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8"/></svg></span></div></div><span class="cap" data-i18n="set.dockPos.corner"></span></div><div><div class="dk-mini"><div class="dk-bar"><i class="dk-t"></i><i class="dk-sh"></i></div><div class="dk-input"></div><div class="dk-dock dk-at-above"><span class="dk-sel"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg></span><span class="dk-exp"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8"/></svg></span></div></div><span class="cap" data-i18n="help.dock.above"></span></div><div><div class="dk-mini"><div class="dk-bar"><i class="dk-t"></i><i class="dk-sh"></i></div><div class="dk-input"></div><div class="dk-dock dk-at-title"><span class="dk-sel"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg><span data-i18n="dock.select"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span><span class="dk-exp"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8"/></svg><span data-i18n="help.img.export"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span></div></div><span class="cap" data-i18n="set.dockPos.title"></span></div><div><div class="dk-mini"><div class="dk-bar"><i class="dk-t"></i><i class="dk-sh"></i></div><div class="dk-input"></div><div class="dk-dock dk-at-share"><span class="dk-sel"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg><span data-i18n="dock.select"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span><span class="dk-exp"><svg class="dk-ic" viewBox="0 0 12 12"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8"/></svg><span data-i18n="help.img.export"></span><svg class="dk-cv" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></span></div></div><span class="cap" data-i18n="set.dockPos.share"></span></div></div>
+<ul class="pts"><li data-i18n="help.dock.corner"></li><li data-i18n="help.dock.title"></li><li data-i18n="help.dock.share"></li></ul></div>
 </div>
 <p class="note" data-i18n="help.dock.off"></p>
 <div id="shortcut">

@@ -10,7 +10,7 @@ const exec=(code,scope)=>vm.runInNewContext(code,{...scope},{timeout:1000});
 test('the AppBlock page gets the capture script first, Tailwind utilities and ChatGPT color variables',()=>{
   const j=load('1dbeaff2'),[block]=render.appBlocks(j.dil,j.contentReferences);
   const html=render.appBlockCaptureHtml(block,'n-1',{wait:900});
-  const head=html.indexOf('<head>'),capture=html.indexOf('("n-1",900,700,1400)'),app=html.indexOf('getContext("webgl"');
+  const head=html.indexOf('<head>'),capture=html.indexOf('("n-1",900,700,6000)'),app=html.indexOf('getContext("webgl"');
   assert.ok(head>=0&&capture>head&&app>capture,'capture script runs before the app scripts');
   assert.match(html,/preserveDrawingBuffer:true/);
   const page=render.standaloneHtml(block);
@@ -41,17 +41,17 @@ async function exportZip(ids,preview){
   const md=files.find(f=>f.name==='conversation.md')?.data||s.getElementById('status').textContent,manifest=JSON.parse(files.find(f=>f.name==='manifest.json')?.data||'{}');
   dom.window.close();return {md,files,manifest};
 }
-test('panel: each AppBlock gets its preview image above its link, also inside a folded card note',async()=>{
+test('panel: each AppBlock gets its preview image above its link, also inside a card note',async()=>{
   const seen=[];
   const {md,files,manifest}=await exportZip(['1dbeaff2','cb311c64'],async b=>{seen.push(b.title);return {png:new Uint8Array([137,80,78,71]).buffer,width:686,height:645};});
   assert.deepEqual(seen.sort(),['Canvas 画板','三维曲面 · 交互式 WebGL 可视化']);
-  assert.match(md,/^!\[嵌入应用预览：三维曲面 · 交互式 WebGL 可视化\]\(assets\/appblock-1dbeaff2-a00d-4c6f-a8c6-99df9462d8de-surface-sine-cosine-3d\.png\)\n\n> \[!chatgpt-appblock\] 三维曲面 · 交互式 WebGL 可视化：\[ui\/appblock-1dbeaff2/m);
-  assert.match(md,/^> !\[嵌入应用预览：Canvas 画板\]\(assets\/appblock-cb311c64-8e94-4252-a5c0-bc1f09157907-drawing-canvas-v1\.png\)\n>\s*\n> > \[!chatgpt-appblock\] Canvas 画板：/m);
+  assert.match(md,/^!\[嵌入应用预览：三维曲面 · 交互式 WebGL 可视化\]\(assets\/appblock-1dbeaff2-a00d-4c6f-a8c6-99df9462d8de-surface-sine-cosine-3d\.png\)\n\n> \[!NOTE\]\n> 三维曲面 · 交互式 WebGL 可视化：\[ui\/appblock-1dbeaff2/m);
+  assert.match(md,/^> !\[嵌入应用预览：Canvas 画板\]\(assets\/appblock-cb311c64-8e94-4252-a5c0-bc1f09157907-drawing-canvas-v1\.png\)\n>\s*\n> Canvas 画板：\[ui\//m);
   const names=files.map(f=>f.name);assert.ok(names.includes('assets/appblock-1dbeaff2-a00d-4c6f-a8c6-99df9462d8de-surface-sine-cosine-3d.png'));
   assert.equal(manifest.assets.filter(a=>a.kind==='appblock-preview').length,2);
 });
 test('panel: a preview that fails keeps the link and says why',async()=>{
   const {md,manifest}=await exportZip(['1dbeaff2'],async()=>{throw Error('嵌入应用预览超时');});
-  assert.doesNotMatch(md,/嵌入应用预览：/);assert.match(md,/^> \[!chatgpt-appblock\] 三维曲面/m);
+  assert.doesNotMatch(md,/嵌入应用预览：/);assert.match(md,/^> \[!NOTE\]\n> 三维曲面/m);
   assert.ok(manifest.warnings.some(w=>/嵌入应用「三维曲面 · 交互式 WebGL 可视化」预览未生成（嵌入应用预览超时）/.test(w)));
 });

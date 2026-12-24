@@ -248,7 +248,7 @@
     // no formula fonts, and the TeX is read by a full reader (a KaTeX fork), not by the cards' small
     // one, which draws a formula only when Temml is not there or gives up; else the source shows.
     const math = (tex, display) => {
-      tex = tex.replace(/\uE0FC/g, '|');
+      tex = tex.replace(/\uE0FC/g, '|').replace(/\\([Vv])ert(?![A-Za-z]) ?/g, (x, v) => v === 'V' ? '\\|' : '|');
       if (ctx.temml) try {const html = ctx.temml.renderToString(tex.trim(), {displayMode:display, throwOnError:true, annotate:true, strict:false, trust:false, maxExpand:1000});ctx.formulas = (ctx.formulas || 0) + 1;return display ? `<div class="math-block">${html}</div>` : html;} catch {}
       const out = R.mathml(tex.trim(), display);
       return out ? (display ? `<div class="math-block">${out}</div>` : out) : `<code class="tex">${escapeHtml(display ? `$$${tex}$$` : `$${tex}$`)}</code>`;

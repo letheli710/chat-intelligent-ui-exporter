@@ -10,17 +10,18 @@ function fakeStorage(initial={}){const data={...initial},listeners=[];
 const page=(items={})=>{const m=new Map(Object.entries(items));return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),has:k=>m.has(k)};};
 
 test('settings move from the page\'s localStorage to chrome.storage.local once, then stay there',async()=>{
-  const s=fakeStorage(),old=page({chatExportProfile:'obsidian',chatExportHtmlCards:'1',chatExportHtmlMap:'0',chatExportHtmlForm:'single'});
+  const s=fakeStorage(),old=page({chatExportProfile:'obsidian',chatExportHtmlMap:'0',chatExportHtmlForm:'single'});
   const store=Settings.create({area:s.area,events:s.events,page:old});await store.ready;
-  assert.equal(store.values.profile,'obsidian');assert.equal(store.values.proseHtml,'keep','the profile\'s default applies');
-  assert.equal(store.values.htmlCards,true);assert.equal(store.values.htmlMap,false);assert.equal(store.values.htmlForm,'single');
-  assert.deepEqual(s.data,{profile:'obsidian',htmlCards:true,htmlMap:false,htmlForm:'single',learningFlow:'2',obsFlow:'1'});
-  assert.ok(!old.has('chatExportProfile')&&!old.has('chatExportHtmlCards'),'moved, so a reset does not bring them back');
+  // 导出用途 Obsidian is gone (1.5.14): what it gave the files, the answers' HTML kept, is moved by itself.
+  assert.equal(store.values.profile,'generic');assert.equal(store.values.proseHtml,'keep','the profile\'s default applies');
+  assert.equal(store.values.htmlMap,false);assert.equal(store.values.htmlForm,'single');
+  assert.deepEqual(s.data,{proseHtml:'keep',htmlMap:false,htmlForm:'single',learningFlow:'2',obsFlow:'1',mdFlow:'1'});
+  assert.ok(!old.has('chatExportProfile')&&!old.has('chatExportHtmlMap'),'moved, so a reset does not bring them back');
   // Another ChatGPT origin still holding an old value does not override what is stored.
-  const other=Settings.create({area:s.area,events:s.events,page:page({chatExportProfile:'generic'})});await other.ready;
-  assert.equal(other.values.profile,'obsidian');
+  const other=Settings.create({area:s.area,events:s.events,page:page({chatExportProseHtml:'escape'})});await other.ready;
+  assert.equal(other.values.proseHtml,'keep');
   // New settings start at their defaults (panel-spec section 4).
-  for(const [k,v] of Object.entries({saveAs:false,exportKind:'zip',autoClose:false,fileName:'title-date',fileVersion:false,yaml:true,model:true,timestamps:false,sources:false,roleUser:'',roleAssistant:'ChatGPT',dockShow:true,dockPos:'input',uiFolder:false,language:'auto'}))
+  for(const [k,v] of Object.entries({saveAs:false,exportKind:'zip',autoClose:false,fileName:'title-date',fileVersion:false,yaml:true,model:true,timestamps:false,sources:false,roleUser:'',roleAssistant:'ChatGPT',dockShow:true,dockPos:'corner',uiFolder:false,language:'auto'}))
     assert.equal(store.values[k],v,k);
   // HTML now defaults to one file; a ZIP chosen before (stored, or in an old page key) stays ZIP.
   const fresh=Settings.create({area:fakeStorage().area,events:fakeStorage().events});await fresh.ready;assert.equal(fresh.values.htmlForm,'single');
@@ -45,33 +46,32 @@ test('the animation settings from 1.2 move over once: a link to the place or non
 // 1.3.120: Obsidian's own options start as the Markdown ones were, once; 折叠块等特殊标签 keeps the effect there.
 test('Obsidian gets its own copy of the Markdown options once; later Markdown changes stay Markdown\'s',async()=>{
   const s=fakeStorage({yaml:false,timestamps:true,proseHtml:'escape'}),store=Settings.create({area:s.area,events:s.events});await store.ready;
-  assert.deepEqual([store.values.obsYaml,store.values.obsModel,store.values.obsTimestamps,store.values.obsProseHtml,store.values.obsSave],[false,true,true,'keep','folder']);
+  assert.deepEqual([store.values.obsYaml,store.values.obsModel,store.values.obsTimestamps,store.values.obsidianFormat,store.values.obsSave],[false,true,true,true,'folder']);
   assert.equal(s.data.obsFlow,'1');
   await store.set({yaml:true,timestamps:false});
   const again=Settings.create({area:s.area,events:s.events});await again.ready;
   assert.deepEqual([again.values.obsYaml,again.values.obsTimestamps],[false,true],'copied only the first time');
   const fresh=fakeStorage(),f2=Settings.create({area:fresh.area,events:fresh.events});await f2.ready;
-  assert.deepEqual(fresh.data,{learningFlow:'2',obsFlow:'1'},'nothing to copy: only the marks are written');
-  // 1.4.2: 转成文字 picked by hand under 导出用途 → Obsidian (1.4.0) stays 转成文字 in Obsidian's options.
+  assert.deepEqual(fresh.data,{learningFlow:'2',obsFlow:'1',mdFlow:'1'},'nothing to copy: only the marks are written');
+  // 1.4.2: 转成文字 picked by hand under 导出用途 → Obsidian (1.4.0) stays without HTML in Obsidian (1.5.14: 卡片用 HTML off).
   const hand=fakeStorage({profile:'obsidian',proseHtml:'escape'}),h=Settings.create({area:hand.area,events:hand.events});await h.ready;
-  assert.equal(h.values.obsProseHtml,'escape');assert.equal(hand.data.obsProseHtml,'escape');
+  assert.equal(h.values.obsidianFormat,false);assert.equal(hand.data.obsidianFormat,false);assert.ok(!('obsProseHtml' in hand.data));
   const chosen=fakeStorage({profile:'obsidian',proseHtml:'escape',obsProseHtml:'keep'}),c=Settings.create({area:chosen.area,events:chosen.events});await c.ready;
-  assert.equal(c.values.obsProseHtml,'keep','one already set in Obsidian\'s options is not touched');
+  assert.equal(c.values.obsidianFormat,true,'one already set in Obsidian\'s options is not touched');
 });
 
 test('one change reaches every place at once; a reset goes back to the defaults',async()=>{
   const s=fakeStorage(),a=Settings.create({area:s.area,events:s.events}),b=Settings.create({area:s.area,events:s.events});await a.ready;await b.ready;
   const seen=[];b.onChange((v,changed,source)=>seen.push([changed.join(),source]));
   await a.set({saveAs:true});assert.equal(b.values.saveAs,true);assert.deepEqual(seen.at(-1),['saveAs','storage']);
-  // Picking a profile resets the two options it sets; each can still be changed by hand afterwards.
-  await a.set({htmlCards:true});await a.set({profile:'obsidian'});
-  assert.equal(b.values.proseHtml,'keep');assert.equal(b.values.htmlCards,false);
-  await b.set({proseHtml:'escape'});assert.equal(a.values.proseHtml,'escape');assert.equal(a.values.profile,'obsidian');
+  // Markdown 写法 changes nothing else (1.5.14).
+  await a.set({profile:'basic'});assert.equal(b.values.profile,'basic');assert.equal(b.values.proseHtml,'escape');
+  await b.set({proseHtml:'keep'});assert.equal(a.values.proseHtml,'keep');assert.equal(a.values.profile,'basic');
   // Values of the wrong kind are ignored.
   await a.set({exportKind:'docx',roleUser:42});assert.equal(b.values.exportKind,'zip');assert.equal(b.values.roleUser,'');
   await a.set({language:'xx'});assert.equal(b.values.language,'auto');await a.set({language:'ja'});assert.equal(b.values.language,'ja');
   // The mark that the 1.2 settings were moved over is not a choice: it stays.
-  await b.reset();assert.deepEqual(a.values,{...Settings.defaults,learningFlow:'2',obsFlow:'1'});assert.deepEqual(s.data,{learningFlow:'2',obsFlow:'1'});
+  await b.reset();assert.deepEqual(a.values,{...Settings.defaults,learningFlow:'2',obsFlow:'1',mdFlow:'1'});assert.deepEqual(s.data,{learningFlow:'2',obsFlow:'1',mdFlow:'1'});
 });
 
 test('after a reset, a link to the place chosen with 每次询问 still asks when the extension starts again',async()=>{
@@ -118,7 +118,7 @@ function settingsPage(s=fakeStorage()){
   for(const f of ['settings.js','ui-kit.js'])w.eval(fs.readFileSync(`extension/${f}`,'utf8'));
   return {w,s,dom};
 }
-test('settings rows change in place: same elements, focus kept, values and summaries updated; ⓘ floats',async()=>{
+test('settings rows change in place: same elements, focus kept, values updated; ⓘ floats',async()=>{
   const {w,s}=settingsPage(),store=w.ChatExportSettings.open();await store.ready;
   const box=w.document.getElementById('box'),panel=w.ChatExportUI.mountSettings(box,store,{});
   const sw=box.querySelector('#saveAs'),row=sw.closest('.xrow'),wrap=panel.el;
@@ -128,8 +128,11 @@ test('settings rows change in place: same elements, focus kept, values and summa
   assert.equal(s.data.saveAs,true);assert.equal(box.querySelector('#saveAs'),sw,'not drawn again');assert.equal(w.document.activeElement,sw,'focus stays');
   assert.equal(val('saveAs'),'开 · 弹出「另存为」，从上次的文件夹开始');assert.equal(panel.el,wrap);
   // Every group is open under its title, by format (1.3.120): 通用 first; no line of words stands under a name.
-  assert.deepEqual([...box.querySelectorAll('section.xsecn')].map(x=>x.dataset.group),['general','html','md','obs','anim','name','btns','adv']);
-  assert.deepEqual([...box.querySelectorAll('[data-group="obs"] .xrow')].map(r=>r.dataset.row),['obsSave','obsFolder','obsProseHtml','obsYaml','obsModel','obsTimestamps','htmlCards']);
+  assert.deepEqual([...box.querySelectorAll('section.xsecn')].map(x=>x.dataset.group),['general','html','md','obs','pics','anim','name','btns','adv']);
+  assert.deepEqual([...box.querySelectorAll('[data-group="md"] .xrow')].map(r=>r.dataset.row),['profile','proseHtml','yaml','model','timestamps']);
+  assert.deepEqual([...box.querySelectorAll('[data-group="obs"] .xrow')].map(r=>r.dataset.row),['obsSave','obsFolder','obsidianFormat','obsYaml','obsModel','obsTimestamps']);
+  // 1.5.14: the pictures of both Markdown kinds, one copy under the two groups.
+  assert.deepEqual([...box.querySelectorAll('[data-group="pics"] .xrow')].map(r=>r.dataset.row),['gallery','galleryOriginals','cardText']);
   // 直接下载: no notes folder to pick, and 每次导出时选择保存位置 counts again for Obsidian.
   await store.set({exportKind:'obsidian'});assert.ok(box.querySelector('[data-row="saveAs"]').classList.contains('dim'));
   await store.set({obsSave:'download'});assert.ok(!box.querySelector('[data-row="saveAs"]').classList.contains('dim'));assert.ok(box.querySelector('[data-row="obsFolder"]').classList.contains('dim'));
@@ -141,20 +144,24 @@ test('settings rows change in place: same elements, focus kept, values and summa
   // A change made elsewhere (the toolbar panel) shows here too; the model row greys out with the properties.
   const other=w.ChatExportSettings.open();await other.ready;await other.set({yaml:false});
   assert.equal(box.querySelector('#yaml').checked,false);assert.ok(box.querySelector('[data-row="model"]').classList.contains('dim'));assert.ok(box.querySelector('#model').disabled);
-  // The Beta tag, and the explanation behind ⓘ in a floating box (nothing in the rows moves).
-  assert.match(box.querySelector('#htmlCards').closest('.xrow').textContent,/图文卡片用 HTML Beta/);
-  const tip=w.ChatExportUI.attachTips(box,w.document.body),info=box.querySelector('[data-row="htmlCards"] .info');
+  // The explanation behind ⓘ in a floating box (nothing in the rows moves); no Beta tag any more.
+  assert.doesNotMatch(box.textContent,/Beta/);
+  const tip=w.ChatExportUI.attachTips(box,w.document.body),info=box.querySelector('[data-row="obsidianFormat"] .info');
   const before=box.innerHTML;info.dispatchEvent(new w.MouseEvent('mouseover',{bubbles:true}));
-  assert.ok(tip.classList.contains('show'));assert.match(tip.textContent,/左图右文/);assert.equal(box.innerHTML,before);assert.equal(tip.parentElement,w.document.body);
-  // The segmented choice: Obsidian's 折叠块等特殊标签 is its own, Markdown's stays.
-  box.querySelector('#obsProseHtml button[data-v="escape"]').click();await new Promise(r=>setTimeout(r));
-  assert.equal(s.data.obsProseHtml,'escape');assert.equal(box.querySelector('#proseHtml').value,'escape');assert.equal(s.data.proseHtml,undefined);
-  assert.equal(box.querySelector('#obsProseHtml button[data-v="escape"]').getAttribute('aria-pressed'),'true');
+  assert.ok(tip.classList.contains('show'));assert.ok(tip.textContent.includes(w.ChatExportI18n.t('tip.obsidianFormat').slice(0,20)));assert.equal(box.innerHTML,before);assert.equal(tip.parentElement,w.document.body);
+  // The segmented choice: 基础 is remembered and leaves 折叠块等特殊标签 as it was.
+  box.querySelector('#profile button[data-v="basic"]').click();await new Promise(r=>setTimeout(r));
+  assert.equal(s.data.profile,'basic');assert.equal(box.querySelector('#proseHtml').value,'escape');assert.equal(s.data.proseHtml,undefined);
+  assert.equal(box.querySelector('#profile button[data-v="basic"]').getAttribute('aria-pressed'),'true');
+  // 卡片用 HTML off: remembered, the row says so.
+  box.querySelector('#obsidianFormat').click();await new Promise(r=>setTimeout(r));assert.equal(s.data.obsidianFormat,false);
 });
 
 // The page as the manifest's content scripts leave it: buttons beside the input box, the sidebar closed.
 async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversation=null,scripts=[]}={}){
-  const dom=new JSDOM('<form><div id="prompt-textarea"></div></form><div data-message-id="b">answer</div>',{url,runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
+  const dom=new JSDOM('<header><button data-chat-title-menu>Sample</button></header><form><div id="prompt-textarea"></div></form><div data-message-id="b">answer</div>',{url,runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
+  // The input box has a size, as on the page: the buttons stand beside it by default (1.5.23).
+  w.document.querySelector('form').getBoundingClientRect=()=>({left:100,right:500,top:600,bottom:650,width:400,height:50});
   const s=fakeStorage(stored),downloads=[];let listener=null;
   const data=conversation||{title:'Sample',create_time:1790000000,current_node:'b',mapping:{a:{parent:null,children:['b'],message:{id:'a',create_time:1790000000,author:{role:'user'},content:{parts:['Question']}}},b:{parent:'a',children:[],message:{id:'b',create_time:1790000060,author:{role:'assistant'},metadata:{model_slug:'gpt-6'},content:{parts:['Answer']}}}}};
   w.fetch=async path=>({ok:true,json:async()=>path==='/api/auth/session'?{accessToken:'t'}:data});
@@ -196,14 +203,14 @@ test('on chatgpt.com the sidebar and the buttons take the 主题色 picked anywh
 test('on chatgpt.com the buttons are there, the sidebar opens from them, and nothing is read before it is needed',async()=>{
   const p=await residentPage(),{host,dock,w}=p,d=dock.shadowRoot;
   assert.ok(host.hidden,'the sidebar starts closed');assert.ok(!dock.hidden,'the buttons show');
-  assert.equal(d.getElementById('dExport').textContent,'导出MD 压缩包');assert.equal(d.querySelector('.vtag'),null,'no version under the buttons (the user, 2026-10-20)');assert.match(d.querySelector('.mfoot').textContent,new RegExp(`v${Settings.version.replace(/\./g,'\\.')}$`));
+  assert.equal(d.querySelector('#dExport .on').textContent,'MD');assert.equal(d.querySelector('.vtag'),null,'no version under the buttons (the user, 2026-10-20)');assert.match(d.querySelector('.mfoot').textContent,new RegExp(`v${Settings.version.replace(/\./g,'\\.')}$`));
   assert.equal(host.shadowRoot.querySelectorAll('#list input').length,0,'not read yet');
   // The export menu switches the default. Obsidian turns 「导出」 into the pill 保存到 Obsidian | 打开
   // (打开 off until this chat has a saved note), here and in the sidebar.
   d.querySelector('[data-kind="md"]').click();await new Promise(r=>setTimeout(r));
-  assert.equal(p.s.data.exportKind,'md');assert.equal(d.getElementById('dExport').textContent,'导出MD 纯文字');assert.equal(d.querySelector('.mi.soon'),null);assert.ok(d.getElementById('dOpen').hidden);
+  assert.equal(p.s.data.exportKind,'md');assert.equal(d.querySelector('#dExport .on').textContent,'MD');assert.equal(d.querySelector('.mi.soon'),null);assert.ok(d.getElementById('dOpen').hidden);
   d.querySelector('[data-kind="obsidian"]').click();await new Promise(r=>setTimeout(r));
-  assert.equal(p.s.data.exportKind,'obsidian');assert.equal(d.getElementById('dExport').textContent,'保存');assert.equal(d.getElementById('dExport').title,'保存到 Obsidian');assert.ok(!d.getElementById('dOpen').hidden);assert.ok(d.getElementById('dOpen').disabled);
+  assert.equal(p.s.data.exportKind,'obsidian');assert.equal(d.querySelector('#dExport .on').textContent,'Obsidian');assert.equal(d.getElementById('dExport').title,'保存到 Obsidian');assert.ok(d.getElementById('dOpen').hidden,'no 打开 on the page buttons (1.5.11)');assert.ok(d.getElementById('dOpen').disabled);
   assert.equal(host.shadowRoot.getElementById('export').textContent,'保存');assert.ok(!host.shadowRoot.getElementById('obsOpen').hidden);
   d.querySelector('[data-kind="md"]').click();await new Promise(r=>setTimeout(r));assert.ok(d.getElementById('dOpen').hidden);assert.equal(host.shadowRoot.getElementById('export').textContent,'导出');
   // Opened from 选择, the sidebar reads the chat; a quick selection keeps only the answers.
@@ -274,7 +281,7 @@ test('the toolbar panel: the title says what the chat holds on hover, ▾ picks 
     // The groups fold, all folded at first, as before the new look; a name opens or folds its group,
     // the others stay as they are; no row of groups at the top.
     const heads=[...d.querySelectorAll('#settings .xgh')],opened=()=>[...d.querySelectorAll('#settings section.open')].map(x=>x.dataset.group);
-    assert.equal(heads[0].textContent,I18n.t('set.general'));assert.equal(heads.length,8);assert.equal(d.getElementById('toc'),null);assert.deepEqual(opened(),[]);
+    assert.equal(heads[0].textContent,I18n.t('set.general'));assert.equal(heads.length,9);assert.equal(d.getElementById('toc'),null);assert.deepEqual(opened(),[]);
     heads[1].click();assert.deepEqual(opened(),['html']);heads[2].click();assert.deepEqual(opened(),['html','md']);assert.equal(heads[1].getAttribute('aria-expanded'),'true');
     heads[1].click();assert.deepEqual(opened(),['md']);assert.equal(heads[1].getAttribute('aria-expanded'),'false');
     // 主题色 at the top right: 跟随 ChatGPT takes the accent ChatGPT showed (the palette in it); 默认 is
@@ -308,27 +315,28 @@ test('the toolbar panel reads the chat\'s summary and exports through the page, 
   const home=await residentPage({url:'https://chatgpt.com/'});
   assert.deepEqual(JSON.parse(JSON.stringify(await home.ask({type:'panel:summary'}))),{version:Settings.version,page:'other'});home.close();
 });
-test('the ⓘ of 折叠块等特殊标签, 图文卡片用 HTML, HTML 网页的形式, the pictures and the native demos open their explanation; the others only show a tip',async()=>{
+test('the ⓘ of 折叠块等特殊标签, 卡片用 HTML, HTML 网页的形式, the pictures and the native demos open their explanation; the others only show a tip',async()=>{
   const {w}=settingsPage(),store=w.ChatExportSettings.open();await store.ready;const opened=[];
   const box=w.document.getElementById('box');w.ChatExportUI.mountSettings(box,store,{help:topic=>opened.push(topic)});
-  box.querySelector('[data-row="proseHtml"] .info').click();
-  box.querySelector('[data-row="htmlCards"] .info').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  box.querySelector('[data-row="proseHtml"] .info').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   box.querySelector('[data-row="htmlForm"] .info').click();
   box.querySelector('[data-row="htmlMap"] .info').click();
   box.querySelector('[data-row="learningLink"] .info').click();
   box.querySelector('[data-row="learningShot"] .info').click();box.querySelector('[data-row="frameNoLimit"] .info').click();
-  for(const k of ['htmlGallery','htmlMade','learningAsk','learningWait','obsProseHtml','dockShow','dockPos'])box.querySelector(`[data-row="${k}"] .info`).click();
+  for(const k of ['htmlGallery','htmlMade','learningAsk','learningWait','obsidianFormat','dockShow','dockPos'])box.querySelector(`[data-row="${k}"] .info`).click();
   // 1.5.0: 默认导出格式, the properties and times of both groups, 保存到 Obsidian, 截图失败时 and 侧边栏快捷键 too.
   for(const k of ['exportKind','yaml','model','timestamps','obsYaml','obsModel','obsTimestamps','obsSave','obsFolder','learningMiss','shortcut'])box.querySelector(`[data-row="${k}"] .info`).click();
-  assert.deepEqual(opened,['prose-html','html-cards','html-form','html-map','learning-link','learning-shot','learning-shot','html-images','html-images','learning-ask','learning-ask','prose-html','page-buttons','page-buttons',
-    'export-kind','file-head','file-head','file-head','file-head','file-head','file-head','obs-save','obs-save','learning-ask','shortcut']);
+  // 1.5.14: Markdown 写法 and the three picture rows of Markdown and Obsidian.
+  for(const k of ['profile','gallery','galleryOriginals','cardText'])box.querySelector(`[data-row="${k}"] .info`).click();
+  assert.deepEqual(opened,['prose-html','html-form','html-map','learning-link','learning-shot','learning-shot','html-images','html-images','learning-ask','learning-ask','cards-html','page-buttons','page-buttons',
+    'export-kind','file-head','file-head','file-head','file-head','file-head','file-head','obs-save','obs-save','learning-ask','shortcut','md-style','gallery','gallery-originals','card-text']);
   // A tip with an explanation page says so, once.
   const T=w.ChatExportI18n.t;assert.equal(box.querySelector('[data-row="htmlForm"] .info').dataset.tip,`${T('tip.htmlForm')}\n\n${T('tip.seeHelp')}`);
   assert.equal(box.querySelector('[data-row="learningLink"] .info').dataset.tip,T('tip.share'));assert.equal(box.querySelector('[data-row="htmlCodeScroll"] .info').dataset.tip,T('tip.codeScroll'));
   // The settings that had none now have a tip: 默认导出格式, 角色名称, 消息时间戳, 模型名称, 导出原始 JSON. 网页来源汇总 is gone (not yet in the export).
   for(const [k,tip] of [['roles','roles'],['raw','raw']])assert.equal(box.querySelector(`[data-row="${k}"] .info`)?.dataset.tip,T(`tip.${tip}`),k);
   for(const [k,tip] of [['exportKind','kind'],['timestamps','stamps'],['model','model']])assert.equal(box.querySelector(`[data-row="${k}"] .info`)?.dataset.tip,`${T(`tip.${tip}`)}\n\n${T('tip.seeHelp')}`,k);
-  assert.equal(box.querySelector('[data-row="sources"]'),null);assert.equal(box.querySelector('[data-row="profile"]'),null,'导出用途 is gone (1.3.120)');
+  assert.equal(box.querySelector('[data-row="sources"]'),null);assert.equal(box.querySelector('[data-row="htmlCards"]'),null,'图文卡片用 HTML is gone (1.5.14)');
   for(const [k,tip] of [['obsSave','obsSave'],['obsYaml','obsYaml'],['obsModel','model'],['obsTimestamps','stamps']])assert.equal(box.querySelector(`[data-row="${k}"] .info`)?.dataset.tip,`${T(`tip.${tip}`)}\n\n${T('tip.seeHelp')}`,k);
   assert.equal(box.querySelector('[data-row="proseHtml"] .info').getAttribute('role'),'button');assert.equal(box.querySelector('[data-row="htmlCodeScroll"] .info').getAttribute('role'),'img');
   // The page has a section for each, and the background opens only those.
@@ -395,7 +403,7 @@ test('the toolbar panel and the settings tab are extension pages; the manifest k
 });
 test('a page opened with Obsidian already the kind shows the pill and 选择 still opens the sidebar',async()=>{
   const p=await residentPage({stored:{exportKind:'obsidian'}}),d=p.dock.shadowRoot,errors=[];p.w.addEventListener('error',e=>errors.push(e.message));
-  assert.equal(d.getElementById('dExport').textContent,'保存');assert.ok(!d.getElementById('dOpen').hidden);
+  assert.equal(d.querySelector('#dExport .on').textContent,'Obsidian');assert.ok(d.getElementById('dOpen').hidden);
   d.getElementById('dSelect').click();assert.ok(!p.host.hidden,'选择 opens the sidebar');
   const s=p.host.shadowRoot;for(let i=0;i<100&&!s.querySelectorAll('#list input').length;i++)await new Promise(r=>setTimeout(r,5));
   assert.equal(s.querySelectorAll('#list input').length,2,s.getElementById('status').textContent);assert.deepEqual(errors,[]);

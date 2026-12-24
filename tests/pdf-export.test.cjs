@@ -53,13 +53,15 @@ test('long code wraps instead of scrolling; wide tables get a landscape page', (
   assert.ok(pdf.PRINT_CSS.includes('@top-center{content:""}'));assert.ok(pdf.PRINT_CSS.includes('@bottom-center{content:counter(page)'));
 });
 test('"导出 PDF" posts the ZIP\'s Markdown and images to its hidden print frame', async () => {
-  // The PDF keeps the plain 来源 line, as the ZIP does with the Obsidian properties off.
+  // The PDF keeps the plain 来源 line, as the ZIP does with the Obsidian properties off. Its notes are
+  // the folded kind (the print page opens them); the ZIP's are GitHub boxes with the title in bold.
   const r = await runExport(edge('01'), {mode:'pdf'}), zip = await runExport(edge('01'), {storage:{'chatExport.yaml':'false'}});
+  const folded = md => md.replace(/^> \[!NOTE\]\n> \*\*(.+)\*\*\n>\n/gm, '> [!note]- $1\n');
   assert.deepEqual(r.errors, []);assert.equal(r.opened, 'chrome-extension://x/print.html');assert.equal(r.pdfOrigin, 'chrome-extension://x');
   assert.equal(r.pdf.type, 'pdf:document');assert.equal(r.pdf.documentTitle, `组件测试卡 - ${require('../extension/settings.js').day()}`, 'the default PDF file name is the title and the date');
   // Chrome names the PDF after the tab: the tab carries that name while the dialog is open, then gets its title back.
   assert.deepEqual(r.pdfTitles, {printing:r.pdf.documentTitle, after:'组件测试卡'});
-  assert.equal(r.pdf.md, zip.md);
+  assert.equal(r.pdf.md, folded(zip.md));
   assert.ok(r.pdf.assets.length && r.pdf.assets.every(a => /\.(png|jpe?g|gif|webp|svg)$/.test(a.path) && a.blob), 'images only');
   assert.ok(r.pdf.assets.some(a => a.kind === 'card-image'));
 });

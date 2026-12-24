@@ -55,8 +55,9 @@ function chunks(line, role, cols = 0) {
   if (!l || /^(`{3,}|~{3,})/.test(l) || /^\|?\s*:?-{3,}/.test(l) || /^(-{3,}|\*{3,})$/.test(l) || /^\$\$$/.test(l)) return [];
   // Export bookkeeping that the page shows differently: card pictures and their folded text
   // titles, AppBlock pointers (a frame on the page), the search-image strip and its list.
-  if (/^\[!note\]-? (卡片文字|原图（\d+ 张）)/.test(l)) return [];
-  const appblock = /^\[!chatgpt-appblock\]-? (.*?)：\[/.exec(l);if (appblock) return [norm(appblock[1])];
+  // (已工作: the note ChatGPT folds its words before a tool run under; this branch's HTML export draws it from the merge on.)
+  if (/^\[!note\]-? (卡片文字|原图（\d+ 张）|已工作 )/.test(l) || /^\*\*(卡片文字|已工作 .*)\*\*$/.test(l)) return [];
+  const appblock = /^\[!chatgpt-appblock\]-? (.*?)：\[/.exec(l) || /^(?:[-*+]\s+)?(.*?)：\[[^\]]*\]\(ui\/appblock-[^)]*\)$/.exec(l);if (appblock) return [norm(appblock[1])];
   l = l.replace(/^\[![\w-]+\][+-]?\s*/, '');
   // (The Markdown writes a tag's "<" in a question as &lt; so viewers show it; the page shows what was typed.)
   if (role === 'user') return [norm(l.replace(/&lt;(?=\/?[A-Za-z!])/g, '<').replace(/^附件：\[((?:\\.|[^\]\\])*)\]\([^)]*\)/, (x, n) => n.replace(/\\(.)/g, '$1')).replace(/^!\[[^\]]*\]\([^)]*\)$/, ''))].filter(c => c.length > 1);
@@ -96,7 +97,7 @@ const chunksCount = header => {let n = 1;for (let i = 1; i < header.length - 1; 
 function missingLines(md, text) {
   const missing = [];let role = null, fence = false, cols = 0, previous = '';
   // The Obsidian properties repeat the title and the source, which the page shows in its header.
-  for (const line of md.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')) {
+  for (let line of md.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')) {
     // A table's column count comes from its header row (the row before the --- row).
     const row = line.replace(/^(?:\s*>)+\s?/, '').trim(), isRow = /^\|.*\|$/.test(row);
     if (!isRow) cols = 0;else if (/^\|[\s:|-]+\|$/.test(row) && /^\|.*\|$/.test(previous)) cols = chunksCount(previous);

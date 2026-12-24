@@ -17,6 +17,13 @@
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const puppeteer = require('puppeteer-core');
 const JSZip = require('../extension/jszip.min.js');
+// A picture of an animation: PNG, or the JPEG the Markdown saves it as (with WebP, before that).
+const isPicture = n => /\.(?:png|jpe?g|webp)$/.test(n);
+function pictureHeight(b) {
+  if (b[0] === 0x89) return b.readUInt32BE(20) / 2;
+  for (let i = 2; i + 9 < b.length;) {if (b[i] !== 0xff) return undefined;const t = b[i + 1], len = b.readUInt16BE(i + 2);
+    if (t >= 0xc0 && t <= 0xc3) return Math.round(b.readUInt16BE(i + 5) / 1.5);i += 2 + len;}
+}
 const root = path.join(__dirname, '..');
 const out = path.resolve(process.argv[2] || path.join(root, 'tmp/background-check'));
 const executablePath = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(p => p && fs.existsSync(p));
@@ -72,8 +79,9 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
       const assets = Object.keys(zip.files).filter(n => /^assets\/learning-/.test(n));
       const svgs = await Promise.all(assets.filter(n => n.endsWith('.svg')).map(n => zip.file(n).async('string')));
       const manifest = zip.file('manifest.json') ? JSON.parse(await zip.file('manifest.json').async('string')) : {};
-      // Each picture's height in pixels (from its PNG header).
-      const heights = Object.fromEntries(await Promise.all(assets.filter(n => n.endsWith('.png')).map(async n => [n, (await zip.file(n).async('nodebuffer')).readUInt32BE(20)])));
+      // Each picture's height as shown on the page, in CSS pixels: a PNG is drawn at twice that, the JPEG the Markdown
+      // keeps (1.3.111, displaySized in fast-content.js) at 1.5 times; its height is in its SOF segment.
+      const heights = Object.fromEntries(await Promise.all(assets.filter(isPicture).map(async n => [n.replace(/\.\w+$/, ''), pictureHeight(await zip.file(n).async('nodebuffer'))])));
       return {name:f, md, assets, svgs, heights, warnings:manifest.warnings || []};};
     const posts = [];
     const page = await browser.newPage();await page.setRequestInterception(true);
@@ -114,7 +122,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     check(await page.evaluate(() => document.visibilityState) === 'visible', 'the chat is in front for the first export');
     await exportNow();const front = await nextZip(1);
     check(!!front, `in front: the ZIP is downloaded (${front?.name})`);
-    if (front) {check(front.assets.filter(n => n.endsWith('.png')).length === 3 && !front.svgs.length, `in front: three pictures, no placeholder (${front.assets.join(', ')})`);
+    if (front) {check(front.assets.filter(isPicture).length === 3 && !front.svgs.length, `in front: three pictures, no placeholder (${front.assets.join(', ')})`);
       check((front.md.match(/#cx-anim=/g) || []).length === 3, 'in front: three links to the place in the chat');}
     check(await page.evaluate(() => {const c = document.getElementById('chat');return c.scrollHeight - c.scrollTop - c.clientHeight < 8;}), 'in front: the chat is back at its end afterwards');
 
@@ -130,10 +138,10 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     lastTurn.replace(full, preview('NEWTON_SECOND_LAW')), full);
     await sleep(500);check(await page.evaluate(() => !!document.getElementById('far2') && document.getElementById('chat').scrollTop === 0), 'from the top: the last answer is not on the page');
     await exportNow();const fromTop = await nextZip(2);
-    check(!!fromTop && fromTop.assets.filter(n => n.endsWith('.png')).length === 3 && !fromTop.svgs.length, `from the top: three pictures, the last one found below (${fromTop?.assets.join(', ')})`);
-    // The animation's box is 60 px taller than the preview: at twice the size, over 200 px high.
-    const newton = fromTop?.heights['assets/learning-m2-1.png'];
-    check(newton > 200, `from the top: the last one is the animation, not its preview (${newton} px high)`);
+    check(!!fromTop && fromTop.assets.filter(isPicture).length === 3 && !fromTop.svgs.length, `from the top: three pictures, the last one found below (${fromTop?.assets.join(', ')})`);
+    // The animation's box is 60 px taller than the preview: over 100 px high on the page.
+    const newton = fromTop?.heights['assets/learning-m2-1'];
+    check(newton > 100, `from the top: the last one is the animation, not its preview (${newton} px high)`);
     check(await page.evaluate(() => document.getElementById('chat').scrollTop < 8 && !document.getElementById('far2')), 'from the top: the chat is back at the top afterwards');
 
     // 1b2. The same, within the limit: the last answer is copied from the iframe. The chat is not
@@ -146,8 +154,8 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
       clearInterval(window.__frameWatch);window.__frameWatch = setInterval(() => {const f = document.querySelector('iframe[data-archive-owned="fast-text-frame"]');
         if (f && !f.dataset.seen) {f.dataset.seen = '1';window.__frames++;}if (f && document.activeElement === f) window.__stolen++;}, 20);});
     await sleep(500);const zipsBefore = downloaded().length;await exportNow();const framed = await nextZip(zipsBefore + 1);
-    check(!!framed && framed.assets.filter(n => n.endsWith('.png')).length === 3 && !framed.svgs.length, `the iframe: three pictures (${framed?.assets.join(', ')})`);
-    check(framed?.heights['assets/learning-m2-1.png'] > 200, `the iframe: the last one is the animation (${framed?.heights['assets/learning-m2-1.png']} px high)`);
+    check(!!framed && framed.assets.filter(isPicture).length === 3 && !framed.svgs.length, `the iframe: three pictures (${framed?.assets.join(', ')})`);
+    check(framed?.heights['assets/learning-m2-1'] > 100, `the iframe: the last one is the animation (${framed?.heights['assets/learning-m2-1']} px high)`);
     const framedState = await page.evaluate(() => {clearInterval(window.__frameWatch);const r = {top:document.getElementById('chat').scrollTop, far:!!document.getElementById('far2'), frames:window.__frames, stolen:window.__stolen, left:document.querySelectorAll('iframe[data-archive-owned="fast-text-frame"]').length, active:document.activeElement?.id};document.getElementById('typing').remove();return r;});
     check(framedState.top === 0 && framedState.far, `the iframe: the chat was not scrolled, the last answer is still off the page (${JSON.stringify(framedState)})`);
     check(framedState.frames === 1 && framedState.left === 0, 'the iframe: one was opened, and it is gone afterwards');
@@ -169,7 +177,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     check(/正在找原生演示截图 1\/3/.test(offerText) && /跳过/.test(offerText), `跳过: it says how many are found (${offerText})`);
     await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-skip"]').shadowRoot.querySelector('[data-a="skip"]').click());
     const skippedZip = await nextZip(4);
-    check(!!skippedZip && skippedZip.assets.filter(n => n.endsWith('.png')).length === 1 && skippedZip.svgs.length === 2, `跳过: the one found is a picture, the two skipped are placeholders (${skippedZip?.assets.join(', ')})`);
+    check(!!skippedZip && skippedZip.assets.filter(isPicture).length === 1 && skippedZip.svgs.length === 2, `跳过: the one found is a picture, the two skipped are placeholders (${skippedZip?.assets.join(', ')})`);
     check(!!skippedZip && !skippedZip.warnings.some(w => /^m1:/.test(w)), `跳过: the file warns of neither skipped one (${skippedZip?.warnings.join(' | ')})`);
     check(await page.evaluate(() => {const c = document.getElementById('chat');return c.scrollHeight - c.scrollTop - c.clientHeight < 8 && !document.querySelector('[data-archive-owned="fast-text-skip"]')?.shadowRoot?.querySelector('.nt.on');}), '跳过: the chat is back at its end, and the card has gone (or is fading out)');
 
@@ -190,7 +198,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     check(offeredAfter > 0 && offeredAfter < 5800, `a preview that never ends: the skip is offered after ${(offeredAfter / 1000).toFixed(1)} s (under 5.8)`);
     if (offeredAfter) await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-skip"]').shadowRoot.querySelector('[data-a="skip"]').click());
     const stuck = offeredAfter ? await nextZip(5) : null;
-    check(!!stuck && !stuck.assets.some(n => n.endsWith('.png')) && stuck.svgs.length === 3, `a preview that never ends is not taken: three placeholders (${stuck?.assets.join(', ')})`);
+    check(!!stuck && !stuck.assets.some(isPicture) && stuck.svgs.length === 3, `a preview that never ends is not taken: three placeholders (${stuck?.assets.join(', ')})`);
 
     // Another chat opened, the scrolls of the chat counted from that moment (a scroll
     // in the first second, or one there and back, was not seen when two moments were compared).
@@ -228,7 +236,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
         const turn = t.closest('[data-turn-key]'), seen = new IntersectionObserver(es => {if (es.some(e => e.isIntersecting)) {seen.disconnect();setTimeout(() => {t.outerHTML = keep;}, 350);}}, {root:chat});seen.observe(turn);}});
       late.observe(chat, {childList:true, subtree:true});chat.scrollTop = chat.scrollHeight;});
     await sleep(300);const bareAt = downloaded().length + 1;await exportNow();const bare = await nextZip(bareAt);
-    check(!!bare && bare.assets.filter(n => n.endsWith('.png')).length === 3, `without the search attribute, animations coming late: three pictures (${bare?.assets.join(', ')})`);
+    check(!!bare && bare.assets.filter(isPicture).length === 3, `without the search attribute, animations coming late: three pictures (${bare?.assets.join(', ')})`);
 
     // The counts the search card shows, in order, until the export's file comes.
     const watchCounts = () => page.evaluate(() => {window.__counts = [];clearInterval(window.__countWatch);
@@ -241,7 +249,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     await page.evaluate(() => {const chat = document.getElementById('chat');new MutationObserver(() => {for (const b of document.querySelectorAll('[data-turn-key="t-m1"] [data-learning-block]:not([data-heavy])')) {
       b.setAttribute('data-heavy', '');b.insertAdjacentHTML('beforeend', `<div>${'<span>·</span>'.repeat(6000)}</div>`);}}).observe(chat, {childList:true, subtree:true});});
     await watchCounts();const heavyAt = downloaded().length + 1;await exportNow();const heavy = await nextZip(heavyAt);const counts = await page.evaluate(() => window.__counts);
-    check(!!heavy && heavy.assets.filter(n => n.endsWith('.png')).length === 3 && counts.includes('2/3'), `two pictures on one screen: the card counts each (${counts.join(' → ')})`);
+    check(!!heavy && heavy.assets.filter(isPicture).length === 3 && counts.includes('2/3'), `two pictures on one screen: the card counts each (${counts.join(' → ')})`);
 
     // 1i. The search ends with pictures still missing (the first answer never comes): 跳过 goes from the
     // card at once, while it still shows the count, and clicking it then does nothing, so the file says
@@ -271,7 +279,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     await sleep(500);check(await page.evaluate(() => !!document.querySelector('[data-turn-key="t-m1"] [data-learning-block]') && !document.querySelector('[data-turn-key="t-m2"] [data-learning-block]')), 'past the end: read from the first answer, the last one not drawn');
     const pastAt = downloaded().length + 1;await exportNow();const past = await nextZip(pastAt);
     check(await page.evaluate(() => window.__drawnLate), 'past the end: the search went to the end and back to the top');
-    check(!!past && past.assets.filter(n => n.endsWith('.png')).length === 3 && !past.svgs.length, `past the end: the one more way goes down from the top and finds it, three pictures (${past?.assets.join(', ')})`);
+    check(!!past && past.assets.filter(isPicture).length === 3 && !past.svgs.length, `past the end: the one more way goes down from the top and finds it, three pictures (${past?.assets.join(', ')})`);
 
     // 2. The chat opened again (only its end on the page), another tab in front; the card asks and nobody answers.
     await settings({learningAsk:true, learningLink:'share', learningWait:'8'});
@@ -285,7 +293,7 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     check(gave.cards.some(c => /^asking/.test(c)), 'the card asked');
     check(gave.cards.some(c => /未操作，已按「不生成」继续/.test(c) && /原生演示链接：回到原对话/.test(c)), `nobody answering, it said it went with the place link (${gave.cards.filter(c => !/^asking/.test(c)).join(' | ')})`);
     check(!gave.warn, 'no amber card');check(!posts.length, `no shared link was made (${posts.length})`);
-    if (away) {check(away.svgs.length === 2 && away.svgs.every(s => /ChatGPT 原生演示：/.test(s) && !/导出时页面处于后台/.test(s)) && away.assets.filter(n => n.endsWith('.png')).length === 1, `the two animations not on the page are placeholders with their names; the one on the page is a picture (${away.assets.join(', ')})`);
+    if (away) {check(away.svgs.length === 2 && away.svgs.every(s => /ChatGPT 原生演示：/.test(s) && !/导出时页面处于后台/.test(s)) && away.assets.filter(isPicture).length === 1, `the two animations not on the page are placeholders with their names; the one on the page is a picture (${away.assets.join(', ')})`);
       check(away.svgs.every(s => /<svg[^>]*width="720"/.test(s)), 'each placeholder is 720 wide');
       check((away.md.match(/\]\(assets\/learning-[^)]+\.svg\)/g) || []).length === 2, 'the Markdown shows the placeholders where the pictures go');
       check((away.md.match(/#cx-anim=/g) || []).length === 3, 'three links to the place in the chat');
@@ -294,8 +302,8 @@ chat.addEventListener('scroll',()=>{const far=document.getElementById('far');if(
     // 3. In the background, 截不到图时 只放名字: neither pictures nor placeholders.
     await settings({learningAsk:false, learningLink:'locate', learningMiss:'name'});await watchCards();const namesAt = downloaded().length + 1;await exportNow();
     const names = await nextZip(namesAt);
-    if (names) {check(names.assets.length === 1 && names.assets[0].endsWith('.png') && (names.md.match(/!\[ChatGPT 原生演示/g) || []).length === 1, `只放名字: only the picture taken, no placeholder (${names.assets.join(', ')})`);
-      check((names.md.match(/^🎞 ChatGPT 原生演示：/gm) || []).length === 3, '只放名字: the three names are there');
+    if (names) {check(names.assets.length === 1 && isPicture(names.assets[0]) && (names.md.match(/!\[ChatGPT 原生演示/g) || []).length === 1, `只放名字: only the picture taken, no placeholder (${names.assets.join(', ')})`);
+      check((names.md.match(/^\*?🎞 ChatGPT 原生演示：/gm) || []).length === 3, '只放名字: the three names are there (the one with a picture as its caption)');
       check(names.warnings.filter(w => /没存到图/.test(w)).length === 2, `只放名字: the file says two pictures are missing (${names.warnings.length} warnings)`);}
     else check(false, '只放名字: the ZIP is downloaded');
 

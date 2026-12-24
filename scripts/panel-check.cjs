@@ -1,6 +1,6 @@
 // Loads this checkout's extension into a real Chrome (a fresh, temporary profile) and goes through
 // the new interface on a stand-in chatgpt.com: the page and the conversation API are answered from a
-// saved conversation, so no ChatGPT login is needed. It checks the buttons beside the input box, the
+// saved conversation, so no ChatGPT login is needed. It checks the buttons in each place 按钮位置 offers, the
 // sidebar, the toolbar panel and the settings tab, exports once from each, and saves screenshots:
 //   node scripts/panel-check.cjs [raw.json] [outDir]
 // Exit code 1 if a check fails. A real, logged-in chatgpt.com still needs a look by hand.
@@ -21,13 +21,14 @@ const chatPage = (title, dark) => `<!doctype html><html class="${dark ? 'dark' :
 :root{--color-accent:#53b559}
 body{margin:0;font:15px/1.6 system-ui;background:${dark ? '#212121' : '#fff'};color:${dark ? '#ececec' : '#0d0d0d'}}
 nav{position:fixed;left:0;top:0;bottom:0;width:260px;background:${dark ? '#171717' : '#f9f9f9'};padding:12px;box-sizing:border-box}
-main{margin-left:260px;padding:24px 0 160px}.col{max-width:760px;margin:0 auto;padding:0 24px}
+header{position:fixed;left:260px;right:0;top:0;height:52px;display:flex;align-items:center;gap:8px;padding:0 12px;box-sizing:border-box;contain:layout style;overflow:clip}header .t{display:flex;min-width:0}header .t button{border:0;background:none;font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header .sp{flex:1}
+main{margin-left:260px;padding:64px 0 160px}.col{max-width:760px;margin:0 auto;padding:0 24px}
 .u{background:${dark ? '#303030' : '#f4f4f4'};border-radius:18px;padding:10px 16px;margin:16px 0 16px auto;max-width:70%}
 form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);width:768px}
-[data-composer-body]{border:1px solid #ccc;border-radius:28px;padding:13px 20px;background:${dark ? '#303030' : '#fff'}}
-</style></head><body><nav><b>ChatGPT</b><p>${title}</p></nav><main><div class="col">
+[data-composer-body]{display:flex;align-items:center;gap:6px;border:1px solid #ccc;border-radius:28px;padding:13px 20px;background:${dark ? '#303030' : '#fff'}}
+</style></head><body><nav><b>ChatGPT</b><p>${title}</p></nav><header data-app-shell-titlebar=""><div class="t"><button data-chat-title-menu="">${title}</button></div><div class="sp"></div><button data-chat-share-button="">分享</button></header><main><div class="col">
 <div class="u" data-message-id="q">问题</div><div data-message-id="a">回答……</div></div></main>
-<form data-chatgpt-composer=""><div data-composer-body=""><div contenteditable="true" role="textbox" data-composer-markdown="" aria-label="Ask ChatGPT">询问任何问题</div></div></form></body></html>`;
+<form data-chatgpt-composer=""><div data-composer-body=""><button type="button" data-composer-navigation-target="add-context">+</button><div contenteditable="true" role="textbox" data-composer-markdown="" aria-label="Ask ChatGPT">询问任何问题</div></div></form></body></html>`;
 
 (async () => {
   if (!executablePath) throw Error('Chrome not found; set CHROME_PATH');
@@ -69,39 +70,103 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await sleep(1200);
     const inShadow = (host, sel) => page.evaluateHandle((h, s) => document.querySelector(`[data-archive-owned="${h}"]`).shadowRoot.querySelector(s), host, sel);
     const shadowText = (host, sel) => page.evaluate((h, s) => document.querySelector(`[data-archive-owned="${h}"]`).shadowRoot.querySelector(s)?.textContent, host, sel);
-    const box = await (await inShadow('fast-text-dock', '#dock')).boundingBox(), form = await (await page.$('[data-composer-body]')).boundingBox();
-    check(box && box.x >= form.x + form.width && Math.abs(box.y + box.height - form.y - form.height) < 12, `buttons sit to the right of the input box (${JSON.stringify(box)})`);
+    // 按钮位置 (1.5.1): in the bottom right corner (the default since 1.5.23), after the chat's title, before Share;
+    // there the buttons' slot stands in ChatGPT's own row, and the buttons over it.
+    const sw0 = await worker.worker(), setPos = async v => {await sw0.evaluate(v => chrome.storage.local.set({dockPos:v}), v);await sleep(1200);};
+    const where = () => page.evaluate(() => {const d = document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('dock'), r = d.getBoundingClientRect(), q = s => document.querySelector(s)?.getBoundingClientRect().toJSON(), slot = q('[data-archive-owned="fast-text-dock-slot"]');
+      return {r:{x:r.x, y:r.y, w:r.width, h:r.height}, cls:d.className, slot:slot && {x:slot.x, y:slot.y}, slotIn:document.querySelector('[data-archive-owned="fast-text-dock-slot"]')?.parentElement?.tagName, title:q('[data-chat-title-menu]'), share:q('[data-chat-share-button]'), plus:q('[data-composer-navigation-target]'), form:q('[data-composer-body]'), cut:(e => !!e && e.scrollWidth > e.clientWidth + 1)(document.querySelector('[data-chat-title-menu]'))};});
+    let w = await where();
+    check(/round/.test(w.cls) && !w.slot && w.r.x >= w.form.right + 8, `by default two round icons in the bottom right corner (${JSON.stringify(w.r)})`);
+    // The card 「选择」和「导出」在这里 (1.5.23): the first time in the default place, again after each change of place, always in
+    // the window, off the buttons and beside them; put away for that place only.
+    const card = () => page.evaluate(() => {const R = document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot, m = R.getElementById('moved'), d = R.getElementById('dock').getBoundingClientRect(), r = m.getBoundingClientRect();
+      if (m.hidden) return null;const down = R.getElementById('dock').classList.contains('down'), gap = Math.round(down ? r.top - d.bottom : d.top - r.bottom);
+      return {box:[r.left, r.top, r.right, r.bottom].map(Math.round), gap, down, ring:R.getElementById('dock').classList.contains('ring'), ok:gap === 12 && r.left >= 8 && r.right <= innerWidth - 7 && r.top >= 0 && r.bottom <= innerHeight && r.left < d.right && r.right > d.left && (down || Math.abs(r.right - Math.min(d.right, innerWidth - 8)) <= 1)};});
+    const pressOk = () => page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('movedOk').click());
+    for (const p of ['corner', 'title', 'share', 'corner']) {
+      await setPos(p);const seen = [];
+      for (const width of [1440, 1100, 640]) {await page.setViewport({width, height:900});await sleep(400);const c = await card();seen.push(c);await page.screenshot({path:path.join(out, `0-card-${p}-${width}.png`)});}
+      check(seen.every(c => c?.ok && c.ring), `${p}: the card stands beside the buttons at 1440, 1100 and 640 (${JSON.stringify(seen)})`);
+      await page.setViewport({width:1440, height:900});await sleep(300);await pressOk();await sleep(300);
+      const kept = await sw0.evaluate(() => chrome.storage.local.get('dockMovedSeen'));await page.reload();await sleep(1500);
+      check(kept.dockMovedSeen === p && !(await card()), `${p}: 知道了 puts the card away, also after a reload`);
+    }
+    await setPos('title');await pressOk();w = await where();
+    check(/inline/.test(w.cls) && /down/.test(w.cls) && w.slot && Math.abs(w.r.x - w.slot.x) < 2 && w.r.x >= w.title.right && w.r.x < w.title.right + 24 && w.r.y < 52, `after the chat's title: the buttons stand right after it (${JSON.stringify(w.r)})`);
+    check(w.r.w < 260 && !w.cut, `side by side, short, the title not cut (${w.r.w}px)`);
     check(await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text"]').hidden), 'the sidebar starts closed');
     check((await shadowText('fast-text-dock', '.vtag')) === undefined, 'no version under the buttons');
     await page.screenshot({path:path.join(out, '1-buttons.png')});
-    // A 1285px-wide window leaves about 130px beside the input box: the buttons shrink to icons there.
-    await page.setViewport({width:1285, height:900});await sleep(1200);
-    const small = await (await inShadow('fast-text-dock', '#dock')).boundingBox(), smallForm = await (await page.$('[data-composer-body]')).boundingBox();
-    const narrow = await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('dock').classList.contains('narrow'));
-    check(narrow && small.x >= smallForm.x + smallForm.width && small.x + small.width <= 1285, `in a narrower window the buttons stay right of the input box, as icons (${JSON.stringify(small)})`);
-    await page.screenshot({path:path.join(out, '1b-buttons-narrow.png')});
-    // A 1100px-wide window leaves no room beside the input box: smaller buttons, with their words but not the format, above it.
-    await page.setViewport({width:1100, height:900});await sleep(1200);
-    const dockState = () => page.evaluate(() => {const d = document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot, dock = d.getElementById('dock'), r = dock.getBoundingClientRect(), f = [...document.querySelectorAll('[data-composer-body]')].find(e => e.checkVisibility()).getBoundingClientRect(), shown = s => getComputedStyle(d.querySelector(s)).display !== 'none';
-      return {compact:dock.classList.contains('compact'), words:shown('#dSelect span') && shown('#dExport span'), format:shown('#dExport small'), clear:r.bottom <= f.top, inWindow:r.right <= innerWidth};});
-    let above = await dockState();
-    check(above.compact && above.words && !above.format && above.clear && above.inWindow, `with no room beside the input box the buttons sit above it, smaller (${JSON.stringify(above)})`);
-    await page.screenshot({path:path.join(out, '1c-buttons-above.png')});
-    // In the corner too, they move above the input box rather than cover its send and voice buttons.
-    const sw0 = await worker.worker();await sw0.evaluate(() => chrome.storage.local.set({dockPos:'corner'}));await sleep(1200);
-    above = await dockState();
-    check(above.compact && above.clear && above.inWindow, `in the corner the buttons do not cover the input box (${JSON.stringify(above)})`);
-    await page.screenshot({path:path.join(out, '1d-buttons-corner.png')});
-    // Since 2026-11 ChatGPT keeps chats opened before in the page under display:none, each with its own
-    // input box and messages, ahead of the chat on screen: the buttons still follow the input box shown.
-    await page.evaluate(() => document.body.insertAdjacentHTML('afterbegin', '<div id="cached-chat" style="display:none"><div data-message-id="old">旧对话</div><form data-chatgpt-composer=""><div data-composer-body=""><div contenteditable="true" role="textbox" data-composer-markdown="">旧输入框</div></div></form></div>'));await sleep(1200);
-    above = await dockState();
-    check(above.compact && above.clear && above.inWindow, `with a hidden chat in the page, the buttons in the corner still do not cover the input box (${JSON.stringify(above)})`);
-    await sw0.evaluate(() => chrome.storage.local.set({dockPos:'input'}));await sleep(1200);
-    above = await dockState();
-    check(above.compact && above.clear && above.inWindow, `with a hidden chat in the page, the buttons beside the input box still sit above it (${JSON.stringify(above)})`);
-    await page.evaluate(() => document.getElementById('cached-chat').remove());await sleep(1000);
+    // A chat in a project: ChatGPT keeps the project and the title together in 320px; the buttons stand after that box, whole.
+    await page.evaluate(() => {const t = document.querySelector('header .t'), box = document.createElement('div'), row = document.createElement('div'), p = document.createElement('span');
+      box.id = 'cap';box.style.cssText = 'max-width:320px;min-width:0;overflow:hidden';row.style.cssText = 'display:flex;align-items:center;min-width:0';p.textContent = '项目 / ';p.style.flex = 'none';
+      t.before(box);box.append(row);row.append(p, t);});await sleep(1000);w = await where();
+    check(!/icons/.test(w.cls) && !w.cut && w.r.w > 200 && w.r.x >= w.title.right, `in a project's chat the buttons are whole too (${JSON.stringify(w.r)} ${w.cls})`);
+    await page.evaluate(() => {const b = document.getElementById('cap');b.before(document.querySelector('header .t'));b.remove();});await sleep(1000);
+    await setPos('share');w = await where();
+    check(w.r.x + w.r.w <= w.share.left && w.r.x + w.r.w > w.share.left - 24 && w.r.y < 52, `beside Share: just left of it (${JSON.stringify(w.r)})`);
+    await page.screenshot({path:path.join(out, '1b-buttons-share.png')});
+    // A narrow window: in the title bar as icons once the title would be cut.
+    await setPos('title');await page.setViewport({width:760, height:900});await sleep(1200);w = await where();
+    check(w.r.x + w.r.w <= 760 && (/icons/.test(w.cls) || !w.cut), `in a narrow window the buttons stay in the window, as icons if the title is cut (${JSON.stringify(w)})`);
+    await page.screenshot({path:path.join(out, '1d-buttons-narrow.png')});
     await page.setViewport({width:1440, height:900});await sleep(1000);
+    // As icons the export button still shows its format's icon (gone 1.5.12 to 1.5.17).
+    const shows = () => page.evaluate(() => {const R = document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot, on = e => !!e && e.checkVisibility({visibilityProperty:true}) && e.getBoundingClientRect().width > 0;
+      return {icon:on(R.querySelector('#dExport .lab>i.on svg')), any:[...R.querySelectorAll('#dock *')].filter(on).length, hidden:document.querySelector('[data-archive-owned="fast-text-dock"]').hidden};});
+    await page.setViewport({width:760, height:900});await sleep(1000);check((await shows()).icon, 'as icons, the export button shows its format');await page.setViewport({width:1440, height:900});await sleep(500);
+    // 右下角 (1.5.18): two round icons right of the input box; with no room there, above it, nothing left behind.
+    await setPos('corner');w = await where();
+    check(/round/.test(w.cls) && !/inline/.test(w.cls) && !w.slot && w.r.w === 44 && w.r.x >= w.form.right + 8 && w.r.x + w.r.w <= 1440, `bottom right corner: two round icons right of the input box (${JSON.stringify(w.r)})`);
+    check((await shows()).icon, 'the round export button shows its format');
+    await page.screenshot({path:path.join(out, '1f-buttons-round.png')});
+    await page.setViewport({width:1100, height:900});await sleep(300);w = await where();
+    const over = w => /above/.test(w.cls) && !w.slot && w.r.h === 36 && w.r.w === 80 && Math.abs(w.r.x + w.r.w - (w.form.right - 8)) <= 1 && Math.abs(w.r.y + w.r.h - (w.form.top - 22)) <= 1;
+    check(over(w), `with no room beside it: above the input box's right end, over ChatGPT's voice button (${JSON.stringify([w.r, w.form])})`);
+    {await page.evaluate(() => {document.querySelector('[data-composer-body]').style.minHeight = '180px';});await sleep(200);const tall = await where();
+      check(over(tall) && tall.r.y < w.r.y - 50, `the input box grows, the buttons stay above it (${w.r.y} → ${tall.r.y})`);await page.evaluate(() => {document.querySelector('[data-composer-body]').style.minHeight = '';});await sleep(200);}
+    await page.screenshot({path:path.join(out, '1g-buttons-round-narrow.png')});
+    // ChatGPT's own sidebar folded in a narrow window: the menus stay in the window, wherever the buttons are.
+    {const folded = await page.addStyleTag({content:'nav{display:none}header{left:0!important}main{margin-left:0!important}form{left:max(16px,calc((100vw - 768px)/2))!important;width:min(768px,calc(100vw - 32px))!important}'});
+      for (const p of ['title', 'share', 'corner']) {await setPos(p);const outside = [];
+        for (const width of [1100, 850, 560]) {await page.setViewport({width, height:900});await sleep(250);
+          outside.push(...await page.evaluate(() => {const R = document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot, bad = [];
+            for (const b of R.querySelectorAll('[data-menu]')) {if (!b.getBoundingClientRect().width) continue;b.click();const r = R.getElementById(b.dataset.menu).getBoundingClientRect();b.click();
+              if (!r.width || r.left < 0 || r.right > innerWidth) bad.push(`${innerWidth}: ${b.dataset.menu} ${Math.round(r.left)}..${Math.round(r.right)}`);}return bad;}));}
+        check(!outside.length, `${p}: the menus stay in a narrow window (${outside.join(', ')})`);}
+      await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.querySelector('[data-menu="mExport"]').click());await page.screenshot({path:path.join(out, '1h-menu-narrow.png')});await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.querySelector('[data-menu="mExport"]').click());await folded.evaluate(e => e.remove());}
+    await page.setViewport({width:1440, height:900});await sleep(300);w = await where();
+    check(/round/.test(w.cls) && !/inline/.test(w.cls) && !w.slot, 'wide again, back in the corner');
+    // Opening a chat: the buttons show in the place picked and nowhere else first (they flashed elsewhere until 1.5.17).
+    for (const p of ['title', 'corner']) {await setPos(p);const p2 = await browser.newPage();await p2.setRequestInterception(true);p2.on('request', serve);
+      await p2.evaluateOnNewDocument(() => {window.__spots = [];const look = () => {const h = document.querySelector('[data-archive-owned="fast-text-dock"]'), d = h?.shadowRoot?.getElementById('dock');
+        if (d && !h.hidden) {const r = d.getBoundingClientRect(), k = `${Math.round(r.x)},${Math.round(r.y)}`;if (window.__spots.at(-1) !== k) window.__spots.push(k);}requestAnimationFrame(look);};requestAnimationFrame(look);});
+      await p2.goto(`https://chatgpt.com/c/${id}`);await p2.bringToFront();await sleep(2000);const spots = await p2.evaluate(() => window.__spots);await p2.close();await page.bringToFront();
+      check(spots.length === 1, `${p}: opening a chat, the buttons show in one place only (${spots.join(' → ')})`);}
+    // From the home page into a chat, its messages and title bar slow to come (about 3 seconds on the real page): nothing before them.
+    {await setPos('title');const p2 = await browser.newPage();await p2.setRequestInterception(true);p2.on('request', serve);
+      await p2.goto('https://chatgpt.com/');await p2.bringToFront();
+      const shown = () => p2.evaluate(() => {const h = document.querySelector('[data-archive-owned="fast-text-dock"]');return h.hidden ? 'none' : h.shadowRoot.getElementById('dock').className;});
+      await p2.evaluate(() => {window.__kept = [document.querySelector('header'), document.querySelector('main')];for (const e of window.__kept) e.remove();});await sleep(7000);
+      await p2.evaluate(id => history.pushState({}, '', `/c/${id}`), id);
+      const seenThen = new Set();for (let i = 0; i < 15; i++) {await sleep(200);seenThen.add(await shown());}
+      await p2.evaluate(() => document.querySelector('form').before(...window.__kept));await sleep(1200);const after = await shown();await p2.close();await page.bringToFront();
+      check([...seenThen].join() === 'none' && /inline/.test(after) && /down/.test(after), `from the home page into a slow chat: no buttons until its title is there (${[...seenThen]} → ${after})`);await setPos('corner');}
+    // Something over the whole chat (a picture opened large): all of the buttons go, and come back.
+    for (const p of ['corner', 'title']) {
+      await setPos(p);
+      await page.evaluate(() => {const o = document.createElement('div');o.id = 'over';o.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:50';document.body.append(o);});await sleep(1000);
+      check((await shows()).any === 0, `${p}: nothing of the buttons shows over a picture opened large`);
+      await page.evaluate(() => document.getElementById('over').remove());await sleep(1000);
+      check((await shows()).any > 0, `${p}: they come back after it`);
+    }
+    // No title bar yet: nothing shows (two larger buttons flashed in the corner until 1.5.17). Still none after
+    // 6 seconds (ChatGPT redesigned): the round icons in the corner.
+    await page.evaluate(() => document.querySelector('header').remove());await sleep(1200);
+    check((await shows()).hidden, 'with no title bar yet, no buttons');
+    await sleep(6500);w = await where();
+    check(/round/.test(w.cls) && !w.slot && w.r.x >= w.form.right, `with none for 6 seconds, the round icons in the corner (${JSON.stringify(w.r)})`);
+    await page.screenshot({path:path.join(out, '1e-buttons-corner.png')});
     // 导出 ▾ menu, then 导出 with the sidebar closed (all messages, the default Markdown 压缩包).
     await (await inShadow('fast-text-dock', '[data-menu="mExport"]')).click();await sleep(200);
     await page.screenshot({path:path.join(out, '2-export-menu.png')});
@@ -149,14 +214,14 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     // The settings tab: the same component; a change there reaches the page at once.
     const options = await browser.newPage();await options.goto(base + 'options.html');await sleep(500);
     check(await options.evaluate(() => document.getElementById('timestamps').checked), 'the settings tab shows the change made in the sidebar');
-    check(await options.evaluate(() => document.querySelectorAll('section.xsecn').length === 8 && document.querySelectorAll('.stoc button').length === 8), 'the settings tab shows all eight groups, named in the row at the top');
+    check(await options.evaluate(() => document.querySelectorAll('section.xsecn').length === 9 && document.querySelectorAll('.stoc button').length === 9), 'the settings tab shows all nine groups, named in the row at the top');
     const tabGo = await options.evaluate(went, 'document');check(tabGo.on && Math.abs(tabGo.off) <= 2, `the row of groups goes to Markdown 内容 in the settings tab (${JSON.stringify(tabGo)})`);
     await options.evaluate(() => scrollTo(0, 0));await sleep(200);
     await options.screenshot({path:path.join(out, '6-options.png'), fullPage:true});
     await options.click('#autoClose');await sleep(200);
     check(await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text"]').shadowRoot.getElementById('autoClose').checked), 'a change in the settings tab reaches the sidebar');
     // Scrolled into view first, so the hover itself does not scroll the page.
-    const tip = await options.$('[data-row="htmlCards"] .info');await tip.scrollIntoView();await sleep(100);const rowBox = await (await options.$('[data-row="timestamps"]')).boundingBox();
+    const tip = await options.$('[data-row="proseHtml"] .info');await tip.scrollIntoView();await sleep(100);const rowBox = await (await options.$('[data-row="timestamps"]')).boundingBox();
     await tip.hover();await sleep(250);
     const tipShown = await options.evaluate(() => document.querySelector('.tipbox').classList.contains('show'));
     const rowAfter = await (await options.$('[data-row="timestamps"]')).boundingBox();
@@ -170,11 +235,11 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
       const seen = await page.evaluate(() => {const r = n => document.querySelector(`[data-archive-owned="${n}"]`).shadowRoot, bg = e => getComputedStyle(e).backgroundColor;return [bg(r('fast-text').getElementById('exportPill')), bg(r('fast-text-dock').querySelector('.spl.pri'))];});
       check(seen.every(x => x === btn), `主题色 ${color} fills the export buttons of the page (${seen.join(' ')})`);
       await options.screenshot({path:path.join(out, `8b-options-${color}.png`)});await page.screenshot({path:path.join(out, `8b-sidebar-${color}.png`)});}
-    // The ⓘ of 图文卡片用 HTML opens its explanation in a new tab.
-    await options.click('[data-row="htmlCards"] .info');
-    const help = await (await browser.waitForTarget(t => t.url() === base + 'help.html#html-cards', {timeout:10000})).asPage();
+    // The ⓘ of 折叠块等特殊标签 opens its explanation in a new tab.
+    await options.click('[data-row="proseHtml"] .info');
+    const help = await (await browser.waitForTarget(t => t.url() === base + 'help.html#prose-html', {timeout:10000})).asPage();
     await help.setViewport({width:1000, height:900});await sleep(400);
-    check(await help.evaluate(() => !!document.querySelector('section#html-cards') && document.body.classList.contains('cx')), 'clicking ⓘ opens the explanation page at its section');
+    check(await help.evaluate(() => !!document.querySelector('section#prose-html') && document.body.classList.contains('cx')), 'clicking ⓘ opens the explanation page at its section');
     await help.screenshot({path:path.join(out, '7b-help.png'), fullPage:true});await help.close();
     // So does the ⓘ of HTML 网页的形式, at its own section.
     await options.click('[data-row="htmlForm"] .info');
@@ -204,7 +269,7 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     check(await popup.evaluate(() => /^v\d/.test(document.getElementById('ver').textContent) && document.getElementById('warn').hidden), 'the toolbar panel shows the version, no warning');
     check(await popup.evaluate(t => document.getElementById('chatTitle').textContent === t, title), 'the toolbar panel shows the current chat');
     await popup.screenshot({path:path.join(out, '9-popup.png'), fullPage:true});
-    check(await popup.evaluate(() => !document.querySelector('section.open') && !document.querySelector('.stoc') && document.querySelectorAll('.xgh').length === 8), 'the toolbar panel opens with its eight groups folded');
+    check(await popup.evaluate(() => !document.querySelector('section.open') && !document.querySelector('.stoc') && document.querySelectorAll('.xgh').length === 9), 'the toolbar panel opens with its nine groups folded');
     const popGo = await popup.evaluate(folds, 'document');check(popGo.open === 'adv' && popGo.under >= 0 && popGo.bottom >= 0, `高级 opens in the toolbar panel, in view (${JSON.stringify(popGo)})`);
     const both = await popup.evaluate(async () => {document.querySelector('[data-group="html"] .xgh').click();await new Promise(r => setTimeout(r, 300));return [...document.querySelectorAll('section.open')].map(s => s.dataset.group).join();});
     check(both === 'html,adv', `a second group opens beside the first (${both})`);
@@ -221,8 +286,8 @@ form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 768px) / 2);w
     await (await inShadow('fast-text-dock', '[data-kind="obsidian"]')).click();await sleep(300);
     await (await inShadow('fast-text-dock', '[data-menu="mExport"]')).click();await sleep(200);
     await page.screenshot({path:path.join(out, '11-obsidian-menu.png')});await page.keyboard.press('Escape');await sleep(150);
-    const dockObs = await page.evaluate(() => {const d = document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot;return {main:d.getElementById('dExport').textContent, open:!d.getElementById('dOpen').hidden, off:d.getElementById('dOpen').disabled, narrow:d.getElementById('dock').classList.contains('narrow')};});
-    check(dockObs.main === '保存' && !dockObs.narrow && dockObs.open && dockObs.off, `导出 beside the input box becomes 保存到 Obsidian | 打开 (${JSON.stringify(dockObs)})`);
+    const dockObs = await page.evaluate(() => {const d = document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot;return {main:d.querySelector('#dExport .on').textContent, open:d.getElementById('dOpen').offsetWidth>0||!d.getElementById('dOpen').hidden, off:d.getElementById('dOpen').disabled, narrow:d.getElementById('dock').classList.contains('narrow')};});
+    check(dockObs.main === 'Obsidian' && !dockObs.narrow && !dockObs.open, `导出 becomes Obsidian, no 打开 beside it (${JSON.stringify(dockObs)})`);
     await page.screenshot({path:path.join(out, '12-obsidian-buttons.png')});
     if (await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text"]').hidden)) {await (await inShadow('fast-text-dock', '#dSelect')).click();await sleep(400);}
     const sideObs = await page.evaluate(() => {const s = document.querySelector('[data-archive-owned="fast-text"]').shadowRoot;return {main:s.getElementById('export').textContent, open:!s.getElementById('obsOpen').hidden, pill:s.getElementById('exportPill').classList.contains('two')};});

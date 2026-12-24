@@ -203,7 +203,9 @@
   const savedState = message => {const kept = message.metadata?.view_state?.root;return kept && typeof kept === 'object' && !Array.isArray(kept) && Object.keys(kept).length ? kept : null;};
   // Plain-text replies mark citations, entities and images inline with private-use
   // markers (matched_text); content_references says what each one stands for.
-  function applyReferences(text, refs) {
+  // inserts (an array to fill): the groups of pictures and the charts as they were put in, for what can show them
+  // as more than text (an Obsidian note): {kind:'pictures', md, images:[{src, alt}], width} or {kind:'chart', md, refIndex}.
+  function applyReferences(text, refs, inserts = []) {
     if (!Array.isArray(refs) || !refs.length || typeof text !== 'string') return text;
     const url = u => String(u).replace(/[()\s<>]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
     const link = (label, u) => `[${String(label).replace(/([[\]])/g, '\\$1')}](${url(u)})`;
@@ -216,14 +218,19 @@
       const pictures = Array.isArray(r.images) ? r.images.map(i => i?.image_result).filter(i => typeof i?.content_url === 'string') : [];
       if (pictures.length && (pictures.length === r.images.length || !r.alt)) {
         const width = pictures.length === 1 ? 480 : r.layout === 'bento' && pictures.length > 2 ? 200 : 250;
-        return pictures.map(i => `![${String(i.title || t('dil.image')).replace(/[[\]|`\\\r\n]/g, ' ').trim()}|${width}](${url(i.content_url)})`).join(' ');
+        const images = pictures.map(i => ({src:url(i.content_url), alt:String(i.title || t('dil.image')).replace(/[[\]|`\\\r\n]/g, ' ').trim()})), md = images.map(i => `![${i.alt}|${width}](${i.src})`).join(' ');
+        inserts.push({kind:'pictures', md, images, width});return md;
       }
       const items = Array.isArray(r.items) ? r.items.filter(i => typeof i?.url === 'string') : [];
       if (items.length) return t('md.cite', items.map(i => link(i.attribution || i.title || i.url, i.url)).join(t('list.sep')));
       if (typeof r.alt === 'string' && r.alt.trim()) return r.alt;
       if (typeof r.name === 'string' && r.name.trim()) return r.name;
       // A chart and the like: its alt is empty, what it shows is in data (a chart was missing from a real export, 1.3.102).
-      if (r.type === 'client_defined_widget' && R?.widgetMarkdown) return R.widgetMarkdown(refs, refs.indexOf(r));
+      if (r.type === 'client_defined_widget' && R?.widgetMarkdown) {
+        const refIndex = refs.indexOf(r), md = R.widgetMarkdown(refs, refIndex);
+        if (r.category === 'visualization') inserts.push({kind:'chart', md, refIndex});
+        return md;
+      }
       return '';
     };
     // A ready-made ChatGPT animation: its description is the matched text; it becomes the same
@@ -288,8 +295,9 @@
       if (!message.id || seen.has(message.id)) error(t('err.messageId'));
       seen.add(message.id);
       const text = message.metadata?.model_dil_v2 ? editedFallback(textOf(message, warnings), message) : editedFences(textOf(message, warnings), message);
-      const source =message.metadata?.model_dil_v2 ? text : applyReferences(text, message.metadata?.content_references);
+      const inserts = [], source = message.metadata?.model_dil_v2 ? text : applyReferences(text, message.metadata?.content_references, inserts);
       const normalized = normalizeText(source);
+      if (inserts.length) normalized.inserts = inserts;
       // The same text with prose HTML escaped, for the generic Markdown profile (the panel picks one).
       const escaped = source.includes('<') ? normalizeText(source, {escapeHtml:true}) : normalized;
       normalized.mdEscaped = escaped.md;
@@ -312,7 +320,7 @@
       }
       // A plain reply with a ChatGPT animation or a map keeps its references: the picture is matched by its type, the
       // map's places are in them.
-      if (!message.metadata?.model_dil_v2 && /\]\((?:learning|map):\d+\)/.test(normalized.md)) normalized.contentReferences = message.metadata?.content_references;
+      if (!message.metadata?.model_dil_v2 && (inserts.some(i => i.kind === 'chart') || /\]\((?:learning|map):\d+\)/.test(normalized.md))) normalized.contentReferences = message.metadata?.content_references;
       if (message.metadata?.model_dil_v2) {
         // Keep everything needed to re-render the UI: the model-authored DIL
         // source, the compiled program, and embedded widgets (AppBlocks).
@@ -601,35 +609,53 @@
   }
   // The document uses # for its title and ## per message, so headings inside a
   // message start at ### (capped at ######) and the outline stays in order.
-  const demoteHeadings = md => proseLines(md, line => line.replace(/^(#{1,6})(?=\s)/, h => '#'.repeat(Math.min(6, h.length + 2))));
+  // by: how many levels down (or, below 0, up).
+  const demoteHeadings = (md, by = 2) => proseLines(md, line => line.replace(/^(#{1,6})(?=\s)/, h => '#'.repeat(Math.max(3, Math.min(6, h.length + by)))));
+  // An answer that starts at ## or ### keeps its highest heading at ### too, instead of #### or #####.
+  function headingShift(texts) {
+    let top = 7;
+    for (const md of texts) proseLines(md, line => {const h = /^(#{1,6})(?=\s)/.exec(line);if (h) top = Math.min(top, h[1].length);return line;});
+    return top < 7 ? 3 - top : 2;
+  }
+  // A bar in a formula in a table is escaped ("\|"), which Obsidian draws as ‖: \vert says the same
+  // without a bar ("\\|", the escaped form of "\|", is \Vert).
+  const tableFormula = /(?<!\\)\$(?!\s)(?:\\[\s\S]|[^$\\\n])+?(?<!\s)\$(?!\d)/g;
+  const tableBars = md => proseLines(md, line => /^[> \t]*\|/.test(line) && line.includes('\\|')
+    ? line.replace(tableFormula, f => f.replace(/\\\\\|/g, '\\Vert ').replace(/\\\|/g, '\\vert ')) : line);
   // ChatGPT tags every link it cites with ?utm_source=chatgpt.com; the archive keeps the plain address.
   const stripTracking = md => proseLines(md, line => line.replace(/\?utm_source=chatgpt\.com&/g, '?').replace(/[?&]utm_source=chatgpt\.com(?![\w%.~-])/g, ''));
   const pad = n => String(n).padStart(2, '0');
   const stamp = seconds => {const d = new Date(seconds * 1000);return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;};
   // Obsidian properties at the top of the file instead of the source line (the panel's Markdown settings).
-  function properties(conversation, selected, url, {model = true, created}) {
+  function properties(conversation, selected, url, {model = true, created, format}) {
     const models = conversation.messages.filter(m => selected.has(m.id) && m.model).map(m => m.model);
     const used = models.sort((a, b) => models.filter(x => x === b).length - models.filter(x => x === a).length)[0];
     const lines = ['---', `title: ${JSON.stringify(conversation.title.replace(/\s+/g,' ').trim())}`, `source: ${JSON.stringify(url)}`];
     if (Number.isFinite(created)) lines.push(`created: ${new Date(created * 1000).toISOString()}`);
     if (model && used) lines.push(`model: ${JSON.stringify(used)}`);
+    // Which Markdown this is, in the same words in every language, so notes can be told apart by it.
+    if (format) lines.push(`format: ${format}`);
     lines.push('tags:', '  - chatgpt', '---');
     return lines.join('\n');
   }
-  // options: yaml (properties instead of the source line), model, timestamps, roles {user, assistant}, created (seconds).
+  // options: yaml (properties instead of the source line), model, timestamps, roles {user, assistant}, created (seconds),
+  // format (named in the properties), polish (headings from ###, bars in table formulas; not for the PDF).
   // The fixed words (the source line, the role names left empty, the notes heading) are in the language picked.
   function markdown(conversation, ids, url, options = {}) {
-    const {yaml = false, timestamps = false, roles = {}} = options;
+    // titled(title, body): how a titled note is written in the export's own dialect (a callout by default).
+    const {yaml = false, timestamps = false, roles = {}, polish = false, titled = (title, body) => `> [!note] ${title}\n${body.split('\n').map(line => line ? `> ${line}` : '>').join('\n')}`} = options;
     const name = role => role === 'user' ? roles.user || t('md.roleUser') : roles.assistant || 'ChatGPT';
     const selected = new Set(ids);
     // One answer can arrive as several messages (a note before a tool call, the tool's
     // image, the final text); consecutive messages of one role form one section.
-    let body = '', last = null;
-    for (const m of conversation.messages.filter(m => selected.has(m.id))) {
-      let md = stripTracking(demoteHeadings(m.md));
+    let body = '', last = null, by = 2;
+    const chosen = conversation.messages.filter(m => selected.has(m.id));
+    for (const [i, m] of chosen.entries()) {
+      if (polish && m.role !== last) {const section = [];for (let j = i; chosen[j]?.role === m.role; j++) section.push(chosen[j].md);by = headingShift(section);}
+      const demoted = stripTracking(demoteHeadings(m.md, by));let md = polish ? tableBars(demoted) : demoted;
       // What the model said before it started working (folded under "Worked for 9s" on ChatGPT) is
       // set apart as a note with that title, so it does not read as part of the answer.
-      if (Number.isFinite(m.worked)) {const s = Math.max(0, Math.round(m.worked));md = `> [!note] ${t('html.worked', s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`)}\n${md.split('\n').map(line => line ? `> ${line}` : '>').join('\n')}`;}
+      if (Number.isFinite(m.worked)) {const s = Math.max(0, Math.round(m.worked));md = titled(t('html.worked', s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`), md);}
       const time = timestamps && Number.isFinite(m.createTime) ? ` · ${stamp(m.createTime)}` : '';
       body += m.role === last ? `\n\n${md}` : `${last ? '\n\n---\n\n' : ''}## ${name(m.role)}${time}\n\n${md}`;
       last = m.role;

@@ -47,12 +47,10 @@
 > 애니메이션과 스크린샷은 영어 화면입니다. 확장 프로그램은 브라우저 언어를 따릅니다.
 
 > [!NOTE]
-> **1.5.0의 새 기능** · [릴리스 노트](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
-> - **HTML 웹페이지가 ChatGPT와 훨씬 비슷해졌습니다.** ChatGPT가 직접 그린 차트, 지도, 이미지 그룹, 위젯은 페이지에 그려진 그대로 남고, 수식은 브라우저가 그립니다.
-> - **새 디자인:** 사이드바, 도구 모음 패널, 설정이 새로워졌고 라이트와 다크, 테마 색을 고를 수 있습니다.
-> - **형식별로 묶인 설정:** Obsidian은 따로 한 그룹이 되었고, 노트를 폴더에 저장하는 대신 ZIP으로 내려받을 수도 있습니다.
-> - **네이티브 데모 이미지:** 데모마다 캡처하거나, 이름이 적힌 대체 이미지를 넣습니다.
-> - **애니메이션이 있는 설명**을 여는 ⓘ가 늘었습니다: 형식 고르기, 파일 머리말과 메시지 시간, 이미지, Obsidian에 저장, 사이드바 단축키.
+> **1.6.0의 새 기능** · [릴리스 노트](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.6.0)
+> - **읽는 곳에 맞춘 Markdown**: "Markdown 방식"이 GitHub 스타일(기본값)이면 카드 텍스트 같은 부가 내용을 노트 상자에 넣고, 기본은 어느 앱에서나 깔끔하게 보입니다. Obsidian에 저장하는 노트는 부가 내용을 접고 이미지를 ChatGPT와 비슷한 크기로 보여 주며, "카드를 HTML로"가 켜져 있으면 카드를 테마를 따르는 HTML로 씁니다. 갤러리, 원본 이미지, 카드 텍스트는 "Markdown 및 Obsidian 이미지"에서 한 번에 정합니다.
+> - **카드 안의 Mermaid 다이어그램**: Markdown에서 카드 그림 아래에 놓여 Obsidian과 GitHub에서 바로 그려집니다. 접힌 카드 텍스트 안에 숨지 않습니다([#18](https://github.com/letheli710/chat-intelligent-ui-exporter/issues/18)).
+> - **버튼이 작아지고 오른쪽 아래로 옮겨졌습니다.** 입력창 오른쪽의 둥근 아이콘 두 개이며, 자리가 없으면(Work의 오른쪽 패널을 열었을 때 등) 입력창 위로 옮겨 갑니다. 설정의 ‘버튼 위치’에서 ChatGPT 상단 바의 대화 제목 뒤나 ‘공유’ 버튼 옆으로 바꿀 수 있습니다. 크게 연 이미지를 더는 가리지 않으며, 대화가 다 불러와지기 전에는 아무것도 나타나지 않습니다.
 
 ## 만든 이유
 
@@ -79,7 +77,7 @@ ChatGPT의 답변은 이제 글자만이 아닙니다. 표, 수식, 생성된 �
 
 ## 설치
 
-**[Chrome 웹 스토어에서 추가하기](https://chromewebstore.google.com/detail/ihafokdfebfimnngnbkcafbpajkkloef)**. 그다음 [chatgpt.com](https://chatgpt.com)에서 대화를 열면 입력창 옆에 버튼 두 개가 나타납니다.
+**[Chrome 웹 스토어에서 추가하기](https://chromewebstore.google.com/detail/ihafokdfebfimnngnbkcafbpajkkloef)**. 그다음 [chatgpt.com](https://chatgpt.com)에서 대화를 열면 오른쪽 아래 입력창 옆에 둥근 버튼 두 개가 나타납니다.
 
 스토어 버전은 Google의 검토를 거친 뒤 업데이트되므로, 여기의 최신 릴리스보다 며칠 늦을 수 있습니다.
 
@@ -97,19 +95,19 @@ ChatGPT의 답변은 이제 글자만이 아닙니다. 표, 수식, 생성된 �
 
 ## 빠른 시작
 
-[chatgpt.com](https://chatgpt.com)에서 대화를 엽니다. 입력창 오른쪽에 버튼 두 개가 나타납니다. 위는 **선택**(목록 아이콘), 아래는 **내보내기**이며, 내보내기 버튼에는 현재 형식의 아이콘이 표시됩니다. 두 버튼 모두 메뉴를 여는 작은 화살표가 있습니다.
+[chatgpt.com](https://chatgpt.com)에서 대화를 엽니다. 오른쪽 아래 입력창 옆에 둥근 버튼 두 개가 나타납니다. **선택**(목록 아이콘)과 내보내기 버튼이며, 내보내기 버튼의 아이콘이 현재 형식을 나타냅니다(마우스를 올리면 이름이 보입니다). 내보내기 버튼의 작은 화살표로 형식을 바꿉니다. 설정의 ‘버튼 위치’에서 ChatGPT 상단 바의 대화 제목 뒤나 ‘공유’ 버튼 옆으로 옮길 수 있습니다.
 
 <p align="center">
-  <img src="../images/buttons.png" width="680" alt="ChatGPT 입력창 오른쪽의 두 버튼: 위에 선택, 아래에 내보내기, 각각 메뉴를 여는 화살표가 있음">
+  <img src="../images/buttons.png" width="680" alt="ChatGPT 입력창 옆의 둥근 버튼 두 개: 선택, 그리고 작은 화살표가 있는 내보내기 버튼">
 </p>
 
 ### 대화 전체 내보내기
 
-1. **먼저 형식을 고릅니다.** **내보내기** 옆의 화살표를 누르고 Markdown 텍스트만, Markdown 패키지, HTML 웹페이지, PDF, Obsidian 중에서 고릅니다. 고른 형식은 기억되고, 버튼에 그 아이콘이 표시됩니다.
-2. **내보내기를 누릅니다.** 대화가 바로 그 형식으로 내보내집니다. 일부 메시지만 체크해 두지 않았다면 모든 메시지가 들어갑니다(아래 참고). 형식을 한 번도 고르지 않았다면 Markdown 패키지(`.zip`)로 내보냅니다.
+1. **먼저 형식을 고릅니다.** 내보내기 버튼 옆의 화살표를 누르고 Markdown 텍스트만, Markdown 패키지, HTML 웹페이지, PDF, Obsidian 중에서 고릅니다. 고른 형식은 기억되고, 버튼에 그 형식의 아이콘이 표시됩니다.
+2. **내보내기 버튼을 누릅니다.** 대화가 바로 그 형식으로 내보내집니다. 일부 메시지만 체크해 두지 않았다면 모든 메시지가 들어갑니다(아래 참고). 형식을 한 번도 고르지 않았다면 Markdown 패키지(`.zip`)로 내보냅니다.
 
 <p align="center">
-  <img src="../images/export-html.gif" width="860" alt="내보내기 옆의 화살표를 누르고 HTML 웹페이지를 고른 뒤 내보내기를 누르면, HTML을 내보냈다는 메시지가 나옴">
+  <img src="../images/export-html.gif" width="860" alt="내보내기 버튼 옆의 화살표를 누르고 HTML 웹페이지를 고른 뒤 HTML 아이콘으로 바뀐 버튼을 누르면, HTML을 내보냈다는 메시지가 나옴">
 </p>
 
 ### 일부 메시지만 내보내기
@@ -118,10 +116,10 @@ ChatGPT의 답변은 이제 글자만이 아닙니다. 표, 수식, 생성된 �
 2. 원하지 않는 메시지의 체크를 해제합니다. 위쪽 버튼(전체 / 질문만 / 답변만)으로 모든 메시지, 내 질문만, 또는 답변만 체크할 수 있습니다.
 3. 사이드바 아래쪽의 **내보내기**를 누릅니다. 형식 메뉴도 거기에 있습니다.
 
-사이드바 없이 빠르게 고르려면 **선택** 옆의 화살표에서 *모든 메시지*, *질문만*, *답변만* 중 하나를 고른 뒤, 입력창 옆의 **내보내기**를 누르세요.
+버튼을 ChatGPT 상단 바에 두면 사이드바 없이도 빠르게 고를 수 있습니다. **선택** 옆의 화살표에서 *모든 메시지*, *질문만*, *답변만* 중 하나를 고른 뒤, 내보내기 버튼을 누르세요.
 
 <p align="center">
-  <img src="../images/export-flow.gif" width="860" alt="선택을 누르고 사이드바에서 메시지 두 개의 체크를 해제한 뒤, HTML 웹페이지가 선택된 상태에서 내보내기를 누름">
+  <img src="../images/export-flow.gif" width="860" alt="선택을 누르고 사이드바에서 메시지 두 개의 체크를 해제한 뒤, 사이드바 아래쪽의 내보내기를 누름">
 </p>
 
 ### 도구 모음에서
@@ -149,7 +147,7 @@ Chrome 도구 모음에서 확장 프로그램 아이콘을 누릅니다. 패널
 | **PDF(인쇄)** | 인쇄 대화상자로 | 인쇄와 제출. 선택하고 검색할 수 있는 진짜 텍스트, A4 레이아웃. |
 | **Obsidian** | 보관함의 노트 하나(`assets/`, `files/` 포함) | Obsidian에 대화 보관. Markdown 패키지와 같은 내용을 고른 노트 폴더에 바로 저장합니다. ZIP으로 내려받을 수도 있습니다. |
 
-**Obsidian 노트는 이렇게 생겼습니다.** Obsidian이 그대로 읽는 Markdown입니다. 맨 위에 속성(제목, 출처, 시간, 모델)이 있고, 대부분의 카드는 그림 다음에 접힌 콜아웃(`> [!note]-`)으로 카드의 텍스트가 이어집니다. 이미지는 노트 옆 `assets/`에 들어갑니다. ChatGPT가 답변 안에 쓴 HTML(`<details>` 블록이나 작은 `<svg>` 그림 등)은 기본적으로 효과가 유지되어, 블록이 열리고 닫히며 그림도 보입니다. 이 항목과 속성은 설정에서 Markdown과 따로 Obsidian 전용 그룹에서 정합니다. Markdown에서는 기본적으로 ChatGPT에서처럼 텍스트로 보여서 어느 앱에서나 똑같이 읽힙니다. 자세한 내용은 [Markdown과 Obsidian 설정](../export-formats.md#markdown-and-obsidian-settings)(영어)을 보세요.
+**Obsidian 노트는 이렇게 생겼습니다.** Obsidian이 그대로 읽는 Markdown입니다. 맨 위에 속성(제목, 출처, 시간, 모델)이 있고, 보여 주기만 하는 카드는 테마를 따라가는 HTML로, 버튼이나 슬라이더가 있는 카드는 그림으로 들어가고 그림 다음에 접힌 콜아웃(`> [!note]-`)으로 카드의 텍스트가 이어집니다. 이미지는 노트 옆 `assets/`에 들어갑니다. ChatGPT가 답변 안에 쓴 HTML(`<details>` 블록이나 작은 `<svg>` 그림 등)은 기본적으로 효과가 유지되어, 블록이 열리고 닫히며 그림도 보입니다. ‘카드를 HTML로’를 끄면 노트에 HTML이 없고 모든 카드가 그림이 됩니다. 이 항목과 속성은 설정에서 Markdown과 따로 Obsidian 전용 그룹에서 정합니다. Markdown에서는 기본적으로 ChatGPT에서처럼 텍스트로 보여서 어느 앱에서나 똑같이 읽힙니다. 자세한 내용은 [Markdown과 Obsidian 설정](../export-formats.md#markdown-and-obsidian-settings)(영어)을 보세요.
 
 대화 전체나 체크한 메시지만 내보낼 수 있고, 저장된 대화(`/c/…`)와 공유 링크(`/share/…`) 모두 됩니다. 긴 대화도 보통 1초 정도면 끝나며, 탭이 뒤에 있어도 됩니다. 형식별 자세한 내용은 [docs/export-formats.md](../export-formats.md)(영어)를 보세요.
 
@@ -162,18 +160,20 @@ Chrome 도구 모음에서 확장 프로그램 아이콘을 누릅니다. 패널
     <td width="50%" valign="top">
       <b>HTML 웹페이지: 카드가 그대로 동작</b><br><br>
       <i>1. ChatGPT에서 HTML 웹페이지를 고르고 내보내기를 누릅니다.</i><br>
-      <img src="../images/export-html.gif" alt="ChatGPT에서: 내보내기 옆 메뉴에서 HTML 웹페이지를 고른 뒤 내보내기를 누름"><br><br>
+      <img src="../images/export-html.gif" alt="ChatGPT에서: 내보내기 버튼 옆 메뉴에서 HTML 웹페이지를 고른 뒤 버튼을 누름"><br><br>
       <i>2. 내보낸 <code>.html</code> 파일을 Chrome에서 오프라인으로 엽니다. 카드가 다시 실행됩니다. Budget / Comfort / Luxury와 일수 슬라이더로 합계가 바뀝니다.</i><br>
       <img src="../images/html-card.gif" alt="Chrome에서 연 내보낸 HTML 파일: Budget, Comfort, Luxury를 바꾸고 일수 슬라이더를 움직이면 합계가 바뀜">
     </td>
     <td width="50%" valign="top">
       <b>Markdown: 이미지와 검색되는 텍스트</b><br><br>
-      <i>Markdown 패키지에 든 카드 이미지 <code>assets/card-a2-1.png</code>. 카드의 기본 상태를 찍은 정지 이미지라서, 안의 어떤 것도 클릭할 수 없습니다.</i><br>
-      <img src="../images/markdown-card.png" alt="Markdown 내보내기를 위해 정지 이미지로 그린 카드"><br><br>
-      <i><code>conversation.md</code>에서는 이미지 다음에 카드 텍스트가 접힌 콜아웃으로 이어지므로, 검색하고 복사할 수 있습니다:</i>
-<pre lang="markdown">![인터랙티브 카드](assets/card-a2-1.png)
+      <i>Markdown 패키지에 든 카드 이미지 <code>assets/card-a2-1.jpg</code>. 카드의 기본 상태를 찍은 정지 이미지라서, 안의 어떤 것도 클릭할 수 없습니다.</i><br>
+      <img src="../images/markdown-card.jpg" alt="Markdown 내보내기를 위해 정지 이미지로 그린 카드"><br><br>
+      <i><code>conversation.md</code>에서는 이미지 다음에 카드 텍스트가 노트 상자로 이어지므로, 검색하고 복사할 수 있습니다:</i>
+<pre lang="markdown">![인터랙티브 카드](assets/card-a2-1.jpg)
 
-&gt; [!note]- 카드 텍스트
+&gt; [!NOTE]
+&gt; **카드 텍스트**
+&gt;
 &gt; **Kyoto trip budget** · [Estimate]
 &gt; 옵션: Budget / **Comfort** / Luxury
 &gt; | Item  | Per day | Total |
@@ -240,18 +240,19 @@ flowchart LR
 <details>
 <summary><b>설정 페이지 보기</b></summary>
 <br>
-<img src="../images/settings.png" width="560" alt="형식별로 묶인 설정 페이지: 일반, HTML 웹페이지, Markdown, Obsidian, ChatGPT 네이티브 데모, 파일 이름, 페이지의 버튼, 고급">
+<img src="../images/settings.png" width="560" alt="형식별로 묶인 설정 페이지: 일반, HTML 웹페이지, Markdown, Obsidian, Markdown 및 Obsidian 이미지, ChatGPT 네이티브 데모, 파일 이름, 페이지의 버튼, 고급">
 </details>
 
 | 그룹 | 들어 있는 것 |
 | --- | --- |
 | **일반** | 기본 내보내기 형식, **내보낼 때마다 저장 위치 선택**("다운로드" 대신), 내보낸 뒤 사이드바 닫기, 역할 이름, 언어(브라우저를 따르거나 10개 언어 중 선택). |
 | **HTML 웹페이지** | **웹페이지 형식**: 파일 하나(기본, 보내기 쉬움) 또는 폴더가 있는 ZIP(이미지가 많을 때 적합). 웹 이미지와 생성 이미지를 그대로 둘지 줄일지, 온라인 지도 버튼, 긴 코드 블록 스크롤. [자세히](../export-formats.md#html-page) |
-| **Markdown** | 텍스트와 패키지에 적용. **접기 블록 등 특수 태그**: ChatGPT가 답변에 쓴 HTML을 텍스트로(어느 앱에서나 똑같이 보임) 또는 효과 유지. HTML 웹페이지도 이 설정을 따릅니다. YAML 속성(제목, 출처, 시간, 모델), 메시지 시간. |
-| **Obsidian** | **저장 위치**: 노트 폴더(기본) 또는 **다운로드**로 ZIP을 받아 보관함에 압축 해제. Markdown과 따로 정하는 자기 설정: 접기 블록 등 특수 태그(기본은 효과 유지), 노트 속성, 모델 이름, 메시지 시간. **이미지 카드를 HTML로**(Beta): 이미지와 글 목록 카드를 표 대신 좌우 배치로 씁니다. [자세히](../export-formats.md#obsidian) |
+| **Markdown** | 텍스트와 패키지에 적용. **Markdown 방식**: GitHub 스타일(기본값)은 카드 텍스트, 갤러리의 나머지 이미지 같은 부가 내용을 노트 상자에 넣고, GitHub, Typora, Obsidian이 보여 줍니다. 기본은 어느 앱에서나 깔끔하게 보입니다. **접기 블록 등 특수 태그**: ChatGPT가 답변에 쓴 HTML을 텍스트로(어느 앱에서나 똑같이 보임) 또는 효과 유지. HTML 웹페이지도 이 설정을 따릅니다. YAML 속성(제목, 출처, 시간, 모델), 메시지 시간. |
+| **Obsidian** | **저장 위치**: 노트 폴더(기본) 또는 **다운로드**로 ZIP을 받아 보관함에 압축 해제. **카드를 HTML로**(켜짐): 카드는 테마를 따르는 HTML, 답변의 HTML도 유지합니다. 끄면 노트에 HTML이 없고 카드는 이미지입니다. 노트 속성, 모델 이름, 메시지 시간은 Markdown과 따로 정합니다. [자세히](../export-formats.md#obsidian) |
+| **Markdown 및 Obsidian 이미지** | **갤러리**: ChatGPT가 처음 보여 주는 이미지만(기본값), 나머지는 상자에, 또는 모두 한 장으로. **원본 이미지 보관**(기본값 꺼짐): 꺼져 있으면 큰 이미지를 줄여 ZIP이 작아집니다. **카드 텍스트**: 카드의 글자를 이미지 아래에 붙여 복사하고 검색할 수 있습니다. |
 | **ChatGPT 네이티브 데모** | 매번 묻기 또는 바로 내보내기, 카드가 기다리는 시간, 링크(공유 / 대화 속 / 없음), **이미지**: 캡처 또는 대체 이미지(캡처하지 못했을 때는 대체 이미지 또는 이름만), 스크롤 없는 캡처 횟수 제한 없음. [ChatGPT 네이티브 데모](#chatgpt-네이티브-데모) 참고. |
 | **파일 이름** | 제목, 제목과 날짜, 날짜와 제목, 또는 직접 정한 접두사. 끝에 버전을 붙일 수도 있습니다. |
-| **페이지의 버튼** | 입력창 옆 버튼(입력창 옆 또는 오른쪽 아래)과 사이드바 단축키. |
+| **페이지의 버튼** | 페이지의 버튼(대화 제목 뒤, ‘공유’ 버튼 옆 또는 오른쪽 아래)과 사이드바 단축키. |
 | **고급** | 문제 확인용 데이터 파일, HTML 압축, 원본 JSON 내보내기, 기본값 복원. |
 
 ## 개인정보와 권한

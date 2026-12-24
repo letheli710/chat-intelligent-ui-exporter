@@ -96,7 +96,7 @@
       Entity:props => {const s = resolved(props.__resolutionId), name = String(s.value ?? props.value ?? ''), at = str(s.action_payload?.extraParams?.address);
         return name && at ? {type:'link', props:{href:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${at}`)}`, soft:true}, children:[name]} : name;},
       AsyncImage:props => images(props, 1),
-      AsyncImageGroup:props => images(props, 8),
+      AsyncImageGroup:props => images(props, Infinity),
       FileCite:props => {const s = resolved(props.__resolutionId), name = s.file_name || props.file_name;return name ? {type:'cite', props:{items:[], file:String(name)}, children:[]} : '';},
       MemoryCite:() => '',
       LearningQuiz:props => quiz(props, resolved(props.__resolutionId)),
@@ -403,6 +403,8 @@
     const parts = Array.isArray(value) ? value.map(one) : value && typeof value === 'object' ? [one(value.start ?? value.from), one(value.end ?? value.to)] : [one(value)];
     return parts.filter(Boolean).join(' – ') || one(placeholder);
   };
+  // An item's own marker (marker={<caption>1998</caption>}); '' when it has none, or an icon.
+  const markerText = item => {const m = item?.props?.marker;return m == null || m === true ? '' : textOf(m).trim();};
   const textOf = node => node == null || node === false || node === true ? '' : typeof node !== 'object' ? String(node) : Array.isArray(node) ? node.map(textOf).join('') : textOf(node.children);
   const isInlineNode = node => node != null && (typeof node !== 'object' || (!Array.isArray(node) && inlineTypes.has(node.type) && !(node.type === 'math' && node.props?.block)));
   const UI_CONTAINERS = new Set(['box','card','row','grid','grid-item']);
@@ -525,7 +527,11 @@
   }
   // writing: what stands for a writing block (its props, its Markdown); the HTML export marks its start and end
   // there, to draw the frame ChatGPT gives it.
-  function toMarkdown(tree, {widget = id => t('dil.appToken', id), writing = (p, body) => body} = {}) {
+  // A letter's subject stands on its own line above it, in bold, as ChatGPT shows it on top of the letter (1.3.111; the plain
+  // answer's writing blocks had it already).
+  // pictured: a picture of the tree stands beside its text, where a drawing without words says nothing.
+  // mermaid: an array that takes the Mermaid blocks, for a place of their own outside the text (#18).
+  function toMarkdown(tree, {widget = id => t('dil.appToken', id), writing = (p, body) => p.subject && body ? `**${String(p.subject).replace(/[*_`\\]/g, '\\$&')}**\n\n${body}` : body, pictured = false, mermaid = null} = {}) {
     // Code that holds a backslash before a pipe ("a \| b") cannot be said in a Markdown table: the escaped
     // pipe would count as a column's end, and the row lost its last cell (2026-12-06). It goes as <code>, as
     // the same cell of a plain answer does (fast-text.js). The card's text is what the page shows, so its
@@ -596,8 +602,9 @@
       const numbered = node.props?.marker === 'number';let n = 0;
       return (node.children || []).filter(i => i?.type === 'list-item' || isUnknown(i)).map(item => {
         const marker = numbered ? `${++n}.` : '-', pad = ' '.repeat(marker.length + 1);
-        const known = item.type === 'list-item', kids = known ? item.children || [] : [];
-        const own = outsideCode(known ? blocks(kids.filter(c => c?.type !== 'list'), depth) : unknown(item, depth, false), s => s.replace(/\n\n+/g, '\n'));
+        const known = item.type === 'list-item', kids = known ? item.children || [] : [], mark = plainMd(markerText(item));
+        const text = outsideCode(known ? blocks(kids.filter(c => c?.type !== 'list'), depth) : unknown(item, depth, false), s => s.replace(/\n\n+/g, '\n'));
+        const own = mark && text ? `${mark} · ${text}` : mark || text;
         const nested = kids.filter(c => c?.type === 'list').map(l => list(l, depth + 1).split('\n').map(x => pad + x).join('\n'));
         // A checkbox item is a task-list item, not a bullet holding a checkbox.
         const first = `${marker} ${own.split('\n').join(`\n${pad}`)}`.replace(/^(-|\d+\.) - \[( |x)\] /, (_, m, x) => `${m} [${x}] `);
@@ -620,7 +627,9 @@
         case 'text': case 'caption': return strikeMd(inline(node.children), p);
         case 'title': return ui ? `**${strikeMd(inline(node.children), p)}**` : `${'#'.repeat(headingLevel[p.size] || 3)} ${strikeMd(inline(node.children), p)}`;
         case 'math': return p.block ? `$$\n${p.value ?? ''}\n$$` : `$${p.value ?? ''}$`;
-        case 'code-block': {const value = String(p.value ?? '').replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, ''), fence = '`'.repeat(Math.max(3, ...Array.from(value.matchAll(/`+/g), m => m[0].length + 1)));return `${fence}${/^[\w+#.-]+$/.test(p.language) ? p.language : ''}\n${value}\n${fence}`;}
+        case 'code-block': {const value = String(p.value ?? '').replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, ''), fence = '`'.repeat(Math.max(3, ...Array.from(value.matchAll(/`+/g), m => m[0].length + 1)));
+          if (mermaid && /^mermaid$/i.test(p.language)) {if (value) mermaid.push(`${fence}mermaid\n${value}\n${fence}`);return '';}
+          return `${fence}${/^[\w+#.-]+$/.test(p.language) ? p.language : ''}\n${value}\n${fence}`;}
         case 'divider': return '---';
         case 'writing-block': return writing(p, String(p.value ?? '').trim());
         case 'table': return table(node);
@@ -643,7 +652,7 @@
         case 'native-widget': return `![${altText(t('dil.nativeWidget', p.name))}](learning:w${p.id})`;
         case 'chart': return chartTable(p, false);
         case 'pie-chart': return chartTable(p, true);
-        case 'svg': {const labels = [];(function collect(n) {if (!n || typeof n !== 'object') return;if (Array.isArray(n)) return n.forEach(collect);if (n.type === 'text' || n.type === 'tspan') {const t = textOf(n).trim();if (t) labels.push(t);return;}collect(n.children);})(node.children);return labels.length ? t('dil.diagram', labels.join(' · ')) : t('dil.diagramEmpty');}
+        case 'svg': {const labels = [];(function collect(n) {if (!n || typeof n !== 'object') return;if (Array.isArray(n)) return n.forEach(collect);if (n.type === 'text' || n.type === 'tspan') {const t = textOf(n).trim();if (t) labels.push(t);return;}collect(n.children);})(node.children);return labels.length ? t('dil.diagram', labels.join(' · ')) : pictured ? '' : t('dil.diagramEmpty');}
         case 'row': {const parts = (node.children || []).map(c => isInlineNode(c) ? inline(c).trim() : block(c, depth, true).trim()).filter(Boolean);return parts.every(x => !x.includes('\n')) ? parts.join(' · ') : parts.join('\n\n');}
         case '__chatgptClientDefinedWidget': return widget(p.invocationId);
         default: return isUnknown(node) ? unknown(node, depth, inUi) : isInlineNode(node) ? inline(node) : blocks(node.children, depth, inUi);
@@ -863,8 +872,10 @@
       flat.push(node);
     };
     add(tree);
+    // A list with pictures in it (film posters, 76px wide) is laid out as a card: in text each would be a full-width picture.
+    const pictured = n => !!n && typeof n === 'object' && (Array.isArray(n) ? n.some(pictured) : (n.type === 'image' && !!n.props?.src) || n.type === 'image-group' || pictured(n.children));
     for (const node of flat) {
-      const prose = typeof node !== 'object' || proseTypes.has(node.type);
+      const prose = typeof node !== 'object' || (proseTypes.has(node.type) && !(node.type === 'list' && pictured(node)));
       if (prose && out.at(-1)?.kind === 'md') out.at(-1).tree.children.push(node);
       else out.push(prose ? {kind:'md', tree:{type:'Fragment', props:{}, children:[node]}} : {kind:'card', tree:node});
     }
@@ -1008,6 +1019,23 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     return out.join('');
   }
   const PALETTE = ['#3a83f7','#53b559','#ee7c37','#924ff7','#cf6194','#d2a02b'];
+  // Bars that run across (layout "vertical": the names down the side), as ChatGPT draws them for long names.
+  // As high as its rows need, and no lower than ChatGPT's chart (minH, its height at this width); a name wider than
+  // the side is cut short (the chart's table has it whole).
+  function acrossChart(rows, xKey, series, color, min, max, step, minH = 0) {
+    const W = 640, T = 28, B = 26, R = 24, SIDE = 230, size = ch => ch.codePointAt(0) > 0x2e7f ? 12 : 6.8, wide = s => [...s].reduce((n, ch) => n + size(ch), 0);
+    const cut = s => {if (wide(s) <= SIDE) return s;let out = '', w = 12;for (const ch of s) {w += size(ch);if (w > SIDE) break;out += ch;}return `${out.trimEnd()}…`;};
+    const names = rows.map(r => cut(String(r[xKey] ?? ''))), L = Math.max(24, Math.ceil(Math.max(...names.map(wide)))) + 10;
+    const bar = series.length > 1 ? 12 : 18, H = Math.max(T + (bar * series.length + 12) * rows.length + B, Math.round(minH)), band = (H - T - B) / rows.length, pad = (band - bar * series.length) / 2, x = v => L + (v - min) / (max - min) * (W - L - R);
+    let out = '';
+    for (let v = min; v <= max + step / 2; v += step) out += `<line x1="${x(v).toFixed(1)}" x2="${x(v).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="rgba(13,13,13,${Math.abs(v) < step / 1e6 ? '.25' : '.08'})"/><text x="${x(v).toFixed(1)}" y="${H - 8}" text-anchor="middle">${escapeHtml(formatNumber(v))}</text>`;
+    names.forEach((name, i) => {out += `<text x="${L - 8}" y="${(T + band * (i + .5) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(name)}</text>`;});
+    series.forEach((s, si) => {
+      rows.forEach((row, i) => {const v = Number(row[s.dataKey]) || 0, from = x(Math.min(v, 0)), to = x(Math.max(v, 0));out += `<rect x="${from.toFixed(1)}" y="${(T + band * i + pad + bar * si).toFixed(1)}" width="${Math.max(1, to - from).toFixed(1)}" height="${bar - (series.length > 1 ? 1 : 0)}" rx="2" fill="${color(s, si)}"/>`;});
+      out += `<rect x="${L + si * 120}" y="6" width="10" height="10" rx="2" fill="${color(s, si)}"/><text x="${L + si * 120 + 16}" y="15" fill="#0d0d0d">${escapeHtml(s.label || s.dataKey)}</text>`;
+    });
+    return [out, H];
+  }
   // The colours ChatGPT gives the series of a chart that names none: the first three were read from
   // its page (Dec 2026), the rest are the same hues of its palette at that lightness.
   const SERIES = ['#6bc67f','#ef8b57','#f8d45d','#6aaefc','#b392f9','#f7827f'];
@@ -1045,6 +1073,7 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
     const marks = [];for (let v = min; v <= max + step / 2; v += step) marks.push(Math.abs(v) < step / 1e6 ? 0 : v);
     const L = Math.max(24, 12 + 8 * Math.max(...marks.map(v => mark(v).length))), R = line ? 8 : 4, T = 8, B = 32, plotW = W - L - R, plotH = H - T - B, y = v => T + (max - v) / (max - min) * plotH, band = plotW / rows.length;
     const x = i => line ? (rows.length > 1 ? L + plotW * i / (rows.length - 1) : L + plotW / 2) : L + band * (i + .5);
+    if (p.across && !line) {const [body, h] = acrossChart(rows, xKey, series, color, min, max, step, H * 640 / W);return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 ${h}" width="100%" style="display:block;height:auto" font-size="12" fill="#5d5d5d">${body}</svg>`;}
     let out = '';
     for (const v of marks) out += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="rgba(0,0,0,${v === 0 ? '.15' : '.08'})"${v === 0 ? '' : ' stroke-dasharray="3 3"'}/><text x="${L - 8}" y="${(y(v) + 5).toFixed(1)}" text-anchor="end">${escapeHtml(mark(v))}</text>`;
     const every = Math.ceil(rows.length / 12);
@@ -1617,191 +1646,38 @@ a.link{color:#2964aa}a.img-link{display:contents}.img-bento{display:grid;grid-te
   // description, links, citations), separated at most by dividers. Such a card can be written
   // as a Markdown table of thumbnail + text. Anything else (two images in a row, buttons,
   // charts, inputs, icons, nested cards) returns null and the card stays a PNG.
-  // The loose form (used only for the HTML option) also takes what real picture lists look
-  // like: the list in a col or grid, each image in a box of its own (row > box > image), the
-  // text in a col (with rows of its own), and icons beside the text (left out, as in the
-  // Markdown). Text-only parts before the first picture row and after the last one (a heading,
-  // a badge, a caption) are kept as the list's header and footer ({md, html, htmlError}, set
-  // on the returned array); text between two picture rows still keeps the card a PNG.
   const LIST_TEXT = new Set(['text','title','caption','bold','italic','strike','strikethrough','code','link','cite','badge','label','Fragment','box']);
-  const LOOSE_TEXT = new Set([...LIST_TEXT, 'icon', 'col', 'row']), LOOSE_CONTAINERS = new Set(['col','grid','grid-item']);
-  function pictureList(tree, {loose = false} = {}) {
-    const items = [], header = [], footer = [], textTypes = loose ? LOOSE_TEXT : LIST_TEXT;
-    const textOnly = n => n == null || n === false || typeof n !== 'object' ? true : Array.isArray(n) ? n.every(textOnly) : (textTypes.has(n.type) || (n.type === 'math' && !n.props?.block)) && (n.children || []).every(textOnly);
+  function pictureList(tree) {
+    // In a list the text beside a picture is a column too.
+    const items = [];let mark = '', listed = false;
+    const textOnly = n => n == null || n === false || typeof n !== 'object' ? true : Array.isArray(n) ? n.every(textOnly) : (LIST_TEXT.has(n.type) || (listed && n.type === 'col') || (n.type === 'math' && !n.props?.block)) && (n.children || []).every(textOnly);
     const blank = n => n == null || n === false || n === true || (typeof n === 'string' && !n.trim()) || n?.type === 'divider' || n?.type === 'spacer';
-    const imageOf = k => {
-      if (k?.type === 'image') return k;
-      if (!loose || k?.type !== 'box') return null;
-      const inner = (k.children || []).filter(c => !blank(c));
-      return inner.length === 1 && inner[0]?.type === 'image' ? inner[0] : null;
-    };
+    const imageOf = k => k?.type === 'image' ? k : null;
     const visit = n => {
       if (blank(n)) return true;
       if (Array.isArray(n)) return n.every(visit);
-      if (loose && textOnly(n)) {
-        if (toMarkdown({type:'box', props:{}, children:[n]}).trim()) (items.length ? footer : header).push(n);
-        return true;
-      }
       if (typeof n !== 'object') return false;
       const kids = n.children || [], images = kids.map(imageOf).filter(Boolean);
+      if (n.type === 'list') return (listed = true) && kids.every(k => {
+        if (blank(k)) return true;
+        const own = (k?.children || []).filter(c => !blank(c));
+        if (k?.type !== 'list-item' || own.length !== 1 || own[0].type !== 'row') return false;
+        mark = plainMd(markerText(k));return visit(own[0]);
+      });
       if (n.type === 'row' && images.length === 1) {
-        if (footer.length) return false;
         const rest = kids.filter(k => !imageOf(k));
         if (!images[0].props?.src || !rest.every(textOnly)) return false;
-        // Loose lists read the text inside the card (a title is bold, not a heading), as the
-        // HTML shows it; the strict form keeps its existing Markdown.
-        const md = toMarkdown({type:loose ? 'box' : 'Fragment', props:{}, children:rest}).trim();
+        const md = toMarkdown({type:'Fragment', props:{}, children:rest}).trim();
         if (!md) return false;
-        let html = null, htmlError = null;
-        try { html = cardTextHtml(rest); } catch (e) { htmlError = e.message; }
-        items.push({src:images[0].props.src, alt:String(images[0].props.alt || ''), md, html, htmlError});
+        items.push({src:images[0].props.src, alt:String(images[0].props.alt || ''), ratio:images[0].props.ratio, md:mark ? `${mark}\n\n${md}` : md});mark = '';
         return true;
       }
-      return (n.type === 'box' || n.type === 'card' || n.type === 'Fragment' || (loose && LOOSE_CONTAINERS.has(n.type))) && kids.every(visit);
-    };
-    const part = nodes => {
-      const md = nodes.length ? toMarkdown({type:'box', props:{}, children:nodes}).trim() : '';
-      if (!md) return null;
-      let html = null, htmlError = null;
-      try { html = cardTextHtml(nodes); } catch (e) { htmlError = e.message; }
-      return {md, html, htmlError};
+      return (n.type === 'box' || n.type === 'card' || n.type === 'Fragment') && kids.every(visit);
     };
     // An unexpected tree must never break the card: it simply stays a PNG.
     try {
-      if (!visit(tree) || !items.length) return null;
-      const head = part(header), foot = part(footer);
-      if (head) items.header = head;
-      if (foot) items.footer = foot;
-      return items;
+      return visit(tree) && items.length ? items : null;
     } catch { return null; }
-  }
-  // The text beside one picture as HTML for the "Markdown + HTML" option, built from the card
-  // tree (not by re-reading its Markdown), with the structure toMarkdown gives it: blocks are
-  // separated by <br/>. Markdown viewers end an HTML block at a blank line, so the result never
-  // holds a line break at all: every kind of newline becomes <br/>, control characters go.
-  // Only the tags the validator allows are used (a strikethrough is <del>); a formula has no
-  // place in them and throws, so that card keeps the Markdown table.
-  const htmlText = t => String(t).replace(/\r\n?|[\n\u2028\u2029]/g, '\n')
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffe\uffff]/g, '').replace(/\t/g, ' ')
-    .replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
-    // Obsidian reads "$…$" as a formula even inside HTML.
-    .replace(/\$/g, '&#36;').replace(/\n/g, '<br/>');
-  function cardTextHtml(nodes) {
-    const href = u => /^https?:\/\//i.test(String(u ?? '')) ? htmlText(mdUrl(u)) : '';
-    function inline(node) {
-      if (node == null || node === false || node === true) return '';
-      if (typeof node !== 'object') return htmlText(node);
-      if (Array.isArray(node)) return node.map(inline).join('');
-      const p = node.props || {};
-      switch (node.type) {
-        case 'bold': return `<strong>${inline(node.children)}</strong>`;
-        case 'italic': return `<em>${inline(node.children)}</em>`;
-        case 'strike': case 'strikethrough': return `<del>${inline(node.children)}</del>`;
-        case 'math': throw Error(t('dil.hasMath'));
-        case 'code': return `<code>${htmlText(textOf(node.children))}</code>`;
-        case 'link': {const url = href(p.href || p.url), text = inline(node.children);return url ? `<a href="${url}">${text || url}</a>` : text;}
-        case 'cite': {
-          if (p.file) return t('dil.fileCite', htmlText(p.file));
-          const items = Array.isArray(p.items) ? p.items : [];
-          return items.length ? t('dil.cite', `${items.map(i => {const url = href(i.url);return url ? `<a href="${url}">${htmlText(i.label ?? '')}</a>` : htmlText(i.label ?? '');}).join(t('dil.sep'))}`) : '';
-        }
-        case 'badge': return t('dil.badge', inline(node.children).trim());
-        // No <u> here: CARD_HTML_TAGS keeps these cards to a few tags, so underline is plain text.
-        case 'date-picker': return t('dil.date', htmlText(dateText(p.value, p.placeholder)));
-        case 'icon': return '';
-        default: return isUnknown(node) ? [...words(node), inline(node.children)].filter(Boolean).join(' · ') : inline(node.children);
-      }
-    }
-    // A component this renderer does not know keeps its text props (see toMarkdown).
-    const words = node => {const {line, lists} = propParts(node.props, textOf(node.children));return [...line, ...lists.flat()].map(htmlText);};
-    function blocks(children, ui) {
-      const out = [];let run = [];
-      const flush = () => {const text = inline(run).replace(/^(?:\s|<br\/>)+|(?:\s|<br\/>)+$/g, '');if (text) out.push(text);run = [];};
-      for (const child of [].concat(children ?? [])) {
-        if (isInlineNode(child)) {run.push(child);continue;}
-        flush();const text = block(child, ui);if (text) out.push(text);
-      }
-      flush();
-      return out.join('<br/>');
-    }
-    function block(node, ui) {
-      if (node == null || node === false || node === true) return '';
-      if (typeof node !== 'object') return htmlText(node).trim();
-      if (Array.isArray(node)) return blocks(node, ui);
-      switch (node.type) {
-        case 'text': case 'caption': {const text = inline(node.children).trim();return node.props?.lineThrough && text ? `<del>${text}</del>` : text;}
-        case 'title': {const text = inline(node.children);return `<strong>${node.props?.lineThrough && text.trim() ? `<del>${text}</del>` : text}</strong>`;}
-        // As in toMarkdown: one-line parts side by side are joined with " · ".
-        case 'row': {const parts = [].concat(node.children ?? []).map(c => isInlineNode(c) ? inline(c).trim() : block(c, true).trim()).filter(Boolean);return parts.join(parts.some(x => x.includes('<br/>')) ? '<br/>' : ' · ');}
-        default: {
-          if (!isUnknown(node)) return isInlineNode(node) ? inline(node) : blocks(node.children, ui || UI_CONTAINERS.has(node.type));
-          const head = words(node).join(' · '), body = blocks(node.children, ui);
-          return [head, body].filter(Boolean).join(head && body && !body.includes('<br/>') ? ' · ' : '<br/>');
-        }
-      }
-    }
-    return blocks(nodes, false);
-  }
-  // The plain text a reader sees for Markdown that toMarkdown wrote: escapes undone, emphasis,
-  // code and link markers dropped. Used to check that the HTML shows the same words.
-  function markdownText(md) {
-    const s = String(md).replace(/^#{1,6} /gm, '');let out = '';
-    for (let i = 0; i < s.length;) {
-      const c = s[i];
-      if (c === '\\' && /[!-/:-@[-`{-~]/.test(s[i + 1] || '')) {out += s[i + 1];i += 2;continue;}
-      if (c === '`') {
-        const run = s.slice(i).match(/^`+/)[0];let end = -1;
-        for (let j = s.indexOf(run, i + run.length); j >= 0; j = s.indexOf(run, j + 1)) if (s[j - 1] !== '`' && s[j + run.length] !== '`') {end = j;break;}
-        if (end < 0) {out += run;i += run.length;continue;}
-        let code = s.slice(i + run.length, end);if (/^ [\s\S]* $/.test(code) && code.trim()) code = code.slice(1, -1);
-        out += code;i = end + run.length;continue;
-      }
-      if (s.startsWith('**', i) || s.startsWith('~~', i)) {i += 2;continue;}
-      if (c === '*') {i++;continue;}
-      if (c === '[') {
-        let j = i + 1, depth = 1;
-        for (; j < s.length && depth; j++) {if (s[j] === '\\') {j++;continue;}if (s[j] === '[') depth++;else if (s[j] === ']') depth--;}
-        const close = s.indexOf(')', j);
-        if (!depth && s[j] === '(' && close > 0) {out += markdownText(s.slice(i + 1, j - 1));i = close + 1;continue;}
-      }
-      out += c;i++;
-    }
-    return out;
-  }
-  // Checks the HTML block written for a picture list before it goes into the note; returns
-  // the first problem found, or null. An HTML block that a Markdown viewer would cut short
-  // (a blank or indented line), that does not parse, that uses anything outside the short
-  // list of tags and attributes below, or whose words differ from the Markdown text is not used.
-  // With a header or footer (the Markdown of the text above or below the pictures), the first or
-  // last <div> inside the block holds it, and its words are checked too.
-  const CARD_HTML_TAGS = new Set(['div','a','img','strong','em','del','code','br']), CARD_HTML_ATTRS = new Set(['style','href','src','alt','width','height']);
-  function validateCardHtml(html, texts, Parser, {header = null, footer = null} = {}) {
-    const block = String(html);
-    if (!/^<div[\s>]/.test(block)) return t('dil.v.noDiv');
-    if (/[\r\u0000]/.test(block)) return t('dil.v.cr');
-    const lines = block.split('\n');
-    if (lines.some(l => !l.trim())) return t('dil.v.blank');
-    if (lines.some(l => /^( {4}|\t)/.test(l))) return t('dil.v.indent');
-    const doc = new Parser().parseFromString(`<div xmlns="http://www.w3.org/1999/xhtml">${block}</div>`, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) return t('dil.v.xhtml');
-    for (const el of doc.getElementsByTagName('*')) {
-      if (!CARD_HTML_TAGS.has(el.localName)) return t('dil.v.tag', el.localName);
-      for (const a of el.attributes) if (!CARD_HTML_ATTRS.has(a.name) && !(el === doc.documentElement && a.name === 'xmlns')) return t('dil.v.attr', a.name);
-    }
-    const rows = [...doc.documentElement.children[0]?.children || []];
-    // Spacing and control characters (which the HTML drops) do not count.
-    const squash = t => t.replace(/[\s\x00-\x1f\x7f\ufffd\ufffe\uffff]+/g, '');
-    for (const [md, el, where] of [[header, header != null && rows.shift(), 'Above'], [footer, footer != null && rows.pop(), 'Below']]) {
-      if (md == null) continue;
-      if (!el || el.getElementsByTagName('img').length) return t(`dil.v.noText${where}`);
-      if (squash(el.textContent) !== squash(markdownText(md))) return t(`dil.v.mismatch${where}`);
-    }
-    if (rows.length !== texts.length) return t('dil.v.rows', rows.length, texts.length);
-    for (let k = 0; k < rows.length; k++) {
-      const shown = rows[k].lastElementChild?.textContent ?? '';
-      if (squash(shown) !== squash(markdownText(texts[k]))) return t('dil.v.item', k + 1);
-    }
-    return null;
   }
   // Attaches downloaded pictures ({url: data URL}) to image nodes for drawing; src stays the URL.
   function withImages(tree, images) {
@@ -1949,13 +1825,13 @@ a.link{color:#2964aa}a.img-link{display:contents}.img-bento{display:grid;grid-te
     }, wait));
   });
   // The AppBlock page with the capture script placed before any of its own scripts.
-  function appBlockCaptureHtml(block, nonce, {wait = 900, maxWidth = 700, maxHeight = 1400} = {}) {
+  function appBlockCaptureHtml(block, nonce, {wait = 900, maxWidth = 700, maxHeight = 6000} = {}) {
     const script = `<script>(${APPBLOCK_CAPTURE})(${JSON.stringify(nonce)},${Number(wait)},${Number(maxWidth)},${Number(maxHeight)});</script>`;
     const html = standaloneHtml(block);
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : script + html;
   }
   // Sandbox side: renders the AppBlock in a nested sandboxed frame and returns its PNG.
-  function appBlockPreview(block, doc, {timeout = 5000, wait = 900, frameHeight = 480} = {}) {
+  function appBlockPreview(block, doc, {timeout = 7500, wait = 900, frameHeight = 480} = {}) {
     const view = doc.defaultView, nonce = `ab-${Math.random().toString(36).slice(2)}`;
     const frame = doc.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
@@ -2031,7 +1907,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.img-bento{display:grid;grid-te
     evaluateRemote.close = () => {closed = true;frame.remove();};
     return evaluateRemote;
   }
-  const api = {chartNodes, chartLabels, innerWidgets, operated, evaluate, rescued, stateVariants, rowPipes, tableReader, toMarkdown, tidyMarkdown,segments, rich, isLearningViz, learningVizMarkdown, widgetMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
+  const api = {chartNodes, chartLabels, innerWidgets, operated, evaluate, rescued, stateVariants, rowPipes, tableReader, toMarkdown, tidyMarkdown,segments, rich, isLearningViz, learningVizMarkdown, widgetMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
     LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};

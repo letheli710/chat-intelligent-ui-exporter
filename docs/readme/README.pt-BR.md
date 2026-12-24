@@ -47,12 +47,10 @@
 > As animações e capturas mostram a interface em inglês; a extensão segue o idioma do seu navegador.
 
 > [!NOTE]
-> **Novidades da 1.5.0** · [Notas da versão](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.5.0)
-> - **A página HTML ficou muito mais parecida com o ChatGPT.** Os gráficos, mapas, grupos de imagens e widgets do próprio ChatGPT são mantidos como a página os desenhou, e as fórmulas são desenhadas pelo navegador.
-> - **Um visual novo** para a barra lateral, o painel da barra de ferramentas e os ajustes, em modo claro ou escuro, com uma cor de tema.
-> - **Ajustes agrupados por formato.** O Obsidian tem seu próprio grupo, e uma nota também pode ser baixada como ZIP em vez de ser salva numa pasta.
-> - **Imagens das demos nativas:** uma captura de cada uma, ou um marcador com o nome dela.
-> - **Explicações com animações** em mais ⓘ: qual formato escolher, o início do arquivo e os horários das mensagens, as imagens, Salvar no Obsidian, o atalho da barra lateral.
+> **Novidades da 1.6.0** · [Notas da versão](https://github.com/letheli710/chat-intelligent-ui-exporter/releases/tag/v1.6.0)
+> - **Markdown de acordo com onde você lê.** *Estilo de Markdown*: o estilo GitHub (padrão) põe os extras, como o texto de um cartão, em caixas de nota; Básico aparece bem em qualquer lugar. Notas salvas no Obsidian recolhem os extras, deixam as imagens com tamanho parecido ao do ChatGPT e, com *Cartões em HTML*, escrevem os cartões em HTML que segue seu tema. Galerias, originais e texto do cartão são escolhidos uma vez, em *Imagens do Markdown e do Obsidian*.
+> - **Diagramas Mermaid dentro de um cartão** agora ficam no Markdown abaixo da imagem do cartão, onde o Obsidian e o GitHub os desenham, em vez de escondidos no texto recolhido ([#18](https://github.com/letheli710/chat-intelligent-ui-exporter/issues/18)).
+> - **Botões menores no canto inferior direito**: dois ícones redondos ao lado da caixa de texto ou, se não couberem (por exemplo, com o painel lateral do Work aberto), logo acima dela. *Posição dos botões*, nas configurações, os leva para a barra superior do ChatGPT, depois do título do chat ou ao lado de Compartilhar. Eles não cobrem mais uma imagem aberta em tamanho grande, e nada aparece até o chat carregar.
 
 ## Por que existe
 
@@ -79,7 +77,7 @@ Esta extensão lê a conversa do mesmo jeito que a página do ChatGPT e grava tu
 
 ## Instalação
 
-**[Adicione pela Chrome Web Store](https://chromewebstore.google.com/detail/ihafokdfebfimnngnbkcafbpajkkloef)** e abra uma conversa em [chatgpt.com](https://chatgpt.com). Dois botões aparecem ao lado da caixa de texto.
+**[Adicione pela Chrome Web Store](https://chromewebstore.google.com/detail/ihafokdfebfimnngnbkcafbpajkkloef)** e abra uma conversa em [chatgpt.com](https://chatgpt.com). Dois botões redondos aparecem no canto inferior direito, ao lado da caixa de texto.
 
 A versão da loja é atualizada depois da revisão do Google, então pode ficar alguns dias atrás da versão mais recente publicada aqui.
 
@@ -97,19 +95,19 @@ A versão da loja é atualizada depois da revisão do Google, então pode ficar 
 
 ## Primeiros passos
 
-Abra uma conversa em [chatgpt.com](https://chatgpt.com). Dois botões aparecem à direita da caixa de texto: **Selecionar** (o ícone de lista) em cima e **Exportar** embaixo, que mostra o ícone do formato atual. Cada um tem uma setinha que abre o seu menu.
+Abra uma conversa em [chatgpt.com](https://chatgpt.com). Dois botões redondos aparecem no canto inferior direito, ao lado da caixa de texto: **Selecionar** (o ícone de lista) e o botão de exportar, cujo ícone mostra o formato atual (passe o mouse por cima para ver o nome). A setinha do botão de exportar muda o formato. *Posição dos botões*, nas configurações, os leva para a barra superior do ChatGPT, depois do título do chat ou ao lado de Compartilhar.
 
 <p align="center">
-  <img src="../images/buttons.png" width="680" alt="Os dois botões à direita da caixa de texto do ChatGPT: Selecionar em cima, Exportar embaixo, cada um com uma seta para o seu menu">
+  <img src="../images/buttons.png" width="680" alt="Os dois botões redondos ao lado da caixa de texto do ChatGPT: Selecionar e o botão de exportar, com uma setinha para o seu menu">
 </p>
 
 ### Exportar o chat inteiro
 
-1. **Escolha o formato antes.** Clique na seta ao lado de **Exportar** e escolha Markdown só texto, Pacote Markdown, Página HTML, PDF ou Obsidian. A escolha fica salva, e o botão mostra o ícone dela.
-2. **Clique em Exportar.** O chat é exportado na hora nesse formato: todas as mensagens, a menos que você tenha marcado só algumas (veja abaixo). Se você nunca escolheu um formato, é o Pacote Markdown (`.zip`).
+1. **Escolha o formato antes.** Clique na seta ao lado do botão de exportar e escolha Markdown só texto, Pacote Markdown, Página HTML, PDF ou Obsidian. A escolha fica salva, e o botão a mostra.
+2. **Clique no botão de exportar.** O chat é exportado na hora nesse formato: todas as mensagens, a menos que você tenha marcado só algumas (veja abaixo). Se você nunca escolheu um formato, é o Pacote Markdown (`.zip`).
 
 <p align="center">
-  <img src="../images/export-html.gif" width="860" alt="Clicando na seta ao lado de Exportar, escolhendo Página HTML e depois clicando em Exportar; uma mensagem diz que o HTML foi exportado">
+  <img src="../images/export-html.gif" width="860" alt="Clicando na seta ao lado do botão de exportar, escolhendo Página HTML e depois clicando no botão, que agora mostra o ícone de HTML; uma mensagem diz que o HTML foi exportado">
 </p>
 
 ### Exportar só algumas mensagens
@@ -118,10 +116,10 @@ Abra uma conversa em [chatgpt.com](https://chatgpt.com). Dois botões aparecem �
 2. Desmarque o que você não quer. Os botões no topo (Todas / Só perguntas / Só respostas) marcam todas as mensagens, só as suas perguntas ou só as respostas.
 3. Clique em **Exportar** no rodapé da barra lateral. O menu de formato também está lá.
 
-Para uma escolha rápida sem a barra lateral, use a seta ao lado de **Selecionar**: *Todas as mensagens*, *Só perguntas* ou *Só respostas*. Depois clique em **Exportar** ao lado da caixa de texto.
+Com os botões na barra superior do ChatGPT, também dá para escolher rápido sem a barra lateral: a seta ao lado de **Selecionar** tem *Todas as mensagens*, *Só perguntas* e *Só respostas*. Depois clique no botão de exportar.
 
 <p align="center">
-  <img src="../images/export-flow.gif" width="860" alt="Clicando em Selecionar, desmarcando duas mensagens na barra lateral e depois clicando em Exportar com Página HTML escolhida">
+  <img src="../images/export-flow.gif" width="860" alt="Clicando em Selecionar, desmarcando duas mensagens na barra lateral e depois clicando em Exportar no fim da barra">
 </p>
 
 ### Pela barra de ferramentas
@@ -149,7 +147,7 @@ Clique no ícone da extensão na barra de ferramentas do Chrome. O painel mostra
 | **PDF (imprimir)** | pela caixa de impressão | Imprimir e entregar. Texto de verdade, que dá para selecionar e pesquisar, em A4. |
 | **Obsidian** | uma nota, com `assets/` e `files/`, no seu cofre | Guardar os chats no Obsidian. O mesmo conteúdo do Pacote Markdown, salvo direto numa pasta de notas que você escolher. Ou baixada como ZIP. |
 
-**Como é a nota do Obsidian.** É Markdown que o Obsidian lê diretamente: propriedades no topo (título, fonte, horário e modelo), a maioria dos cartões como imagem seguida do texto num callout recolhido (`> [!note]-`), e as imagens ao lado da nota em `assets/`. O HTML que o ChatGPT escreve dentro de uma resposta, como um bloco `<details>` ou um pequeno desenho `<svg>`, fica funcionando por padrão: o bloco abre e fecha, o desenho aparece. O Obsidian tem seu próprio grupo nos ajustes para isso e para as propriedades, separado do Markdown, onde esse mesmo HTML aparece como texto por padrão, como no ChatGPT, e o arquivo fica igual em qualquer app. Veja [Markdown and Obsidian settings](../export-formats.md#markdown-and-obsidian-settings) (em inglês).
+**Como é a nota do Obsidian.** É Markdown que o Obsidian lê diretamente: propriedades no topo (título, fonte, horário e modelo), os cartões que só mostram algo como HTML que segue o seu tema, os que têm botões ou controles deslizantes como imagem seguida do texto num callout recolhido (`> [!note]-`), e as imagens ao lado da nota em `assets/`. O HTML que o ChatGPT escreve dentro de uma resposta, como um bloco `<details>` ou um pequeno desenho `<svg>`, fica funcionando por padrão: o bloco abre e fecha, o desenho aparece. Com *Cartões em HTML* desligado, a nota não tem HTML e todos os cartões são imagens. O Obsidian tem seu próprio grupo nos ajustes para isso e para as propriedades, separado do Markdown, onde esse mesmo HTML aparece como texto por padrão, como no ChatGPT, e o arquivo fica igual em qualquer app. Veja [Markdown and Obsidian settings](../export-formats.md#markdown-and-obsidian-settings) (em inglês).
 
 Você pode exportar a conversa inteira ou só as mensagens marcadas, de chats salvos (`/c/…`) e de links compartilhados (`/share/…`). Conversas longas costumam levar cerca de um segundo, mesmo com a aba em segundo plano. Os detalhes de cada formato estão em [docs/export-formats.md](../export-formats.md) (em inglês).
 
@@ -162,18 +160,20 @@ Você pode exportar a conversa inteira ou só as mensagens marcadas, de chats sa
     <td width="50%" valign="top">
       <b>Página HTML: o card continua funcionando</b><br><br>
       <i>1. No ChatGPT, escolha Página HTML e clique em Exportar.</i><br>
-      <img src="../images/export-html.gif" alt="No ChatGPT: escolhendo Página HTML no menu ao lado de Exportar e depois clicando em Exportar"><br><br>
+      <img src="../images/export-html.gif" alt="No ChatGPT: escolhendo Página HTML no menu ao lado do botão de exportar e depois clicando no botão"><br><br>
       <i>2. Abra o arquivo <code>.html</code> exportado no Chrome, off-line. O card roda de novo: Budget / Comfort / Luxury e o controle de dias mudam os totais.</i><br>
       <img src="../images/html-card.gif" alt="O arquivo HTML exportado aberto no Chrome: alternar entre Budget, Comfort e Luxury e mover o controle de dias muda os totais">
     </td>
     <td width="50%" valign="top">
       <b>Markdown: uma imagem e texto pesquisável</b><br><br>
-      <i>A imagem do card <code>assets/card-a2-1.png</code>, do Pacote Markdown. É uma imagem parada do estado padrão do card: nada nela pode ser clicado.</i><br>
-      <img src="../images/markdown-card.png" alt="O card desenhado como imagem parada para a exportação Markdown"><br><br>
-      <i>Em <code>conversation.md</code>, a imagem é seguida do texto do card num callout recolhido, para você pesquisar e copiar:</i>
-<pre lang="markdown">![Card interativo](assets/card-a2-1.png)
+      <i>A imagem do card <code>assets/card-a2-1.jpg</code>, do Pacote Markdown. É uma imagem parada do estado padrão do card: nada nela pode ser clicado.</i><br>
+      <img src="../images/markdown-card.jpg" alt="O card desenhado como imagem parada para a exportação Markdown"><br><br>
+      <i>Em <code>conversation.md</code>, a imagem é seguida do texto do card numa caixa de nota, para você pesquisar e copiar:</i>
+<pre lang="markdown">![Card interativo](assets/card-a2-1.jpg)
 
-&gt; [!note]- Texto do card
+&gt; [!NOTE]
+&gt; **Texto do card**
+&gt;
 &gt; **Kyoto trip budget** · [Estimate]
 &gt; Opções: Budget / **Comfort** / Luxury
 &gt; | Item  | Per day | Total |
@@ -240,18 +240,19 @@ Abra pela engrenagem da barra lateral, pelo painel da barra de ferramentas ou pe
 <details>
 <summary><b>Ver a página de ajustes</b></summary>
 <br>
-<img src="../images/settings.png" width="560" alt="A página de ajustes, agrupada por formato: Geral, Página HTML, Markdown, Obsidian, Demos nativas do ChatGPT, Nome do arquivo, Botões na página, Avançado">
+<img src="../images/settings.png" width="560" alt="A página de ajustes, agrupada por formato: Geral, Página HTML, Markdown, Obsidian, Imagens do Markdown e do Obsidian, Demos nativas do ChatGPT, Nome do arquivo, Botões na página, Avançado">
 </details>
 
 | Grupo | O que tem nele |
 | --- | --- |
 | **Geral** | Formato padrão; **Escolher onde salvar a cada exportação** (em vez de Downloads); fechar a barra lateral depois de exportar; nomes dos papéis; idioma (o do navegador ou um de 10). |
 | **Página HTML** | **Formato da página**: um arquivo (padrão, fácil de enviar) ou um ZIP com pastas (melhor com muitas imagens). Imagens da web e geradas: inteiras ou menores; o botão de mapa on-line; blocos de código longos com rolagem. [Mais](../export-formats.md#html-page) |
-| **Markdown** | Para o texto e o pacote. **Blocos recolhíveis etc.**: o HTML que o ChatGPT escreve numa resposta, como texto (igual em qualquer app) ou funcionando; a página HTML também segue esta opção. Propriedades YAML (título, fonte, horário, modelo) e horário das mensagens. |
-| **Obsidian** | **Salvar em**: sua pasta de notas (padrão) ou **Baixar** um ZIP para descompactar no seu cofre. Opções próprias, separadas das do Markdown: blocos recolhíveis (funcionando por padrão), propriedades da nota, nome do modelo e horário das mensagens. **Cartões com imagens como HTML** (Beta): cartões de lista com imagem e texto lado a lado, em vez de tabela. [Mais](../export-formats.md#obsidian) |
+| **Markdown** | Para o texto e o pacote. **Estilo de Markdown**: o estilo GitHub (padrão) põe os extras, como o texto de um cartão ou o resto de uma galeria, em caixas de nota que GitHub, Typora e Obsidian mostram; Básico aparece bem em qualquer lugar. **Blocos recolhíveis etc.**: o HTML que o ChatGPT escreve numa resposta, como texto (igual em qualquer app) ou funcionando; a página HTML também segue esta opção. Propriedades YAML (título, fonte, horário, modelo) e horário das mensagens. |
+| **Obsidian** | **Salvar em**: sua pasta de notas (padrão) ou **Baixar** um ZIP para descompactar no seu cofre. **Cartões em HTML** (ativado): cartões em HTML que seguem seu tema, o HTML das respostas é mantido; desativado, nenhum HTML na nota e cartões como imagens. Propriedades da nota, nome do modelo e horário das mensagens, separados dos do Markdown. [Mais](../export-formats.md#obsidian) |
+| **Imagens do Markdown e do Obsidian** | **Galerias**: só as imagens que o ChatGPT mostra primeiro (padrão), o resto numa caixa, ou todas numa imagem. **Guardar os originais** desativado (padrão): imagens grandes ficam menores, e o ZIP também. **Texto do cartão**: as palavras de um cartão sob a imagem, para copiar e buscar. |
 | **Demos nativas do ChatGPT** | Perguntar sempre ou exportar direto; quanto tempo o card espera; o link (Compartilhado / Na conversa / Nenhum); **Imagens**: uma captura ou um marcador, e quando não dá para tirar a imagem, um marcador ou só o nome; imagens sem rolar, sem limite. Veja [Demos nativas do ChatGPT](#demos-nativas-do-chatgpt). |
 | **Nome do arquivo** | Título, título e data, data e título, ou um prefixo seu; se quiser, a versão no final. |
-| **Botões na página** | Os botões ao lado da caixa de texto (ali ou no canto inferior direito) e o atalho da barra lateral. |
+| **Botões na página** | Os botões na página (depois do título do chat, ao lado de Compartilhar ou no canto inferior direito) e o atalho da barra lateral. |
 | **Avançado** | Arquivos de dados para investigar um problema, a compressão do HTML, exportar JSON bruto e restaurar o padrão. |
 
 ## Privacidade e permissões

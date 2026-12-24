@@ -17,11 +17,11 @@ Every format is made on your computer from the conversation as ChatGPT's website
 
 The answer text as editable Markdown, with tables, code blocks, formulas and source links.
 
-- The document title is `#`, and each message is a `##` section (**You** / **ChatGPT**, or names of your own). Headings inside an answer move down two levels (from `###`), so the outline in Obsidian stays tidy.
+- The document title is `#`, and each message is a `##` section (**You** / **ChatGPT**, or names of your own). Headings inside an answer start at `###` whatever level the answer used, so the outline stays tidy.
 - One answer split into several messages by ChatGPT (a note before a tool call, the tool output, the final answer) stays in one *ChatGPT* section.
 - `utm_source=chatgpt.com`, which ChatGPT adds to links, is removed.
 - Text on cards is written as it is: `*`, `` ` ``, `<`, `&`, `#` and `$` are escaped so they do not turn into bold, code, HTML, tags or formulas.
-- With **YAML properties** on (the default; for Obsidian, **Note properties**), the file starts with YAML: title, source, time and model.
+- With **YAML properties** on (the default; for Obsidian, **Note properties**), the file starts with YAML: title, source, time, model, and `format`, which says which Markdown it is (`Markdown` or `Obsidian Markdown`, the same words in every language).
 
 ## Markdown package
 
@@ -37,11 +37,15 @@ The Markdown plus every file it refers to. Keep `conversation.md` next to `asset
 What could not be saved in full is listed at the end of `conversation.md`. With *Settings → Advanced → Markdown: include data files* on, the ZIP also holds `manifest.json` (version, settings, timings, how each card was written) and, in `ui/`, the raw data (JSON) of each interactive card; saving to Obsidian then also writes that JSON (no `manifest.json`).
 
 - **Attachments**: PDFs, spreadsheets and other files you uploaded go to `files/`, linked above your question as *Attachment: name*.
-- **Images**: uploaded, generated and search-result images are saved in full size. A row of search images becomes one thumbnail strip, with the originals listed in a collapsed block below. In HTML, generated images are shown at the width ChatGPT gives them; two or more from one reply show as one large image with a column of small ones to switch between, and print one after another.
+- **Images**: uploaded, generated and search-result images are saved. With *Keep originals* off (the default), large ones are made smaller: web pictures to 1024 pixels, images ChatGPT generated to a JPEG of at most 1600 pixels, and a very large PNG becomes WebP; turned on, every picture keeps its own size. A row of search images becomes one thumbnail strip, with the originals listed below. In Obsidian's Markdown, images ChatGPT generated stand side by side, up to three to a row.
+- **Galleries** (ChatGPT shows the first few pictures, usually 3, and the rest after a click), set in *Galleries*: **Shown only** (the default) keeps the shown ones as one picture and leaves the rest out, which the end of `conversation.md` says; **Rest in a box** puts the rest in a box under them (not in Basic, which has no boxes); **All in one picture** puts every one in the picture.
+- **Mermaid diagrams** are saved as an SVG picture, with their code in a box under it titled *Mermaid code*, so every app shows the diagram. One the extension cannot draw (a mind map, a Sankey diagram) stays code. A single .md file has no pictures: there the code is written as it was, for the app to draw.
+- **Writing blocks** (an e-mail or a letter on a card) are plain text, with their subject in bold on top.
+- In HTML, generated images are shown at the width ChatGPT gives them; two or more from one reply show as one large image with a column of small ones to switch between, and print one after another.
 - **Code interpreter**: charts and generated files are downloaded, and links in the answer point to the local copies. Files that only appear on a card (a download card, for example) are downloaded too and listed at the end of the answer as *Files made by code*. A scrollable DataFrame is saved as a full CSV, with the first 10 rows shown in the text.
-- **Maps**: the map ChatGPT drew (with its rating pins) is captured from the page, followed by a list of places: name (linked to the website or Yelp), category, rating, address, map link and description. Capturing needs the tab in front; otherwise only the list is kept.
+- **Maps**: the map ChatGPT drew (with its rating pins) is captured from the page, followed by a list of places: name (linked to the website or Yelp), category, rating, address, map link and description. Capturing needs the tab in front; otherwise only the list is kept. In Obsidian's Markdown the list is folded under the map, titled with the number of places.
 - **Embedded apps** (AppBlock: WebGL, canvas, animations): run for about a second, captured as a preview picture, with a link to open the original.
-- **ChatGPT native demos** (ready-made interactive visualizations by OpenAI, such as Ohm's law or Hooke's law, that some answers show): they run only in ChatGPT and the extension cannot read or copy them, so it saves a picture taken from the page, followed by *🎞 ChatGPT native demo: name* and a link chosen in *Settings → ChatGPT native demos*:
+- **ChatGPT native demos** (ready-made interactive visualizations by OpenAI, such as Ohm's law or Hooke's law, that some answers show): they run only in ChatGPT and the extension cannot read or copy them, so it saves a picture taken from the page, with one line under it: *🎞 ChatGPT native demo: name* and a link chosen in *Settings → ChatGPT native demos*:
   - **Shared**: a shared link made in your ChatGPT account for that native demo, the same as its share button in ChatGPT. Anyone with the link sees only the native demo, not your chat. By default a card asks each time (*When exporting native demos*); if nobody answers within 8 seconds of the pictures being searched for, none is made and the place in the chat is linked instead; the links are listed in ChatGPT under *Settings → Data controls → Shared links*.
   - **In the chat**: the address of your own conversation. Opened in Chrome with the extension, it scrolls to the native demo, even after many more turns. Only you can use it; nothing is created in ChatGPT.
   - **None**: just the picture and the name.
@@ -50,8 +54,9 @@ What could not be saved in full is listed at the end of `conversation.md`. With 
 
 ## Intelligent UI cards
 
-- **Image-and-text list cards** (one picture with a block of text, repeated) become a Markdown table: thumbnail on the left (click for the original), editable text on the right. Saved to Obsidian with **Picture cards as HTML** (Beta) on (*Settings → Obsidian*), they are written as HTML side by side instead, closer to ChatGPT.
-- **All other cards** are drawn as a PNG in the extension's sandbox page, with the search images inside them, and their text follows in a collapsible quote.
+- **Image-and-text list cards** (one picture with a block of text, repeated) become a Markdown table: thumbnail on the left (click for the original), editable text on the right.
+- **All other cards** are drawn as a picture in the extension's sandbox page, with the search images inside them. In a ZIP the picture is a JPEG at 1.5 times the size it is shown at, and says to show it at half, so it stays sharp and about half the size of a PNG. With *Card text* on (the default), the card's words follow in a part titled *Card text*, so they can be copied and searched; off, the picture stands alone.
+- **In Obsidian's Markdown**, with *Cards as HTML* on, every card that only shows something (no button, input, slider and the like) is written as HTML instead, see [below](#markdown-and-obsidian-settings). One that cannot be is a table or picture, as here.
 - If a step fails (an image that did not download, a picture that cannot be decoded), the card falls back to a PNG, and if there is no PNG either, to text only. With *Markdown: include data files* on, `manifest.json` records which way each card was written and why.
 - If a card cannot be drawn at all (its program fails), the answer keeps ChatGPT's own fallback text. What that text leaves out, such as quiz questions or search images, follows in a collapsible note, and a note at the end of `conversation.md` gives the reason.
 - ChatGPT adds new card components from time to time. When a card uses one the extension does not know yet, its text is still kept, but the card may be laid out differently from ChatGPT; the end of `conversation.md` names the components.
@@ -115,20 +120,28 @@ Choose **Obsidian** as the format. *Export* becomes **Save | Open**:
 - The first time, a page opens where you pick your notes folder (Chrome asks for permission once). Notes go to `<folder>/<chat title>/` with their `assets/` and `files/`, as in the ZIP.
 - **Open** opens the note saved last from this chat in Obsidian (`obsidian://open`).
 - Change the folder under *Settings → Obsidian → Notes folder*.
+- A note saved to Obsidian is always in Obsidian's Markdown. *Settings → Obsidian → Cards as HTML* (on) writes cards as HTML; off, the note has no HTML at all and cards are pictures. *Markdown style* and *Collapsible blocks, etc.* do not count here.
 - With *Settings → Obsidian → Save to → Download*, nothing is written into a folder: the note's folder (`<chat title>/<chat title>.md` with its `assets/` and `files/`) is downloaded as a ZIP, to unzip into your vault. *Export* then stays one button, and *Choose where to save on every export* applies.
 
 ## Markdown and Obsidian settings
 
-The Markdown file and package, and Obsidian, each have their own group in the settings, so a note can be set up for Obsidian without changing the Markdown you send elsewhere.
+The Markdown file and package, and Obsidian, each have their own group in the settings, so a note can be set up for Obsidian without changing the Markdown you send elsewhere. The pictures of both (galleries, originals, card text) are set once, in *Markdown & Obsidian pictures*. The text is the same everywhere; what differs is where the things ChatGPT keeps tucked away go (a card's text, the rest of a gallery, the note before "Worked for"), and how large pictures are. The `format` line at the top says which Markdown a file is.
 
-| | Markdown (text only and package) | Obsidian |
-| --- | --- | --- |
-| HTML written in answers (`<svg>`, `<details>`): *Collapsible blocks, etc.* | As text by default, as on ChatGPT (the HTML page follows this too) | Effect kept by default, so it works |
-| Properties (title, source, time, model) | *YAML properties*, on | *Note properties*, on |
-| Message times | Off | Off |
-| Picture cards as HTML (Beta) | Never: a table, other cards as PNG with collapsed text | Off (you can turn it on) |
+| | Markdown, Basic | Markdown, GitHub style (default) | Obsidian |
+| --- | --- | --- | --- |
+| Extras | A small heading and plain paragraphs | A note box (`> [!NOTE]`) | A box folded under its title (`> [!note]-`) |
+| Pictures | As they are | As they are | With a width (`![…\|480](…)`), about as on ChatGPT; uploads and generated images side by side |
+| PDF files | A link | A link | A link, and the PDF folded under it |
+| Cards | Picture | Picture | HTML or picture (*Cards as HTML*) |
+| HTML written in answers (`<svg>`, `<details>`) | *Collapsible blocks, etc.*: as text (default) or kept | the same | Kept with *Cards as HTML* on, as text with it off |
+| Properties (title, source, time, model) | *YAML properties*, on | the same | *Note properties*, on |
+| Shows well in | Any app | GitHub, Typora (turn on its GitHub Style Alert), Obsidian | Obsidian |
 
-*As text* is for apps that may strip HTML (GitHub, Notion import, plain editors). Code blocks, inline code, formulas and autolinks are never affected. With *Markdown: include data files* on, `manifest.json` records the choices in `exportProfile`.
+An app that does not know a box shows it as a plain quote with a few marks at the start; nothing is lost. *As text* is for apps that may strip HTML (GitHub, Notion import, plain editors).
+
+With *Cards as HTML* on, a card is HTML that follows the theme (light and dark), with live links, formulas as MathML, and pictures that open on a click; cards with controls stay pictures. A card's HTML is one line with inline styles only. It has no scripts, no outside pictures and only the tags on a short list; a card that does not pass that check falls back to a table or picture.
+
+Code blocks, inline code, formulas and autolinks are the same in every style. With *Markdown: include data files* on, `manifest.json` records the choices in `exportProfile`, and how long each step took in `run`.
 
 ## Not supported yet
 

@@ -84,11 +84,12 @@ test('the code and the language files name the same texts', () => {
   // Keys built from a name: kind.<k>.<part>, tip.<name>, dock.preset.<p>, …
   for (const k of ['md', 'zip', 'html', 'pdf', 'obsidian']) for (const p of ['name', 'verb', 'short', 'option', 'menu', 'side']) used.add(`kind.${k}.${p}`);
   for (const k of ['title', 'title-date', 'date-title', 'prefix']) used.add(`fileName.${k}`);
-  for (const k of ['saveAs', 'prose', 'cards', 'htmlForm', 'map', 'codeScroll', 'share', 'fver', 'yaml', 'ui', 'htmlManifest', 'htmlPack', 'shortcut', 'obs', 'ver', 'language', 'animAsk', 'animShot', 'gallery', 'made', 'dock', 'dockPos', 'kind', 'roles', 'stamps', 'model', 'raw', 'animMiss', 'animWait', 'frameLimit', 'obsSave', 'obsProse', 'obsYaml']) used.add(`tip.${k}`);
+  for (const k of ['saveAs', 'prose', 'profile', 'obsidianFormat', 'mdGallery', 'galleryOriginals', 'cardText', 'htmlForm', 'map', 'codeScroll', 'share', 'fver', 'yaml', 'ui', 'htmlManifest', 'htmlPack', 'shortcut', 'obs', 'ver', 'language', 'animAsk', 'animShot', 'gallery', 'made', 'dock', 'dockPos', 'kind', 'roles', 'stamps', 'model', 'raw', 'animMiss', 'animWait', 'frameLimit', 'obsSave', 'obsYaml']) used.add(`tip.${k}`);
+  for (const k of ['shown', 'box', 'sheet']) used.add(`set.gallery.${k}`);
   for (const k of ['all', 'mine', 'answers', 'none']) used.add(`dock.preset.${k}`);
-  for (const k of ['aboveNoHtml', 'belowNoHtml']) used.add(`card.${k}`);
-  for (const k of ['noTextAbove', 'noTextBelow', 'mismatchAbove', 'mismatchBelow']) used.add(`dil.v.${k}`);
+  for (const k of ['noDiv', 'blank', 'long', 'tag', 'attr']) used.add(`card.v.${k}`);
   for (const k of ['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl']) used.add(`html.${k}`);
+  for (const k of ['basic', 'generic', 'obsidian']) {used.add(`set.style.${k}What`);if (k !== 'obsidian') used.add(`set.profile.${k}Short`);}
   used.delete('html.zip');
   assert.deepEqual([...used].filter(k => !(k in en)).sort(), [], 'asked for but missing');
   assert.deepEqual(Object.keys(en).filter(k => !used.has(k)).sort(), [], 'written but never asked for');
@@ -138,6 +139,7 @@ test('the sidebar, its settings and the buttons by the input box show each langu
     w.ChatExportResident = true;
     for (const f of ['fast-text.js', 'settings.js', 'ui-kit.js', 'fast-content.js']) w.eval(fs.readFileSync(`extension/${f}`, 'utf8'));
     const host = w.document.querySelector('[data-archive-owned="fast-text"]'), dock = w.document.querySelector('[data-archive-owned="fast-text-dock"]');
+    await new Promise(r => setTimeout(r)); // the settings read: the buttons are placed then (1.5.18)
     host.shadowRoot.getElementById('gear').click();
     const texts = [...shownText(host), ...shownText(dock)];
     assert.equal(host.shadowRoot.getElementById('sb').getAttribute('lang'), I18n.TAGS[locale]);

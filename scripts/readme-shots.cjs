@@ -16,13 +16,14 @@ const turns = Object.values(raw.mapping).map(n => n.message).filter(m => m.conte
 const chatPage = () => `<!doctype html><html class="light"><head><meta charset="utf-8"><title>${raw.title}</title><style>
 body{margin:0;font:15px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;background:#fff;color:#0d0d0d}
 nav{position:fixed;left:0;top:0;bottom:0;width:260px;background:#f9f9f9;padding:14px;box-sizing:border-box;font-size:14px}nav p{margin:6px 0;padding:6px 8px;border-radius:8px}nav .on{background:#ececec}
-main{margin-left:260px;padding:24px 0 170px}.col{max-width:720px;margin:0 auto;padding:0 24px}
+header{position:fixed;left:260px;right:0;top:0;height:52px;display:flex;align-items:center;gap:8px;padding:0 12px;box-sizing:border-box;background:#fff;z-index:1}header .t{display:flex;min-width:0}header .t button,header .sh{border:0;background:none;font:inherit;font-size:14px;color:#0d0d0d;white-space:nowrap;padding:6px 10px;border-radius:10px}header .sh{border:1px solid #e5e5e5;border-radius:999px}header .sp{flex:1}
+main{margin-left:260px;padding:64px 0 170px}.col{max-width:720px;margin:0 auto;padding:0 24px}
 .u{background:#f4f4f4;border-radius:18px;padding:10px 16px;margin:20px 0 20px auto;width:fit-content;max-width:70%}
 table{border-collapse:collapse;font-size:14px;margin:8px 0}td,th{border:1px solid #e5e5e5;padding:6px 10px;text-align:left}
 blockquote{margin:0;padding-left:14px;border-left:3px solid #e3e3e3;color:#5d5d5d}
 form{position:fixed;bottom:28px;left:calc(260px + (100vw - 260px - 720px) / 2);width:720px}
 [data-composer-body]{border:1px solid #ddd;border-radius:28px;padding:13px 20px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.05);color:#8f8f8f}
-</style><script>${marked}</script></head><body><nav><b>ChatGPT</b><p class="on">${raw.title}</p><p>Weekly meal plan</p><p>Python regex help</p></nav><main><div class="col">
+</style><script>${marked}</script></head><body><nav><b>ChatGPT</b><p class="on">${raw.title}</p><p>Weekly meal plan</p><p>Python regex help</p></nav><header data-app-shell-titlebar=""><div class="t"><button data-chat-title-menu="">${raw.title}</button></div><div class="sp"></div><button class="sh" data-chat-share-button="">Share</button></header><main><div class="col">
 ${turns.map(m => m.author.role === 'user' ? `<div class="u" data-message-id="${m.id}">${m.content.parts[0]}</div>` : `<div class="md" data-message-id="${m.id}"></div>`).join('\n')}
 </div></main><form data-chatgpt-composer=""><div data-composer-body=""><div contenteditable="true" role="textbox" data-composer-markdown="" aria-label="Ask ChatGPT">Ask anything</div></div></form>
 <script>const md=${JSON.stringify(Object.fromEntries(turns.filter(m => m.author.role !== 'user').map(m => [m.id, m.content.parts[0].replace(/<box[\s\S]*<\/box>/, '')])))};for(const [id,t] of Object.entries(md))document.querySelector('[data-message-id="'+id+'"]').innerHTML=marked.parse(t);</script></body></html>`;
@@ -52,7 +53,10 @@ ${turns.map(m => m.author.role === 'user' ? `<div class="u" data-message-id="${m
     });
     await page.goto(`https://chatgpt.com/c/${raw.conversation_id}`);
     await page.waitForSelector('[data-archive-owned="fast-text-dock"]', {timeout:10000});await sleep(1200);
-    await shot(page, 'buttons.png', {clip:{x:260, y:560, width:1020, height:240}});
+    // The round buttons beside the input box (the default, 1.5.23), without the card saying they are here.
+    await sw.evaluate(() => chrome.storage.local.set({dockMovedSeen:'corner'}));await page.reload();
+    await page.waitForSelector('[data-archive-owned="fast-text-dock"]', {timeout:10000});await sleep(1500);
+    await shot(page, 'buttons.png', {clip:{x:260, y:600, width:1020, height:200}});
     // The sidebar, with every message ticked.
     await page.evaluate(() => document.querySelector('[data-archive-owned="fast-text-dock"]').shadowRoot.getElementById('dSelect').click());
     await page.waitForFunction(() => document.querySelector('[data-archive-owned="fast-text"]').shadowRoot.querySelectorAll('#list input').length > 0, {timeout:20000});await sleep(500);
@@ -69,7 +73,7 @@ ${turns.map(m => m.author.role === 'user' ? `<div class="u" data-message-id="${m
     await page.bringToFront();await sw.evaluate(() => chrome.action.openPopup());
     const popup = await (await browser.waitForTarget(t => t.url() === base + 'popup.html', {timeout:10000})).asPage();
     await popup.waitForFunction(() => /message/i.test(document.getElementById('chatMeta')?.textContent || ''), {timeout:20000}).catch(() => {});await sleep(400);
-    const height = await popup.evaluate(() => Math.min(innerHeight, document.querySelector('[data-group="btns"]')?.getBoundingClientRect().bottom || innerHeight));
+    const height = await popup.evaluate(() => Math.max(...[...document.querySelectorAll('[data-group]')].map(g => g.getBoundingClientRect().bottom).filter(b => b <= innerHeight)) + 6);
     await shot(popup, 'popup.png', {clip:{x:0, y:0, width:360, height:Math.floor(height) + 2}});await popup.close().catch(() => {});
     // The ZIP export, for the card picture the Markdown links to.
     await sw.evaluate(() => chrome.storage.local.set({exportKind:'zip'}));await sleep(300);
@@ -77,12 +81,13 @@ ${turns.map(m => m.author.role === 'user' ? `<div class="u" data-message-id="${m
     let zip = null;for (let i = 0; i < 160 && !zip; i++) {await sleep(250);zip = fs.readdirSync(downloads).find(f => f.endsWith('.zip'));}
     if (!zip) throw Error('no ZIP download');
     const JSZip = require(path.join(root, 'extension/jszip.min.js')), files = await JSZip.loadAsync(fs.readFileSync(path.join(downloads, zip)));
-    const card = Object.keys(files.files).find(f => /^assets\/card-.*\.png$/.test(f));
-    if (card) {fs.writeFileSync(path.join(out, 'markdown-card.png'), await files.file(card).async('nodebuffer'));console.log('wrote markdown-card.png');}
-    // The settings page with its groups open, down to the end of Obsidian (通用 and a group for each format).
+    const card = Object.keys(files.files).find(f => /^assets\/card-.*\.jpg$/.test(f));
+    if (!card) throw Error('no card picture in the ZIP');
+    {fs.writeFileSync(path.join(out, 'markdown-card.jpg'), await files.file(card).async('nodebuffer'));console.log('wrote markdown-card.jpg');}
+    // The settings page with its groups open, down to the end of Markdown 和 Obsidian 的图片 (通用, a group for each format, their pictures).
     const options = await browser.newPage();await options.setViewport({width:900, height:2000, deviceScaleFactor:2});
     await options.goto(base + 'options.html');await options.waitForSelector('#settings .xset');await sleep(400);
-    const end = await options.evaluate(() => Math.ceil(document.querySelector('[data-group="obs"]').getBoundingClientRect().bottom) + 24);
+    const end = await options.evaluate(() => Math.ceil(document.querySelector('[data-group="pics"]').getBoundingClientRect().bottom) + 24);
     await shot(options, 'settings.png', {clip:{x:0, y:0, width:900, height:end}});
   } finally {
     await browser.close();fs.rmSync(profile, {recursive:true, force:true});

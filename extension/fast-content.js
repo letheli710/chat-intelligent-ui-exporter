@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.5.0';
+  const version='1.6.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -32,10 +32,6 @@
 <div class="view setview" id="setView" hidden></div></div>`;
   const $=id=>ui.getElementById(id),route=()=>location.origin+location.pathname,seconds=ms=>(ms/1000).toFixed(2);
   let state=null,busyFlag=false,generation=0,controller,readRoute=null;
-  // What the export being built is (build sets it): Obsidian has its own options (1.3.120), and 图文卡片用 HTML
-  // is Obsidian's only; the Markdown file and ZIP, the HTML page and the PDF go by the Markdown ones.
-  let building='';
-  const htmlCards=()=>building==='obsidian'&&cfg().htmlCards,escapeProseHtml=()=>(building==='obsidian'?cfg().obsProseHtml:cfg().proseHtml)==='escape';
   // 保存到 → 直接下载: the note's folder downloaded as a ZIP, not written into the notes folder.
   const obsDownload=()=>cfg().obsSave==='download';
   // A saved chat (/c/id) or a shared link (/share/id), which has its own read endpoint.
@@ -74,7 +70,7 @@
   // and no card draws them: they are not downloaded for the cards either (2026-12-08: 18 of 44 in one answer). Which
   // they are is known from the answer's parts, so those are worked out first, without drawing. Any other export
   // fetches them when it is made (build).
-  async function foldedEarly(m,dil,evaluate){const none=new Set();if(cfg().exportKind!=='html'||cfg().htmlGallery!=='shown'||uiImageUrls(m).length<4||!evaluate)return none;
+  async function foldedEarlyHtml(m,dil,evaluate){const none=new Set();if(cfg().exportKind!=='html'||cfg().htmlGallery!=='shown'||uiImageUrls(m).length<4||!evaluate)return none;
     try{const parts=dilRender.segments(await evaluate(dil)),text=kind=>parts.filter(s=>(s.kind==='card')===kind).map(s=>cardMd(s.tree)).join('\n\n'),inCards=text(true);
       // A gallery is a line of three or more pictures and nothing else (dil-render, image-group); its fourth and later
       // are folded. One that also stands elsewhere in the answer, or in a card, is still wanted.
@@ -85,12 +81,12 @@
       const rest=kept.join('\n'),prose=kept.slice(1).join('\n');
       // A card's gallery folds its fourth and later too (dil-render, image-group; 1.3.85): known from the data, whatever tab it is under.
       return new Set([...[...out].filter(u=>!rest.includes(u)),...api.dilFoldedUrls(dil).filter(u=>!prose.includes(u))]);}catch(e){if(e?.name==='AbortError')throw e;return none;}}
-  async function renderStatic(messages,sandbox){const started=performance.now(),targets=messages.filter(m=>m.dil?.code),round=v=>Math.round(v);
-    if(!targets.length||!dilRender)return {uiMessages:targets.length};
-    $('status').textContent=t('status.rendering',targets.length);
+  async function renderStatic(messages,sandbox){const started=performance.now(),targets=messages.filter(m=>m.dil?.code),charted=messages.filter(undrawnCharts),round=v=>Math.round(v);
+    if(!targets.length&&!charted.length||!dilRender)return {uiMessages:targets.length};
+    $('status').textContent=t('status.rendering',targets.length+charted.length);
     const client=sandbox?.client,evaluate=globalThis.ChatExportDilEvaluate||client,snapshot=globalThis.ChatExportDilSnapshot||client?.snapshot,preview=globalThis.ChatExportAppBlockPreview||client?.appblock,toMd=cardMd;
     // All messages go to the sandbox at once; cards within a message are also drawn in parallel.
-    await Promise.all(targets.map(async m=>{const sent=performance.now();
+    await Promise.all([...charted.map(m=>snapshot&&drawCharts(m,snapshot)),...targets.map(async m=>{const sent=performance.now();
       // Widgets (code blocks, charts) resolve from the message's content references.
       const dil={...m.dil,contentReferences:m.contentReferences};
       // Cards are drawn to PNG in the sandbox; if that fails, text alone is kept.
@@ -107,15 +103,28 @@
       const shots=Promise.all((preview?dilRender.appBlocks(m.dil,m.contentReferences):[]).map(async b=>{const t=performance.now();try{return [b.invocationId,{...await preview(b),ms:round(performance.now()-t)}];}catch(e){return [b.invocationId,{error:e.message,ms:round(performance.now()-t)}];}}));
       const [,previews]=await Promise.all([cards,shots]);m.appPreviews=Object.fromEntries(previews);
       if(previews.length&&m.renderTimings)m.renderTimings.appBlocks=previews.map(([id,p])=>({id,ms:p.ms,...(p.error?{error:p.error}:{width:p.width,height:p.height})}));
-    }));
+    })]);
     // The warm-up is only told here if it has answered: it is not waited for. When it never answered, waiting
     // ran to the sandbox's 8 s limit with every card already drawn (2026-12-08: cards drawn in 3.0 s, 7.2 s in all).
     const allMs=round(performance.now()-started);return {uiMessages:targets.length,allMs,wallMs:round(performance.now()-started),sandboxLoadMs:client?.stats.loadMs??null,warmup:sandbox?await Promise.race([sandbox.warm,Promise.resolve({pending:true})]):null,
       messages:targets.map(m=>({id:m.id,...(m.renderTimings||{}),...(m.renderError?{error:m.renderError}:{})}))};}
+  // A chart in a plain answer (fast-text inserts) is drawn as a card's is: its message has no program, so a
+  // one-line one that names the widget is run. A chart that cannot be drawn stays the table it is in the text.
+  const undrawnCharts=m=>(m.inserts||[]).some(i=>i.kind==='chart'&&!i.card&&(i.tries||0)<3);
+  async function drawCharts(m,snapshot){await Promise.all(m.inserts.filter(i=>i.kind==='chart'&&!i.card).map(async i=>{i.tries=(i.tries||0)+1;
+    try{const result=await snapshot({code:'DIL.render(__dil.jsx("__chatgptClientDefinedWidget",{"invocationId":"w"}))',constants:{},appData:{},requiredComponents:[],clientDefinedWidgets:{w:{refIndex:0}},contentReferences:[m.contentReferences[i.refIndex]]});
+      const s=result.segments.find(s=>s.kind==='card');i.card=s?.card||null;i.cardError=s?.cardError||s?.error;}
+    catch(e){i.cardError=e?.message||String(e);}}));}
   // What the fallback text leaves out, folded under it: quizzes and images from the card data, then the card's other words.
-  const rescueMd=r=>{if(!r)return null;const body=[r.tree?cardMd(r.tree).trim():'',r.words.map(w=>`- ${w}`).join('\n')].filter(Boolean).join('\n\n');return body?`> [!note]- ${t('md.rescued')}\n${body.split('\n').map(l=>l?`> ${l}`:'>').join('\n')}`:null;};
-  const cardMd=tree=>dilRender.toMarkdown(tree,{widget:id=>`\u0000APPBLOCK:${id}\u0000`});
-  function applySnapshot(m,result){m.pictureBoxes=result.shown||null;m.segments=result.segments.map(s=>({kind:s.kind,tree:s.tree,md:cardMd(s.tree),png:s.png,width:s.width,height:s.height,error:s.error,list:s.kind==='card'?pictureListOf(s.tree):null,looseList:s.kind==='card'?pictureListOf(s.tree,true):null}));m.staticMd=m.segments.map(s=>s.md).filter(Boolean).join('\n\n');m.variants=result.variants||[];m.unknownComponents=dilRender?.unknownComponents?.(m.segments.map(s=>s.tree))||[];}
+  const rescueMd=r=>{if(!r)return null;const body=[r.tree?cardMd(r.tree).trim():'',r.words.map(w=>`- ${w}`).join('\n')].filter(Boolean).join('\n\n');return body||null;};
+  // What ChatGPT keeps folded (a card's words, its other states, the rest of a row of pictures) in generic
+  // Markdown goes by Markdown 写法 (Settings.layout): open in basic, in a box that always shows in GitHub's. Obsidian's own
+  // Markdown and the PDF (which opens them) keep Obsidian's folded notes.
+  const layoutOf=dialect=>dialect==='generic'?(cfg().profile==='basic'?'open':'box'):'fold';
+  const quoted=text=>text.split('\n').map(l=>l?`> ${l}`:'>').join('\n');
+  const aside=(title,body,layout)=>layout==='open'?`#### ${title}\n\n${body}`:layout==='box'?`> [!NOTE]\n${quoted(`**${title}**\n\n${body}`)}`:`> [!note]- ${title}\n${quoted(body)}`;
+  const cardMd=(tree,beside)=>dilRender.toMarkdown(tree,{...beside,widget:id=>`\u0000APPBLOCK:${id}\u0000`});
+  function applySnapshot(m,result){m.pictureBoxes=result.shown||null;m.segments=result.segments.map(s=>({kind:s.kind,tree:s.tree,md:cardMd(s.tree),png:s.png,width:s.width,height:s.height,error:s.error,card:s.card||null,cardError:s.cardError,list:s.kind==='card'?pictureListOf(s.tree):null}));m.staticMd=m.segments.map(s=>s.md).filter(Boolean).join('\n\n');m.variants=result.variants||[];m.unknownComponents=dilRender?.unknownComponents?.(m.segments.map(s=>s.tree))||[];}
   // A card drawn while the tab is in the background has no layout and no picture. Those cards are
   // drawn again, one message at a time, when the tab is visible again and before an export that uses
   // card pictures. A new result is kept only if it has more pictures; a card that keeps failing is tried three times.
@@ -126,13 +135,13 @@
   // only when it is the same card with the same content (a program can order its cards differently
   // each run); a card that cannot be matched keeps its text and is reported, never another card's picture.
   const sameCard=(a,b)=>JSON.stringify(a.tree)===JSON.stringify(b.tree);
-  const mergeSegments=(old,next)=>!old||old.length!==next.length||old.some((s,i)=>s.kind!==next[i].kind)?next:next.map((s,i)=>s.kind==='card'&&!s.png&&old[i].png&&sameCard(s,old[i])?{...s,png:old[i].png,width:old[i].width,height:old[i].height,error:undefined}:s);
+  const mergeSegments=(old,next)=>!old||old.length!==next.length||old.some((s,i)=>s.kind!==next[i].kind)?next:next.map((s,i)=>s.kind==='card'&&!s.png&&old[i].png&&sameCard(s,old[i])?{...s,png:old[i].png,width:old[i].width,height:old[i].height,card:old[i].card,cardError:old[i].cardError,error:undefined}:s);
   const failedCards=m=>!m.renderError&&(m.redraws||0)<3&&(m.segments?m.segments.some(s=>s.kind==='card'&&!s.png&&s.error):!!m.drawError);
   let redrawing=null;
-  function redrawCards(only=null){if(redrawing)return redrawing;const owner=state,todo=(state?.messages||[]).filter(m=>m.dil?.code&&failedCards(m)&&(!only||only.includes(m.id)));
+  function redrawCards(only=null){if(redrawing)return redrawing;const owner=state,todo=(state?.messages||[]).filter(m=>(m.dil?.code&&failedCards(m)||undrawnCharts(m))&&(!only||only.includes(m.id)));
     if(!todo.length||!dilRender||document.visibilityState!=='visible')return Promise.resolve(0);
     redrawing=(async()=>{const sandbox=startSandbox(),snapshot=globalThis.ChatExportDilSnapshot||sandbox?.client?.snapshot;let fixed=0;try{if(!snapshot)return 0;
-      for(const m of todo){if(state!==owner||document.visibilityState!=='visible')break;m.redraws=(m.redraws||0)+1;
+      for(const m of todo){if(state!==owner||document.visibilityState!=='visible')break;if(undrawnCharts(m)){await drawCharts(m,snapshot);if(!undrawnCharts(m))fixed++;continue;}m.redraws=(m.redraws||0)+1;
         try{const result=await snapshot({...m.dil,contentReferences:m.contentReferences,images:m.cardPictures||{}});
           const segments=mergeSegments(m.segments,result.segments||[]);
           if(state===owner&&(m.segments&&!m.drawError?pictured(segments)>pictured(m.segments):segments.length)){applySnapshot(m,{...result,segments});delete m.drawError;fixed++;}}catch{}}
@@ -143,18 +152,27 @@
   // Maps are copied from the page, where ChatGPT has already drawn them (Mapbox, WebGL).
   // A resize makes every map redraw; the pixels are read in the next frame, before the
   // browser clears them, and the rating pins (page elements over the map) are drawn back on.
-  const mapLink=/!\[[^\]]*\]\(map:(\d+)\)/g,mapKept=new Map();
-  const mapCanvases=id=>`[data-dil-message-id="${String(id).replace(/["\\]/g,'\\$&')}"] canvas.mapboxgl-canvas`;
-  async function captureMaps(m,assets,warnings,html=false){
+  const mapLink=/!\[[^\]]*\]\(map:(\d+)\)/g;
+  const mapCanvases=id=>`[data-dil-message-id="${String(id).replace(/["\\]/g,'\\$&')}"] canvas.mapboxgl-canvas`,mapsOf=id=>onScreen(mapCanvases(id));
+  // ChatGPT keeps only the turns near the screen on the page, and a map's turn may not be there. Such a map is
+  // copied from the hidden iframe, with the animations (frameShots, mapKept), and the chat the reader sees is
+  // not scrolled (main 1.3.52; the Markdown branch scrolled it a screen at a time until 1.3.107).
+  const mapKept=new Map();
+  async function captureMaps(m,assets,warnings,html=false,obsidian=false){
     const order=[...new Set([...m.md.matchAll(mapLink)].map(x=>x[1]))];if(!order.length)return;
-    const canvases=onScreen(mapCanvases(m.id)),kept=mapKept.get(String(m.id))||[];
+    const canvases=mapsOf(m.id),kept=mapKept.get(String(m.id))||[];
     const shots=canvases.length?await mapShots(canvases):[],paths=new Map();let n=0;
     for(const [k,index] of order.entries()){const blob=shots[k]||kept[k];
       if(blob){const path=`assets/map-${safeName(m.id)}-${++n}.jpg`;assets.push({path,blob,messageId:m.id,kind:'map-image'});paths.set(index,path);}
       else warnings.push(`${m.id}: ${t('warn.mapNotCaptured',canvases.length?t('warn.mapNotDrawn'):t('warn.mapNotFound'))}`);}
     // The HTML export keeps the map:<refIndex> links and draws the map itself, over this picture.
     if(html){m.mapImages=Object.fromEntries(paths);return;}
-    m.md=squeeze(m.md.replace(mapLink,(x,index)=>paths.has(index)?x.replace(`map:${index}`,paths.get(index)):''));}
+    m.md=squeeze(m.md.replace(mapLink,(x,index)=>paths.has(index)?(obsidian?x.replace(/^!\[([^\]]*)\]/,(y,alt)=>`![${sized(alt,COLUMN)}]`):x).replace(`map:${index}`,paths.get(index)):''));
+    // Obsidian (1.3.111): under a map's picture its places are folded, as the HTML has them (closed until asked for); the
+    // line naming them is the fold's title. Where the picture is missing the list stays open: it is all there is.
+    if(obsidian)for(const path of paths.values()){const at=path.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      m.md=m.md.replace(new RegExp(`(?:^(📍 [^\\n]*)\\n\\n)?(!\\[[^\\]\\n]*\\]\\(${at}\\))\\n\\n((?:- [^\\n]*(?:\\n(?:  |- )[^\\n]*)*))`,'m'),
+        (x,title,picture,list)=>`${picture}\n\n${aside(title||`📍 ${t('dil.mapPlaces',list.split('\n').filter(l=>l.startsWith('- ')).length)}`,list,'fold')}`);}}
   // ChatGPT's ready-made learning animations (learning_viz) are drawn by the page itself; the message
   // holds only their name. One picture of each, as it is on the page now, is copied: the page
   // elements with their computed styles, drawn through an SVG foreignObject. No slider is moved.
@@ -461,7 +479,7 @@
     // back until the count moves. The timer does nothing once the search is over or its card has gone.
     let skipped=false,since=null,over=false,skipTimer=0;const onSkip=()=>{if(!over)skipped=shotSkipped=true;};
     let framing=false;const told=()=>{const text=t(shotWhat[framing?0:1],count()+mapGot(),total+mapNeed);
-      if(!skipped&&!moved()&&document.visibilityState==='visible'){if(since==null){since=performance.now();skipTimer=setTimeout(()=>{if(!over&&notice.skipping())told();},2050);}quietStatus=text;notice.skip(count(),total,onSkip,performance.now()-since>=2000);}
+      if(!skipped&&!moved()&&document.visibilityState==='visible'){if(since==null){since=performance.now();skipTimer=setTimeout(()=>{if(!over&&notice.skipping())told();},2050);}quietStatus=text;notice.skip(count()+mapGot(),total+mapNeed,onSkip,performance.now()-since>=2000);}
       else if(notice.skipping())quietStatus=text;
       if($('status').textContent!==text)$('status').textContent=text;};
     const offer=told;
@@ -596,7 +614,7 @@
       if(n){box.scrollTop+=n.getBoundingClientRect().top-box.getBoundingClientRect().top-place.offset;return;}
       const before=box.scrollTop,height=box.scrollHeight;wheelBy(box,dir*Math.round(box.clientHeight*.8));await pause(place.bottom?300:450);
       if(box.scrollTop===before&&box.scrollHeight===height)break;}}
-  async function captureLearning(m,assets,warnings,shots){
+  async function captureLearning(m,assets,warnings,shots,caption=false,obsidian=false,html=false){
     const list=shots.get(String(m.id))||[];
     // A chart kept as the page drew it: m.frozen.c<n>, the n-th chart of the answer. One not kept is drawn from its numbers.
     if(widgetWhy.has(String(m.id)))(m.notKept||(m.notKept={})).parts=widgetWhy.get(String(m.id));
@@ -606,7 +624,7 @@
       // Its values under the pointer, from the answer's numbers (widget-freeze labels).
       for(const [n,s] of (list.charts||[]).entries())if(s?.frozen&&n>=nodes.length){const id=m.inner?.items[n-nodes.length]?.id;if(id)(m.frozen||(m.frozen={}))[`w${id}`]=freeze?.hover?.(s.frozen,m.dil?.appData?.opGenui?.componentResults?.[id]?.state)??s.frozen;}else if(s?.frozen){const tips=dilRender.chartLabels?.(nodes[n]);(m.frozen||(m.frozen={}))[`c${n}`]=tips&&freeze?.labels?freeze.labels(s.frozen,tips.items,{across:tips.across,pie:tips.pie}):s.frozen;}}
     const order=[...new Set([...m.md.matchAll(learningLink)].map(x=>x[1]))];if(!order.length)return;
-    const used=new Set(),paths=new Map();let n=0;
+    const used=new Set(),paths=new Map(),widths=new Map(),named=new Set();let n=0;
     const placeholder=(index,kind)=>{const name=m.md.split(`](learning:${index})`)[0].match(/!\[([^\]]*)$/)?.[1]||'';
       const path=`assets/learning-${safeName(m.id)}-${++n}.svg`;
       assets.push({path,blob:new Blob([placeholderSvg(name,kind==='widget')],{type:'image/svg+xml'}),messageId:m.id,kind:'learning-placeholder'});paths.set(index,path);};
@@ -619,18 +637,26 @@
       // Kept as HTML: the link stays learning:<index>, and the HTML export puts the widget there (m.frozen).
       // A price chart gets the values under the pointer from the conversation's data (widget-freeze hover).
       if(shot?.frozen){(m.frozen||(m.frozen={}))[index]=globalThis.ChatExportWidgetFreeze?.hover?.(shot.frozen,m.dil?.appData?.opGenui?.componentResults?.[index.slice(1)]?.state)??shot.frozen;paths.set(index,`learning:${index}`);}
-      else if(shot?.blob){const path=`assets/learning-${safeName(m.id)}-${++n}.${shot.blob.type==='image/webp'?'webp':'png'}`;assets.push({path,blob:shot.blob,messageId:m.id,kind:'learning-image'});paths.set(index,path);}
+      else if(shot?.blob){const path=`assets/learning-${safeName(m.id)}-${++n}.${shot.blob.type==='image/webp'?'webp':'png'}`;assets.push({path,blob:shot.blob,messageId:m.id,kind:'learning-image'});paths.set(index,path);widths.set(index,obsidian?await halfWidth(shot.blob):0);}
       // A widget that is blank on ChatGPT's own page (blankWidget): nothing stands there in the export either.
       else if(shot?.blank){}
       // 跳过 (the reader skipped the search): no warning, the reader chose it.
-      else if(cfg().learningShot!=='off'){Object.assign(m.notKept||(m.notKept={}),{[index]:shot?'not-drawn':'not-found',run:shotRun});if(!shotSkipped)warnings.push(`${m.id}: ${t('warn.learningNotCaptured',kind||'?',shot?t('warn.learningNotDrawn'):t('warn.learningNotFound'))}`);
+      else if(cfg().learningShot!=='off'){Object.assign(m.notKept||(m.notKept={}),{[index]:shot?'not-drawn':'not-found',run:shotRun});if(!shotSkipped){const why=shot?t('warn.learningNotDrawn'):t('warn.learningNotFound');
+          // A widget is named by its own name (ChatGPT 组件：Nba Scores), not as a native demo (1.3.111).
+          warnings.push(`${m.id}: ${kind==='widget'?t('warn.widgetNotCaptured',m.md.split(`](learning:${index})`)[0].match(/!\[([^\]]*)$/)?.[1]||t('dil.nativeWidget','?'),why):t('warn.learningNotCaptured',kind||'?',why)}`);}
         // 截不到图时 放占位图: a picture with the animation's name (as in the Markdown, 「ChatGPT 原生演示：…」).
-        if(cfg().learningMiss==='placeholder')placeholder(index,kind);}
+        if(cfg().learningMiss==='placeholder')placeholder(index,kind);
+        // A widget not found and no placeholder: its name stays in the Markdown, so the reader knows one stood there.
+        else if(kind==='widget'&&!html)named.add(index);}
       // 图片 → 显示占位图 (stored as learningShot 'off'): nothing is looked for; native demos and ChatGPT's own
       // widgets get the placeholder with their name, the demo's name and link following it as text (1.4.2).
       else placeholder(index,kind);}
+    // Under its picture, an animation needs one line: its name and link. The formula and the description
+    // (written for the model, not on ChatGPT's page) stay only where there is no picture of it.
+    if(caption)for(const index of widths.keys())m.md=m.md.replace(new RegExp(`(!\\[[^\\]]*\\]\\(learning:${index}\\))\\n\\n(?:(?!\\]\\(learning:)[\\s\\S])*?(🎞 [^\\n]*\\(chatgpt:learning:${index}:\\w*\\))(?=\\n|$)`,'u'),(x,image,line)=>`${image}${obsidian?'\n':'\n\n'}*${line}*`);
+    if(obsidian)m.md=m.md.replace(/!\[([^\]]*)\]\(learning:(\d+|w[\w-]+)\)/g,(x,alt,index)=>widths.get(index)?`![${sized(alt,widths.get(index))}](learning:${index})`:x);
     // A picture not taken (and no placeholder) leaves no line: the breaks around it close up, and only those.
-    m.md=m.md.replace(learningLink,(x,index)=>paths.has(index)?x.replace(`learning:${index}`,paths.get(index)):'\u0001');
+    m.md=m.md.replace(learningLink,(x,index)=>paths.has(index)?x.replace(`learning:${index}`,paths.get(index)):named.has(index)?`*${/^!\[([^\]\n]*)\]/.exec(x)?.[1]||''}*`:'\u0001');
     if(m.md.includes('\u0001'))m.md=m.md.replace(/\n*(?:\u0001\n*)+/g,'\n\n').replace(/^\n+|\n+$/g,'');}
   // The placeholder for an animation not copied: its name, on a label in the middle (its description and
   // link follow it as text; why there is no picture is said at the end of the file).
@@ -844,7 +870,8 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     // the exporter's own message (「已导出 …」) while that shows there (toast calls this too).
     // The card offering to skip the search (skip below) goes above this one.
     function place(){const nt=host?.isConnected&&root.querySelector('.nt'),sk=skipHost?.isConnected&&skipHost.shadowRoot.querySelector('.nt');if(!nt&&!sk)return;
-      const dock=D('dock').getBoundingClientRect(),now=look(),beside=!dockHost.hidden&&dock.width>0;
+      const d=D('dock'),dock=d.getBoundingClientRect(),now=look(),down=d.classList.contains('down'),beside=!dockHost.hidden&&dock.width>0&&!down;
+      // Buttons in the title bar: in the bottom right corner, where they are not.
       const msg=D('toast'),over=msg.classList.contains('show')?msg.getBoundingClientRect():null,top=over&&over.height?over.top:dock.top;
       let bottom=beside?Math.max(8,innerHeight-top+10):24;
       for(const el of [nt,sk]){if(!el)continue;el.style.right=`${beside?Math.max(8,innerWidth-dock.right):20}px`;el.style.bottom=`${bottom}px`;UI.dress(el,now);if(el===nt)bottom+=el.offsetHeight+8;}}
@@ -915,10 +942,12 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     // One line about the links made, with the gear; goes after a few seconds.
     function note(text){const nt=show(`<div class="row">${mark()}<span class="ttl">${esc(text)}</span>${gear()}${shut()}</div>`,'quiet say');small(nt);later(nt,4000);}
     return {ask,progress,say,note,close,place,skip,noSkip,back,skipping:()=>!!skipHost,asking:()=>!!answer,card:()=>host?shown:0};})();
-  async function mapShots(canvases){
+  // full: not while a map has only its background colour (its tiles are still coming).
+  async function mapShots(canvases,full=false){
     const copy=c=>{try{const out=new OffscreenCanvas(c.width,c.height),g=out.getContext('2d');g.drawImage(c,0,0);
       // A map that has not been drawn reads back as transparent.
-      const d=g.getImageData(0,0,c.width,c.height).data;let seen=0;for(let i=3;i<d.length&&seen<50;i+=4*101)if(d[i])seen++;return seen>=50?out:null;}catch{return null;}};
+      const d=g.getImageData(0,0,c.width,c.height).data;let seen=0;for(let i=3;i<d.length&&seen<50;i+=4*101)if(d[i])seen++;if(seen<50)return null;
+      if(full){const tones=new Set();for(let i=0;i<d.length&&tones.size<12;i+=4*97)tones.add(`${d[i]>>3},${d[i+1]>>3},${d[i+2]>>3}`);if(tones.size<12)return null;}return out;}catch{return null;}};
     // The maps' own window: the page's, or the iframe's (frameShots).
     const own=canvases[0]?.ownerDocument?.defaultView||window;
     try{own.dispatchEvent(new own.Event('resize'));}catch{window.dispatchEvent(new Event('resize'));}
@@ -993,6 +1022,133 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
       const path=`assets/strip-${safeName(m.id)}-${++n}.jpg`;assets.push({path,blob:sheet,messageId:m.id,kind:'image-strip'});
       lines[i]=`![${t('md.searchImages',found.length)}](${path})\n\n> [!note]- ${t('md.originals',found.length)}\n${found.map(f=>`> - [${f[1].trim()||t('md.image')}](${f[2]})`).join('\n')}`;}
     m.md=lines.join('\n');}
+  // The lines of a message that are nothing but a row of search images, one after another. A picture that
+  // could not be saved keeps its web address and is listed with the others.
+  const GALLERY=/!\[([^\]]*)\|200\]\(([^)\s]+)\)/g;
+  async function eachGallery(m,images,draw){const out=[];let after=false;
+    for(const line of m.md.split('\n')){
+      // A blank line of ours and one that was there already are one.
+      if(after){after=false;if(!line.trim())continue;}
+      const found=[...line.matchAll(GALLERY)].map(([raw,alt,path])=>({raw,alt:alt.trim(),path}));
+      let made=null;
+      if(found.length>1&&!line.replace(GALLERY,'').trim()){
+        const shown=(await Promise.all(found.map(async f=>{const blob=images.find(x=>x.path===f.path)?.blob;if(!blob)return null;try{return {...f,bitmap:await createImageBitmap(blob)};}catch{return null;}}))).filter(Boolean);
+        try{if(shown.length>1)made=await draw(shown,found);}catch{}
+        for(const p of shown)p.bitmap.close?.();}
+      if(made==null){out.push(line);continue;}
+      const indent=/^\s*/.exec(line)[0];
+      if(out.length&&out.at(-1).trim())out.push('');
+      out.push(...made.split('\n').map(l=>l?indent+l:l),'');after=true;}
+    m.md=out.join('\n');}
+  // ChatGPT shows the first three of a group and the rest after a click (a group of 7 to 14 in the chats kept here; 8
+  // measured on the page, 2026-12-14). 图集 (gallery): shown, those three; box, the others under them in a box; sheet,
+  // all in one picture. 基础 has no boxes: there box is shown.
+  const SHOWN=3,galleryMode=layout=>cfg().gallery==='box'&&layout==='open'?'shown':cfg().gallery;
+  // The addresses of the pictures past the third of each group, unless the text has them in another place too.
+  // strip: the text without them.
+  function foldedOf(text){const out=new Set(),lines=String(text||'').split('\n').map(line=>{const found=[...line.matchAll(GALLERY)];
+      if(found.length<=SHOWN||line.replace(GALLERY,'').trim())return line;
+      for(const f of found.slice(SHOWN))out.add(f[2]);return found.slice(0,SHOWN).map(f=>f[0]).join(' ');}),md=lines.join('\n');
+    const named=new Set([...md.matchAll(/\]\(([^)\s]+)\)/g)].map(x=>x[1]));return {md:out.size?md:String(text||''),urls:new Set([...out].filter(u=>!named.has(u)))};}
+  // Known before the pictures are downloaded for the cards: those no card draws are not downloaded at all. An export
+  // that wants them after all fetches them when it is made (attachData).
+  // Which pictures to leave undownloaded for the cards: the HTML export (foldedEarlyHtml) or the Markdown ones.
+  const foldedEarly=(m,dil,evaluate)=>cfg().exportKind==='html'?foldedEarlyHtml(m,dil,evaluate):foldedEarlyMd(m,dil,evaluate);
+  async function foldedEarlyMd(m,dil,evaluate){const none=new Set();if(!['md','zip','obsidian'].includes(cfg().exportKind)||cfg().gallery!=='shown'||uiImageUrls(m).length<=SHOWN||!evaluate)return none;
+    try{const parts=dilRender.segments(await evaluate(dil)),cards=JSON.stringify(parts.filter(s=>s.kind==='card').map(s=>s.tree));
+      // (A card's picture draws every picture of its gallery, so those are all downloaded.)
+      const {urls}=foldedOf(parts.filter(s=>s.kind!=='card').map(s=>cardMd(s.tree)).join('\n\n'));
+      return new Set([...urls].filter(u=>!cards.includes(JSON.stringify(u).slice(1,-1))));}catch(e){if(e?.name==='AbortError')throw e;return none;}}
+  // A group as one picture (a large one with two small ones beside it, the rest at most three in a row, so each
+  // can be made out), which every viewer shows alike. 保留原图 lists the links to the originals under it; without, only
+  // a picture that could not be saved is linked, at its web address. Returns the paths of those drawn into it.
+  async function sheetGalleries(m,images,assets,layout){let n=0;const drawn=new Set();const keep=cfg().galleryOriginals,fold=layout==='fold',mode=galleryMode(layout);
+    const save=async(pics,lead)=>{const label=t('md.searchImages',pics.length);if(pics.length===1)return `![${fold?sized(label,340):label}](${pics[0].path})`;
+      for(const p of pics)drawn.add(p.path);
+      const path=`assets/strip-${safeName(m.id)}-${++n}.jpg`;assets.push({path,blob:await collage(pics.map(p=>p.bitmap),lead),messageId:m.id,kind:'image-strip'});return `![${fold?sized(label,700):label}](${path})`;};
+    await eachGallery(m,images,async(shown,found)=>{const first=mode==='sheet'?shown:shown.slice(0,SHOWN),rest=shown.slice(first.length),out=[await save(first,true)];
+      if(rest.length)out.push(aside(t('md.restImages',rest.length),await save(rest,false),layout));
+      const listed=found.map((f,i)=>({...f,i})).filter(f=>keep||!shown.some(p=>p.path===f.path)),links=listed.map(f=>`[${f.i+1}](${f.path})`).join(' · ');
+      if(links)out.push(layout==='open'?t('md.originalLinks',links):fold?aside(t('md.originals',listed.length),links,layout):`> [!NOTE]\n${quoted(t('md.originalLinks',links))}`);
+      return out.join('\n\n');});
+    return drawn;}
+  // Whether a card was drawn with this picture in it. One of another tab of a card, or of a card that could not be
+  // drawn, is in no picture.
+  function inCards(m){const trees=JSON.stringify((m.segments||[]).filter(s=>s.kind==='card'&&s.png).map(s=>s.tree));return url=>trees.includes(JSON.stringify(url).slice(1,-1));}
+  // What the ZIP or the note does not need: a picture its text does not name and that a card's picture (or the one of
+  // the group, drawn) has already (16 of 27 in a real export, 2026-12-14: 3.3 of 10.6 MB), and the size of one larger than 1024 px (as the HTML has
+  // them, 11 of them 4.1 MB there; one under 200 KB is left as it is). 保留原图 keeps both, whatever 卡片文字 says: a
+  // card's words name none of its pictures (0 of 110 real chats). localAssets: address → path.
+  // 卡片文字 off: a picture the text no longer names is in no file at all, and goes too.
+  async function trimPictures(m,assets,localAssets,drawn=new Set()){if(cfg().galleryOriginals)return;const bare=cfg().cardText===false;
+    const shows=inCards(m),urlOf=new Map(Object.entries(localAssets).map(([u,p])=>[p,u]));
+    for(let i=assets.length;i--;){const a=assets[i];if(a.kind!=='ui-image'||a.messageId!==m.id||m.md.includes(a.path)||!(bare||drawn.has(a.path)||shows(urlOf.get(a.path))))continue;
+      assets.splice(i,1);for(const [url,p] of Object.entries(localAssets))if(p===a.path)delete localAssets[url];}
+    await Promise.all(assets.filter(a=>a.kind==='ui-image'&&a.messageId===m.id&&a.blob?.size>2e5&&!/\.(?:gif|svg)$/i.test(a.path)).map(async a=>{try{
+      const small=await thumbnail(a.blob,1024,'#fff',true);if(small===a.blob||small.size>=a.blob.size)return;
+      const path=a.path.replace(/\.\w+$/,'.jpg');m.md=m.md.split(a.path).join(path);for(const [url,p] of Object.entries(localAssets))if(p===a.path)localAssets[url]=path;
+      Object.assign(a,{path,blob:small});}catch{}}));}
+  // lead: the first three as one large picture and two small ones. Pictures fill their place (cut to
+  // between 4:5 and 1.7:1); two in a row of their own are no higher than 400.
+  async function collage(bitmaps,lead,{width=1400,gap=6}={}){
+    const ratio=b=>Math.min(1.7,Math.max(.8,b.width/b.height)),cells=[];let y=0;
+    const row=(list,cap)=>{const free=width-gap*(list.length-1),h=Math.round(free/list.reduce((a,b)=>a+ratio(b),0)),height=Math.min(h,cap);let x=0;
+      list.forEach((b,i)=>{const w=i===list.length-1?width-x:Math.round(ratio(b)*h);cells.push({b,x,y,w,h:height});x+=w+gap;});y+=height+gap;};
+    const count=bitmaps.length;let rest=bitmaps;
+    if(lead&&(count===2||count===4))rest=[];
+    if(lead&&count===2)row(bitmaps,Infinity);
+    else if(lead&&count===4){row(bitmaps.slice(0,2),Infinity);row(bitmaps.slice(2),Infinity);}
+    else if(lead){const h=768,w=Math.round((width-gap)*.6),small=(h-gap)/2,x=w+gap;
+      cells.push({b:bitmaps[0],x:0,y:0,w,h},{b:bitmaps[1],x,y:0,w:width-x,h:small},{b:bitmaps[2],x,y:small+gap,w:width-x,h:small});y=h+gap;rest=bitmaps.slice(3);}
+    // At most three in a row, as even as can be, the fuller rows last.
+    const rows=Math.ceil(rest.length/3);
+    for(let k=0,at=0;k<rows;k++){const size=Math.floor(rest.length/rows)+(k>=rows-rest.length%rows?1:0);row(rest.slice(at,at+size),size<3?400:Infinity);at+=size;}
+    const canvas=new OffscreenCanvas(width,y-gap),g=canvas.getContext('2d');g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,width,y-gap);
+    for(const c of cells){const k=Math.max(c.w/c.b.width,c.h/c.b.height),w=c.w/k,h=c.h/k;g.drawImage(c.b,(c.b.width-w)/2,(c.b.height-h)/2,w,h,c.x,c.y,c.w,c.h);}
+    return canvasFile(canvas,'image/jpeg',.85);}
+  // Obsidian: the same as on ChatGPT, one large picture with two small ones, their number in the corner
+  // and the rest folded under it; two fill the box. One line of HTML; a click opens the original.
+  // pictures: [{path, alt, ratio}]; web: at their web addresses (a plain answer's), not saved files.
+  function mosaic(shown,web=false){
+    const at=p=>web?`href="${esc(p.path)}"`:`class="internal-link" data-href="${esc(p.path)}" href="${esc(p.path)}"`;
+    const link=(p,style,extra='',image='')=>`<a ${at(p)} style="position:relative;display:block;min-width:0;${style}"><img src="${esc(p.path)}" alt="${esc(p.alt)}" style="display:block;margin:0;width:100%;height:100%;object-fit:cover${image}"/>${extra}</a>`;
+    const box=(ratio,inner)=>`<div style="display:flex;gap:3px;aspect-ratio:${ratio};border-radius:14px;overflow:hidden">${inner}</div>`,count=shown.length;
+    if(count===2)return box(2.6,shown.map(p=>link(p,'flex:1 1 0')).join(''));
+    const badge=count>3?`<span style="position:absolute;right:8px;bottom:8px;padding:2px 9px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:18px">${count}</span>`:'',rest=shown.slice(3);
+    const out=box(1.82,`${link(shown[0],'flex:1.5 1 0')}<div style="flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px">${link(shown[1],'flex:1 1 0;min-height:0')}${link(shown[2],'flex:1 1 0;min-height:0',badge)}</div>`);
+    return rest.length?`${out}<details style="margin-top:8px"><summary>${esc(t('md.restImages',rest.length))}</summary><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px">${rest.map(p=>{const r=Math.min(3,Math.max(.4,p.ratio||1.25));
+      return link(p,`flex:${r.toFixed(3)} 1 min(${Math.round(r*130)}px,42%);aspect-ratio:${r.toFixed(3)};max-width:${Math.round(r*208)}px`,'',';border-radius:6px');}).join('')}</div></details>`:out;}
+  async function mosaicGalleries(m,images){
+    await eachGallery(m,images,(shown,found)=>{const out=mosaic(shown.map(p=>({path:p.path,alt:p.alt,ratio:p.bitmap.width/p.bitmap.height})));
+      // Those that were not saved stay as they were, from their web address.
+      const left=found.filter(f=>!shown.some(p=>p.path===f.path)).map(f=>f.raw).join(' ');
+      return `<div style="margin:12px 0">${out}</div>${left?`\n\n${left}`:''}`;});}
+  // Picture widths in an Obsidian note ("![alt|400](…)"), as ChatGPT shows them in its column: a wide
+  // generated picture fills it, a 3:2 one is 480, a square or tall one 400. What the reader uploaded
+  // is small, side by side. Never wider than the picture is.
+  const COLUMN=768;
+  const sized=(alt,width)=>`${String(alt).replace(/\|/g,' ')}|${Math.round(Math.min(COLUMN,width))}`;
+  async function dimensions(blob){const bitmap=await createImageBitmap(blob),d=[bitmap.width,bitmap.height];bitmap.close?.();return d;}
+  async function assetWidths(messages,byId){const out=new Map();
+    await Promise.all(messages.flatMap(m=>[...m.md.matchAll(/!\[[^\]]*\]\(asset:([\w-]+)\)/g)].map(async([,id])=>{const f=byId.get(id);if(!f?.blob)return;
+      try{const [w,h]=await dimensions(f.blob),r=w/h;out.set(id,Math.min(w,m.role==='user'?200:r>1.6?COLUMN:r>1?480:400));}catch{}})));
+    return out;}
+  // The picture of an animation is drawn at twice its size.
+  async function halfWidth(blob){try{return Math.round((await dimensions(blob))[0]/2);}catch{return 0;}}
+  // Pictures uploaded together, each on a line of its own, stand in one row.
+  // Obsidian (1.3.111): pictures the image tool made in one answer stand side by side, three to a row at most, the row
+  // as wide as the column: ChatGPT shows them together (one large with a column of small ones, as the HTML has them; a
+  // note can only give widths). made: the paths of those pictures.
+  const madeRows=(md,made)=>md.replace(/(?:^!\[[^\]\n|]*\|\d+\]\(([^)\n]+)\)[ \t]*(?:\n[ \t]*)*(?:\n|$)){2,}/gm,run=>{
+    const pics=[...run.matchAll(/^!\[([^\]\n|]*)\|(\d+)\]\(([^)\n]+)\)/gm)].map(([,alt,w,path])=>({alt,w:+w,path}));
+    if(pics.length<2||!pics.every(p=>made.has(p.path)))return run;const rows=[];
+    for(let i=0,left=pics.length;left>0;){const k=Math.min(3,left===4?2:left);rows.push(pics.slice(i,i+k).map(p=>`![${p.alt}|${Math.min(p.w,Math.floor((COLUMN-8*(k-1))/k))}](${p.path})`).join(' '));i+=k;left-=k;}
+    return `${rows.join('\n\n')}${/\n*$/.exec(run)[0]}`;});
+  const sideBySide=md=>md.replace(/(?:^!\[[^\]\n]*\|\d+\]\([^)\n]+\)\n*){2,}/gm,x=>`${x.trim().split(/\n+/).join(' ')}${/\n*$/.exec(x)[0]}`);
+  // A row of search images: each 150 high, in one row, opening the original on a click.
+  async function rowGalleries(m,images){const gallery=/!\[([^\]]*)\|200\]\((assets\/[^)\s]+)\)/g,found=new Map();
+    for(const [,,path] of m.md.matchAll(gallery)){const blob=images.find(x=>x.path===path)?.blob;if(!blob||found.has(path))continue;try{const [w,h]=await dimensions(blob);found.set(path,Math.max(60,Math.min(340,w,Math.round(150*w/h))));}catch{}}
+    m.md=m.md.replace(gallery,(x,alt,path)=>found.has(path)?`[![${sized(alt,found.get(path))}](${path})](${path})`:x);}
   // HTML: a group of pictures ChatGPT found (image-group, "|200") shows as one large and two small, the
   // others folded (html-export.js). They are the web's pictures at the web's sizes (eight in one answer:
   // 5 MB of a 6.3 MB file, 2026-12-05). HTML 里的图集图片: standard, the three shown are 1024 px at most and
@@ -1043,7 +1199,7 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
   // HTML 里的生成图片, 压缩: a picture ChatGPT made (1.5 to 1.9 MB each as PNG, 2026-12-05) is kept as a JPEG,
   // 1600 px at most, when that is smaller. 原图 (the default) keeps the file as it was made. The reader's own
   // pictures are never touched.
-  async function shrinkMade(files,messages){if(cfg().htmlMade!=='small')return;
+  async function shrinkMade(files,messages,always=false){if(!always&&cfg().htmlMade!=='small')return;
     const made=new Set(messages.filter(m=>m.role!=='user').flatMap(m=>(m.images||[]).map(i=>i.fileId)));
     for(const f of files)if(f.blob&&made.has(f.fileId)&&/\.(?:png|jpe?g|webp)$/i.test(f.path))
       try{const small=await thumbnail(f.blob,1600,'#fff');if(small.size<f.blob.size){f.blob=small;f.shrunk=true;f.path=f.path.replace(/\.\w+$/,'.jpg');}}catch{}}
@@ -1064,40 +1220,22 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     bitmaps.forEach(b=>b.close?.());return canvasFile(canvas,'image/jpeg',.85);}
   // A picture-list card (each image alone beside its text) becomes a Markdown table: a small
   // thumbnail linking to the original, then the text, which stays editable. The thumbnails are
-  // real 240×180 files, so every Markdown viewer shows them the same size. If any picture is
+  // real 240×180 files (a portrait picture, a poster, keeps its ratio: 120×180 for 2:3), so every
+  // Markdown viewer shows them the same size. If any picture is
   // missing or cannot be shrunk, it throws the reason and the card falls back to the PNG below.
   // Nothing is added to the archive until the whole table is ready.
-  // With the panel's HTML option on, the same pictures and text are laid out side by side in HTML
-  // instead (closer to ChatGPT, but only viewers that show HTML, such as Obsidian, display it).
-  async function pictureTable(m,s,n,assets,html){
+  async function pictureTable(m,s,n,assets){
     if(fault('image'))throw Error(t('fault.image'));
     const originals=s.list.map(i=>(m.uiImages||[]).find(x=>x.url===i.src&&x.blob)),missing=originals.filter(o=>!o).length;
     if(missing)throw Error(t('card.imagesMissing',missing));
-    const thumbs=await Promise.all(originals.map(o=>coverThumb(m.smallImages?.get(o.url)||o.blob))).catch(e=>{throw Error(t('card.thumbFailed',e?.message||e));});
+    const thumbs=await Promise.all(originals.map((o,k)=>coverThumb(m.smallImages?.get(o.url)||o.blob,...thumbSize(s.list[k].ratio)))).catch(e=>{throw Error(t('card.thumbFailed',e?.message||e));});
     // A lone \r is a line break to Markdown parsers too, and would end the table row.
     const cell=t=>t.replace(/\|/g,'\\|').replace(/\\?\$/g,'\\$').split(/\r\n?|\n/).filter(l=>l.trim()).join('<br>'),files=[];
-    const rows=s.list.map((item,k)=>{const path=`assets/card-${safeName(m.id)}-${n}-pic${k+1}.jpg`,alt=item.alt.replace(/[[\]|\r\n]/g,' ').trim();files.push({path,blob:thumbs[k],messageId:m.id,width:240,height:180,kind:'card-thumb'});
+    const rows=s.list.map((item,k)=>{const path=`assets/card-${safeName(m.id)}-${n}-pic${k+1}.jpg`,alt=item.alt.replace(/[[\]|\r\n]/g,' ').trim();files.push({path,blob:thumbs[k],messageId:m.id,width:thumbSize(item.ratio)[0],height:180,kind:'card-thumb'});
       return `| [![${alt}](${path})](${originals[k].path}) | ${cell(item.md)} |`;});
     if(fault('table'))throw Error(t('fault.table'));
-    const table=['| | |','| --- | --- |',...rows].join('\n'),{header,footer}=s.list;
-    if(!html){assets.push(...files);return {md:table,layout:'table'};}
-    // The HTML is used only if it passes the checks; otherwise the same pictures go in the table.
-    let block,problem;
-    try{block=pictureHtml(m,s,files,originals);problem=fault('html')?t('fault.html'):dilRender.validateCardHtml(block,s.list.map(i=>i.md),DOMParser,{header:header?.md,footer:footer?.md});}catch(e){problem=e?.message||String(e);}
-    // The table has no place for the text above or below the pictures: rather than drop it, the card stays a PNG.
-    if(problem&&(header||footer))throw Error(t('card.htmlToPng',problem));
-    assets.push(...files);
-    return problem?{md:table,layout:'table',fallback:t('card.htmlToTable',problem)}:{md:block,layout:'html'};}
-  // The HTML layout: one line per picture inside one <div>, with no blank or indented line, since
-  // a Markdown viewer ends an HTML block at a blank line and shows an indented one as code.
-  // The text beside each picture comes from the card tree (pictureList), not from its Markdown;
-  // text above or below the pictures (a heading, a caption) gets a <div> of its own before or after them.
-  const htmlAttr=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]).replace(/\$/g,'&#36;');
-  function pictureHtml(m,s,files,originals){
-    const rows=s.list.map((item,k)=>{if(item.html==null)throw Error(item.htmlError||t('card.noHtmlText'));
-      return `<div style="display:flex;gap:14px;align-items:flex-start;margin:10px 0"><a href="${htmlAttr(originals[k].path)}"><img src="${htmlAttr(files[k].path)}" alt="${htmlAttr(item.alt.replace(/[[\]|\r\n]/g,' ').trim())}" width="160" height="120" style="border-radius:8px;flex:none"/></a><div>${item.html}</div></div>`;});
-    const part=(p,where,style)=>{if(!p)return [];if(p.html==null)throw Error(t(`card.${where}NoHtml`,p.htmlError||t('card.noHtml')));return [`<div style="${style}">${p.html}</div>`];};
-    return `<div>\n${[...part(s.list.header,'above','margin:0 0 6px'),...rows,...part(s.list.footer,'below','margin:6px 0 0;color:#666;font-size:.9em')].join('\n')}\n</div>`;}
+    assets.push(...files);return {md:['| | |','| --- | --- |',...rows].join('\n'),layout:'table'};}
+  const thumbSize=ratio=>{const [w,h]=String(ratio||'').split(':').map(Number);return [w>0&&h>0&&w<h?Math.round(180*w/h):240,180];};
   async function coverThumb(blob,width=240,height=180){
     if(fault('thumb'))throw Error(t('fault.thumb'));
     const bitmap=await createImageBitmap(blob),k=Math.max(width/bitmap.width,height/bitmap.height),w=bitmap.width*k,h=bitmap.height*k;
@@ -1106,33 +1244,68 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
   // Fault switch for the tests: chatExportFault='list'|'image'|'thumb'|'table'|'html'|'png' on this
   // script's own global. The page cannot reach it; on a real page set it from the extension's console context.
   const fault=stage=>globalThis.chatExportFault===stage;
-  // loose: the wider recognition (image in its own box, list in a col) used only with the HTML option.
-  const pictureListOf=(tree,loose=false)=>{try{if(fault('list'))throw Error('fault');return dilRender.pictureList?.(tree,{loose})||null;}catch{return null;}};
+  const pictureListOf=tree=>{try{if(fault('list'))throw Error('fault');return dilRender.pictureList?.(tree)||null;}catch{return null;}};
+  // A card as one line of HTML in an Obsidian note (card-html.js): drawn with the card's picture, its
+  // pictures and formulas put in here. Throws the reason it cannot be.
+  // Formulas: Temml's MathML where the extension has it (loaded by the background worker), else the cards' own reader.
+  const temmlReady=async()=>{if(!globalThis.temml)try{await chrome.runtime.sendMessage({type:'archive:math'});}catch{}};
+  const formula=(tex,block)=>{try{if(globalThis.temml?.renderToString)return globalThis.temml.renderToString(tex.trim(),{displayMode:block,throwOnError:true,strict:false,trust:false,maxExpand:1000});}catch{}
+    try{return dilRender.mathml?.(tex.trim(),block)||null;}catch{return null;}};
+  async function cardHtml(m,s,prefix){const maker=globalThis.ChatExportCardHtml;
+    if(fault('html'))throw Error(t('fault.html'));
+    if(s.card.tex.length)await temmlReady();
+    let block;try{block=maker.finish(s.card,{prefix,math:formula,picture:src=>(m.uiImages||[]).find(x=>x.url===src&&x.blob)?.path});}catch{throw Error(t('card.imagesMissing',s.card.images.length));}
+    const problem=maker.check(block,DOMParser);
+    if(problem)throw Error(t(`card.v.${problem[0]}`,problem[1]));
+    return block;}
   // Each card becomes an image, with its text folded underneath (searchable, not duplicated on screen).
   // Pictures already drawn in the card are left out of the folded text.
   // Every card's outcome (table, png or text, and why a table fell back) goes into manifest.json.
   // Cards without a picture are reported once per message: how many, and the first reason.
-  async function cardMarkdown(m,assets,warnings,cards,pdf){let n=0;const parts=[],failed=[];for(const s of m.segments)parts.push(await (async()=>{
+  async function cardMarkdown(m,assets,warnings,cards,dialect,asHtml=false){let n=0;const obsidian=dialect==='obsidian',layout=layoutOf(dialect);const parts=[],failed=[];for(const s of m.segments)parts.push(await (async()=>{
     let fallback;
-    const html=htmlCards()&&!pdf,list=s.kind==='card'?(s.list||(html?s.looseList:null)):null;
-    if(list){try{const out=await pictureTable(m,{...s,list},n+1,assets,html);cards.push({messageId:m.id,card:++n,layout:out.layout,pictures:list.length,...(out.fallback?{fallback:out.fallback}:{})});return out.md;}catch(e){fallback=e?.message||String(e);}}
+    if(asHtml&&s.kind==='card'&&(s.card||s.cardError)){
+      try{if(!s.card)throw Error(s.cardError);const block=await cardHtml(m,s,`c${cards.length+1}-`);cards.push({messageId:m.id,card:++n,layout:'html'});return block;}
+      catch(e){fallback=t(s.list?'card.htmlToTable':'card.htmlToPng',e?.message||String(e));}}
+    if(s.kind==='card'&&s.list){try{const out=await pictureTable(m,s,n+1,assets);cards.push({messageId:m.id,card:++n,layout:out.layout,pictures:s.list.length,...(fallback?{fallback}:{})});return out.md;}catch(e){fallback=[fallback,e?.message||String(e)].filter(Boolean).join(t('list.sep'));}}
     if(s.kind!=='card'||!s.png||fault('png')){if(s.kind==='card'){cards.push({messageId:m.id,card:null,layout:'text',fallback});if(s.error)failed.push(s.error);}return s.md;}
     cards.push({messageId:m.id,card:n+1,layout:'png',fallback});
     const path=`assets/card-${safeName(m.id)}-${++n}.png`;
     assets.push({path,blob:new Blob([s.png],{type:'image/png'}),messageId:m.id,width:s.width,height:s.height,kind:'card-image'});
-    const words=squeeze(s.md.replace(/!\[[^\]]*\]\(([^)\s]+)\) ?/g,(x,u)=>m.drawnImages?.has(u)?'':x)).trim();
-    const text=words?`\n\n> [!note]- ${t('md.cardText')}\n${words.split('\n').map(l=>l?`> ${l}`:'>').join('\n')}`:'';
-    return `![${t('md.card')}](${path})${text}`;
+    // Issue #18: the card's Mermaid goes below its picture, unfolded, where Obsidian and GitHub draw it; a
+    // drawing without words says nothing in the card's words, the picture has it. The PDF draws no Mermaid,
+    // so there its code stays in the words.
+    const mermaid=[],beside=s.tree?cardMd(s.tree,{pictured:true,...(dialect==='other'?{}:{mermaid})}):s.md;
+    const diagrams=mermaid.map(x=>`\n\n${x}`).join('');
+    const words=squeeze(beside.replace(/!\[[^\]]*\]\(([^)\s]+)\) ?/g,(x,u)=>m.drawnImages?.has(u)?'':x)).trim();
+    // Open, it stands under its picture as a quote: the picture says the same. 卡片文字 off: the picture alone,
+    // in Markdown and Obsidian only (its tip says so); the PDF keeps the words and their links.
+    const text=words&&(dialect==='other'||cfg().cardText!==false)?`\n\n${layout==='open'?quoted(`**${t('md.cardText')}**\n\n${words}`):aside(t('md.cardText'),words,layout)}`:'';
+    return `![${t('md.card')}${obsidian?`|${s.width}`:''}](${path})${diagrams}${text}`;
   })());
   if(failed.length)warnings.push(`${m.id}: ${failed.length>1?t('warn.cardImagesFailed',failed.length,failed[0]):t('warn.cardImageFailed',failed[0])}`);
   return parts.filter(Boolean).join('\n\n');}
+  // A plain answer's groups of pictures and its charts (fast-text inserts). In an Obsidian note with HTML each is one
+  // line of it: the pictures laid out as on ChatGPT, from their web addresses, and the chart drawn with its numbers
+  // folded under it. Only where the text still has it as a block of its own; else, and without HTML, it stays
+  // the pictures and the table it is. Only Obsidian reads a width in "![alt|250]", so generic Markdown has none.
+  async function plainInserts(m,md,cards,dialect,asHtml){if(dialect==='other')return md;let n=0;
+    for(const i of m.inserts||[]){let out=null,fallback;
+      if(i.kind==='pictures'){const web=i.images.length>1&&i.images.every(p=>/^https:\/\/[^\s<>"]+$/i.test(p.src));
+        if(asHtml)out=!web?null:i.width===200?`<div style="margin:12px 0">${mosaic(i.images.map(p=>({path:p.src,alt:p.alt})),true)}</div>`:globalThis.ChatExportCardHtml.row(i.images);
+        // Three beside each other must fit a note 700 wide; generic Markdown has no widths.
+        else if(dialect==='generic'||i.width===250)for(const p of i.images)md=md.split(`|${i.width}](${p.src})`).join(`${dialect==='generic'?'':'|225'}](${p.src})`);}
+      else if(asHtml&&(i.card||i.cardError)){try{if(!i.card)throw Error(i.cardError);out=await cardHtml(m,i,`c${cards.length+1}-`);}catch(e){fallback=e?.message||String(e);}cards.push({messageId:m.id,card:++n,layout:out?'html':'text',fallback});}
+      const at=out?`\n${md}\n`.indexOf(`\n${i.md}\n`):-1;if(at<0)continue;
+      const before=md.slice(0,at).trimEnd(),after=md.slice(at+i.md.length).replace(/^\n+/,'');md=[before,out,after].filter(Boolean).join('\n\n');}
+    return md;}
   const blocksOf=m=>dilRender&&m.dil?dilRender.appBlocks(m.dil,m.contentReferences):[];
   // Text the cards show only in another state, folded under the answer (card images show the default state).
-  function withVariants(m,md){if(!m.variants?.length)return md;const titles=new Map(blocksOf(m).map(b=>[b.invocationId,b.title]));
+  function withVariants(m,md,layout){if(!m.variants?.length)return md;const titles=new Map(blocksOf(m).map(b=>[b.invocationId,b.title]));
     const body=m.variants.map(v=>`**${v.label}**\n\n${v.md.replace(I18n.pattern('dil.appToken','g'),(x,id)=>t('md.appNamed',titles.get(id)||id))}`).join('\n\n');
-    // A card drawn as the reader left it says so: its picture is not the state it first shows (1.3.87).
+    // A card drawn as the reader left it says so: its picture is not the state it first shows (main 1.3.87).
     const kept=m.dil?.savedState&&typeof m.dil.savedState==='object'&&!Array.isArray(m.dil.savedState);
-    return `${md}\n\n> [!note]- ${t(kept?'md.variantsSaved':'md.variants')}\n${body.split('\n').map(l=>l?`> ${l}`:'>').join('\n')}`;}
+    return `${md}\n\n${aside(t(kept?'md.variantsSaved':'md.variants'),body,layout)}`;}
   const widgetToken=/\u0000APPBLOCK:([^\u0000]*)\u0000/g,sandboxLink=/\]\((sandbox:\/[^)\s]+)\)/g;
   // A card can name files only in its data ({url:"sandbox:/mnt/data/…"}), with no link in the text.
   // In the source the same path also sits in Markdown links, "(sandbox:/mnt/data/a.csv)": an
@@ -1149,9 +1322,36 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
   async function send(message){const response=await chrome.runtime.sendMessage(message);if(response?.error)throw Error(response.error);return response;}
   // Recorded in the manifest so an export shows whether the tab went to the background.
   let hiddenDuringExport=false;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')hiddenDuringExport=true;});
-  async function build(zip,mode){const html=mode==='html',pdf=mode==='pdf';building=mode;assertCurrent();const selected=ids();if(!selected.length)throw Error(t('err.selectOne'));
+  // 通用 Markdown cannot say how wide a picture is shown. Cards, app previews and animations are
+  // drawn at twice their size to stay sharp, so in a column wider than ChatGPT's they would grow and
+  // their text would be larger than the note's. They go as JPEG that carries its display size (EXIF
+  // resolution, as a phone photo does): Chrome, Edge and Obsidian show it at the size ChatGPT does;
+  // an app that ignores it shows the picture as before. JPEG is also a third of the PNG's size.
+  // Since 1.3.111 the file is 1.5 times the shown size, not 2, at quality 0.85 (0.92 before): the 83 cards of a real export
+  // were 11.8 MB, and this keeps their words sharp at 56% of that (prototypes/card-compress, 2026-12-14). A widget's
+  // picture (WebP, from the HTML line) is done the same way.
+  const CARD_SCALE=.75,CARD_QUALITY=.85;
+  const HALF=new Set(['card-image','appblock-preview','learning-image']);
+  function withDisplaySize(jpg,w,h,cw,ch){
+    const tiff=new Uint8Array(108),d=new DataView(tiff.buffer);let o=8;
+    tiff.set([0x4d,0x4d,0,42,0,0,0,8]);d.setUint16(o,4);o+=2;
+    const data=62,exif=78,entry=(tag,type,value,short)=>{d.setUint16(o,tag);d.setUint16(o+2,type);d.setUint32(o+4,1);short?d.setUint16(o+8,value):d.setUint32(o+8,value);o+=12;};
+    entry(0x11a,5,data);entry(0x11b,5,data+8);entry(0x128,3,2,true);entry(0x8769,4,exif);d.setUint32(o,0);
+    d.setUint32(data,72*w);d.setUint32(data+4,cw);d.setUint32(data+8,72*h);d.setUint32(data+12,ch);
+    o=exif;d.setUint16(o,2);o+=2;entry(0xa002,4,cw);entry(0xa003,4,ch);d.setUint32(o,0);
+    const head=new Uint8Array([0xff,0xe1,0,0,0x45,0x78,0x69,0x66,0,0]);new DataView(head.buffer).setUint16(2,head.length-2+tiff.length);
+    const out=new Uint8Array(jpg.length+head.length+tiff.length);out.set(jpg.subarray(0,2));out.set(head,2);out.set(tiff,2+head.length);out.set(jpg.subarray(2),2+head.length+tiff.length);return out;}
+  async function displaySized(messages,assets){const renamed=new Map();
+    await Promise.all(assets.map(async a=>{if(!HALF.has(a.kind)||!/\.(?:png|webp)$/i.test(a.path))return;
+      try{const bitmap=await createImageBitmap(a.blob),w=Math.max(1,Math.round(bitmap.width*CARD_SCALE)),h=Math.max(1,Math.round(bitmap.height*CARD_SCALE)),canvas=new OffscreenCanvas(w,h),g=canvas.getContext('2d');
+        g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(bitmap,0,0,w,h);const cw=Math.round(bitmap.width/2),ch=Math.round(bitmap.height/2);bitmap.close?.();
+        const jpg=new Uint8Array(await (await canvasFile(canvas,'image/jpeg',CARD_QUALITY)).arrayBuffer());
+        const path=a.path.replace(/\.(?:png|webp)$/i,'.jpg');renamed.set(a.path,path);
+        Object.assign(a,{path,blob:new Blob([withDisplaySize(jpg,w,h,cw,ch)],{type:'image/jpeg'})});}catch{}}));
+    if(renamed.size)for(const m of messages)m.md=m.md.replace(/\]\((assets\/[^)\s]+)\)/g,(x,p)=>renamed.has(p)?`](${renamed.get(p)})`:x);}
+  async function build(zip,mode){const html=mode==='html',pdf=mode==='pdf',dialect=Settings.dialect(cfg(),mode),escapes=Settings.escapesHtml(cfg(),mode),asHtml=Settings.cardsHtml(cfg(),mode);assertCurrent();const selected=ids();if(!selected.length)throw Error(t('err.selectOne'));
     // Card pictures that failed while the tab was in the background are drawn again first.
-    if(zip&&!html){const n=state.messages.filter(m=>selected.includes(m.id)&&m.dil?.code&&failedCards(m)).length;if(n&&document.visibilityState==='visible'){$('status').textContent=t('status.rendering',n);await redrawCards(selected);assertCurrent();}}
+    if(zip&&!html){const n=state.messages.filter(m=>selected.includes(m.id)&&(m.dil?.code&&failedCards(m)||asHtml&&undrawnCharts(m))).length;if(n&&document.visibilityState==='visible'){$('status').textContent=t('status.rendering',n);await redrawCards(selected);assertCurrent();}}
     hiddenDuringExport=document.visibilityState==='hidden';const started=performance.now(),messages=[],assets=[],warnings=[],cards=[];
     for(const original of state.messages){if(!selected.includes(original.id))continue;
       // The PDF uses the cards as the ZIP does (picture lists as their stable table, never as HTML) and shows prose HTML as text, as the page does.
@@ -1160,19 +1360,19 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
       // text, no picture), ChatGPT's fallback text stands in.
       // (In the HTML page what a user typed is shown as typed, so it takes the text without that escaping.)
       // A question shows as typed, as on ChatGPT: 折叠块等特殊标签 is about the answers only (1.4.2).
-      const fallbackText=original.role==='user'?(html?original.md:original.mdEscaped??original.md):escapeProseHtml()||pdf?original.mdEscaped??original.md:original.md;
+      const fallbackText=original.role==='user'?(html?original.md:original.mdEscaped??original.md):escapes?original.mdEscaped??original.md:original.md;
       const withCards=zip&&original.segments&&(original.staticMd||original.segments.some(s=>s.kind==='card'));
-      const text=withCards?((html?htmlSegments(original):await cardMarkdown(original,assets,warnings,cards,pdf)).trim()||fallbackText):original.staticMd||fallbackText;
-      const md=!original.staticMd&&original.rescuedMd?`${text}\n\n${original.rescuedMd}`:text;
+      const text=withCards?((html?htmlSegments(original):await cardMarkdown(original,assets,warnings,cards,dialect,asHtml)).trim()||fallbackText):original.staticMd||await plainInserts(original,fallbackText,cards,dialect,zip&&asHtml);
+      const layout=layoutOf(dialect),md=!original.staticMd&&original.rescuedMd?`${text}\n\n${aside(t('md.rescued'),original.rescuedMd,layout)}`:text;
       // Components added by ChatGPT after this version: their text is kept, and the note says which ones.
       if(original.unknownComponents?.length)warnings.push(`${original.id}: ${t('warn.unknownComponents',original.unknownComponents.join(', '))}`);
-      if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      // keptHtml: tags ChatGPT shows as text work in this page (its head says so, html-export).
-      const keptHtml=html&&!withCards&&!original.staticMd&&original.role!=='user'&&!escapeProseHtml()?original.proseTags:undefined;
-      messages.push({...original,keptHtml,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,'')});
+      if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);// keptHtml: tags ChatGPT shows as text work in this page (its head says so, html-export).
+      const keptHtml=html&&!withCards&&!original.staticMd&&original.role!=='user'&&!escapes?original.proseTags:undefined;
+      messages.push({...original,keptHtml,md:withVariants(original,md,layout).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,'')});
     }
     // The shared links are made while the pictures are copied; the card that asks counts once they are found.
     shotGap=0;const search=new Promise(r=>{searched=r;});const linking=learningLinks(messages,mode,search);linking.catch(()=>{});
-    try{if(zip)await attachData(messages,assets,warnings,html);
+    try{if(zip){await attachData(messages,assets,warnings,html,dialect,asHtml);if(dialect!=='other')await displaySized(messages,assets);}
     // Only the text: what the ZIP would hold is named where it was.
     else for(const m of messages)m.md=m.md.replace(mapLink,'').replace(learningLink,'').replace(/\[((?:\\.|[^\]\\])*)\]\(attachment:[\w-]+\)/g,(_,name)=>t('md.attachmentInZip',name)).replace(/\[([^\]]*)\]\(datatable:[\w-]+\)/g,(_,label)=>t('md.tableInZip',label)).replace(/!\[[^\]]*\]\(asset:[\w-]+\)/g,()=>t('md.imageInZip')).replace(/\[([^\]]*)\]\(sandbox:\/[^)\s]+\)/g,(_,name)=>t('md.codeFileInZip',name)).replace(widgetToken,(_,id)=>t('md.appInZip',blocksOf(m).find(b=>b.invocationId===id)?.title||id));
       searched();if(notice.asking())$('status').textContent=t('status.learningShareAsk');
@@ -1181,7 +1381,7 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     catch(e){sharing?.abort();notice.close();throw e;}
     const data={...state,messages,warnings:[...new Set([...state.warnings.filter(w=>selected.some(id=>w.startsWith(`${id}:`))),...warnings])]};
     // The PDF reads its sections by the plain source line and role headings, so the Markdown settings stay out of it.
-    const v=cfg(),md=api.markdown(data,selected,state.url,pdf?{}:{...(mode==='obsidian'?{yaml:v.obsYaml,model:v.obsModel,timestamps:v.obsTimestamps}:{yaml:v.yaml,model:v.model,timestamps:v.timestamps}),roles:{user:Settings.role(v,'user'),assistant:Settings.role(v,'assistant')},created:state.raw?.create_time??state.messages[0]?.createTime});state.timings.prepareMs=performance.now()-started;
+    const v=cfg(),md=api.markdown(data,selected,state.url,pdf?{}:{titled:dialect==='other'?undefined:(title,body)=>aside(title,body,layoutOf(dialect)),polish:dialect!=='other',format:dialect==='other'?null:dialect==='obsidian'?'Obsidian Markdown':'Markdown',...(mode==='obsidian'?{yaml:v.obsYaml,model:v.obsModel,timestamps:v.obsTimestamps}:{yaml:v.yaml,model:v.model,timestamps:v.timestamps}),roles:{user:Settings.role(v,'user'),assistant:Settings.role(v,'assistant')},created:state.raw?.create_time??state.messages[0]?.createTime});state.timings.prepareMs=performance.now()-started;
     return {md,assets,warnings:data.warnings,messages:selected,cards,items:messages};
   }
   // Data-first archive: original images via the files API and Intelligent UI
@@ -1194,7 +1394,8 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
   const readRun=()=>{const tm=state?.timings,r=tm?.render,d=x=>Math.round((x||0)/100)/10,most=k=>Math.max(0,...(r?.messages||[]).map(m=>typeof k==='function'?k(m):m[k]||0));if(!tm)return '';
     return `read ${d(tm.readMs)} cards ${d(tm.renderMs)} (pictures ${d(most('picturesMs'))} sandbox ${d(r?.sandboxLoadMs)} draw ${d(most(m=>(m.evaluateMs||0)+(m.fontsMs||0)+(m.cardsMs||0)))} inside ${d(most('totalMs'))} trip ${d(most('roundTripMs'))} warm ${r?.warmup?.pending?"-":d(r?.warmup?.warmupMs)} all ${d(r?.allMs)} apps ${d(most(m=>Math.max(0,...(m.appBlocks||[]).map(b=>b.ms||0))))}) `;};
   let runAt=0,runTimes={};const runStart=()=>{runAt=performance.now();runTimes={};},runMark=name=>{const now=performance.now();runTimes[name]=Math.round((now-runAt)/100)/10;runAt=now;},runSum=async(name,work)=>{const t=performance.now();try{return await work;}finally{runTimes[name]=Math.round(((runTimes[name]||0)+(performance.now()-t)/1000)*10)/10;}};
-  async function attachData(messages,assets,warnings,html=false){runStart();
+  async function attachData(messages,assets,warnings,html=false,dialect='other',asHtml=false){runStart();
+    const obsidian=dialect==='obsidian',layout=layoutOf(dialect),caption=dialect!=='other';
     const signal=controller.signal,request=window.fetch.bind(window),safe=id=>String(id).replace(/[^\w-]/g,'_');
     const fileIds=messages.flatMap(m=>(m.images||[]).map(i=>i.fileId));
     if(fileIds.length)$('status').textContent=t('status.downloadingImages',fileIds.length);
@@ -1207,7 +1408,18 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     const attachmentIds=messages.flatMap(m=>[...(m.attachments||[]),...(m.tables||[])].map(a=>a.fileId));
     const [files,uiData,codeFiles,attached]=await Promise.all([
       api.downloadFiles({ids:fileIds,conversationId,fetch:request,signal,onProgress:p=>$('status').textContent=t('status.downloadingProgress',p.done,p.total)}),
-      Promise.all(messages.filter(m=>m.dil).map(async m=>{const shown=html&&cfg().htmlGallery==='shown',get=(urls,more)=>api.downloadUrls({urls,fetch:request,fetchImage,signal,prefix:`assets/ui-${safe(m.id)}-${more}`});
+      Promise.all(messages.filter(m=>m.dil).map(async m=>{
+        // HTML: a group shows eight pictures at most, as the HTML export always had them; Markdown keeps every one (1.3.31).
+        if(html)m.md=m.md.split('\n').map(l=>{const f=[...l.matchAll(/!\[[^\]]*\|200\]\([^)\s]+\)/g)];return f.length>8&&!l.replace(/!\[[^\]]*\|200\]\([^)\s]+\)/g,'').trim()?f.slice(0,8).map(x=>x[0]).join(' '):l;}).join('\n');
+        // Markdown: the folded pictures of a group go as 图集 says (foldedOf, galleryMode); the ones not downloaded for the cards come now.
+        if(caption){let have=m.uiImages||[],drop=new Set();const got=new Set(have.map(i=>i.url));
+        if(caption&&galleryMode(layout)==='shown'){const f=foldedOf(m.md),shows=inCards(m);m.md=f.md;drop=new Set([...f.urls].filter(u=>!shows(u)));
+          // 图集 只留显示的: how many are not in the files is said at the end, as the HTML says it in its head (1.3.111).
+          if(drop.size)warnings.push(`${m.id}: ${t('warn.galleryLeftOut',drop.size)}`);have=have.filter(i=>!drop.has(i.url));}
+        // Not downloaded for the cards (foldedEarly), and wanted now.
+        const rest=uiImageUrls(m).filter(u=>!got.has(u)&&!drop.has(u));
+        return {m,images:[...have,...rest.length?await api.downloadUrls({urls:rest,fetch:request,fetchImage,signal,prefix:`assets/ui-${safe(m.id)}-${m.uiImages?'more-':''}`}):[]]};}
+        const shown=html&&cfg().htmlGallery==='shown',get=(urls,more)=>api.downloadUrls({urls,fetch:request,fetchImage,signal,prefix:`assets/ui-${safe(m.id)}-${more}`});
         // leftOut: some of this answer's pictures are not in the file (the page's head says so, html-export).
         // A card's gallery folds its fourth and later, unless one also stands in the answer's text. When the answer was read
         // for another format they were downloaded, and go here (1.3.93: they stayed in the file, whose head said they had not).
@@ -1232,7 +1444,9 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
       let name=a.name.replace(/[^\p{L}\p{N}_.\-]/gu,'_')||'attachment',n=1,path=`files/${name}`;
       while(taken.has(path))path=`files/${name.replace(/(\.[^.]*)?$/,x=>`-${++n}${x}`)}`;
       if(!f.localPath){f.localPath=path;taken.add(path);assets.push({path,blob:f.blob,messageId:m.id,kind:'attachment'});}
-      m.md=m.md.split(link).join(`](${f.localPath})`);}
+      m.md=m.md.split(link).join(`](${f.localPath})`);
+      // A PDF can be read in the note: folded under its link.
+      if(obsidian&&/\.pdf$/i.test(f.localPath))m.md=m.md.split('\n').map(line=>line.includes(`](${f.localPath})`)&&!line.startsWith('>')?`${line}\n\n> [!note]- ${a.name.replace(/[\\[\]]/g,'\\$&')}\n> ![](${f.localPath}#height=600)`:line).join('\n');}
     // A scrollable DataFrame: the whole CSV is saved, its first rows shown as a table.
     for(const m of messages)for(const table of m.tables||[]){const f=attachedById.get(table.fileId),label=t('md.dataTable',table.title),token=`[${label}](datatable:${table.fileId})`;
       if(!f?.blob){warnings.push(`${m.id}: ${t('warn.tableFailed',table.title,f?.error||t('err.unknown'))}`);m.md=m.md.split(token).join(t('md.tableNotDownloaded',label));continue;}
@@ -1249,35 +1463,47 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
       const name=(item.name||f.path.split('/').pop()||'file').replace(/[\\`*_[\]<&#$]/g,'\\$&');
       cardLinks.set(m,[...(cardLinks.get(m)||[]),`- [${name}](${f.localPath})`]);}
     for(const [m,links] of cardLinks)m.md+=`\n\n**${t('md.codeFiles')}**\n\n${links.join('\n')}`;
-    const byId=new Map(files.map(f=>[f.fileId,f]));runMark('download');if(html){await shrinkMade(files,messages);await packPng(files);await fitPictures(messages);}runMark('shrink');
+    const byId=new Map(files.map(f=>[f.fileId,f]));runMark('download');if(html){await shrinkMade(files,messages);await packPng(files);await fitPictures(messages);}
+    // Markdown and Obsidian (1.3.111): unless 保留原图, a picture ChatGPT made is kept as a JPEG of 1600 px at most and a large
+    // PNG of the chat as a WebP, as the HTML does them (a made picture is 1.5 to 1.9 MB as PNG).
+    else if(caption&&!cfg().galleryOriginals){await shrinkMade(files,messages,true);await packPng(files);}
+    runMark('shrink');
     for(const f of files)if(f.blob)assets.push({path:f.path,blob:f.blob,fileId:f.fileId,shrunk:f.shrunk,packed:f.packed,messageId:messages.find(m=>(m.images||[]).some(i=>i.fileId===f.fileId))?.id,kind:'original-image'});
-    for(const m of messages)m.md=m.md.replace(/!\[([^\]]*)\]\(asset:([\w-]+)\)/g,(_,alt,id)=>{const f=byId.get(id);if(f?.blob)return `![${alt}](${f.path})`;warnings.push(`${m.id}: ${t('warn.imageFailed',id,f?.error||t('err.unknown'))}`);return t('md.imageFailed',id);});
+    const widths=obsidian?await assetWidths(messages,byId):null;
+    for(const m of messages)m.md=m.md.replace(/!\[([^\]]*)\]\(asset:([\w-]+)\)/g,(_,alt,id)=>{const f=byId.get(id),w=widths?.get(id);if(f?.blob)return `![${w?sized(alt,w):alt}](${f.path})`;warnings.push(`${m.id}: ${t('warn.imageFailed',id,f?.error||t('err.unknown'))}`);return t('md.imageFailed',id);});
+    if(obsidian)for(const m of messages)if(m.role==='user')m.md=sideBySide(m.md);else if(m.images?.some(i=>i.made))m.md=madeRows(m.md,new Set(m.images.filter(i=>i.made).map(i=>byId.get(i.fileId)?.path).filter(Boolean)));
+    if(caption)await mermaidPictures(messages,assets,layout);
     // A plain reply can hold a ChatGPT animation too (a chat opened from its shared link starts with one).
     freezeOn=html&&!!globalThis.ChatExportWidgetFreeze?.take;
     for(const m of messages){m.charts=freezeOn&&m.segments&&dilRender?.chartNodes?dilRender.chartNodes(m.segments).length:0;m.inner=freezeOn&&m.segments&&dilRender?.innerWidgets?innerParts(m.segments):null;if(!m.inner?.items.length)m.inner=null;}
     const learningShots=await shootLearning(messages);searched();freezeOn=false;runMark('frame');
-    for(const m of messages)if(!m.dil)await captureLearning(m,assets,warnings,learningShots);
+    for(const m of messages)if(!m.dil){await captureMaps(m,assets,warnings,html,obsidian);await captureLearning(m,assets,warnings,learningShots,caption,obsidian,html);}
     for(const {m,images} of uiData){
       const path=`ui/msg-${safe(m.id)}.json`,localAssets={};
       for(const image of images){if(image.blob){localAssets[image.url]=image.path;assets.push({path:image.path,blob:image.blob,messageId:m.id,kind:'ui-image'});m.md=m.md.split(`](${image.url})`).join(`](${image.path})`);}else warnings.push(`${m.id}: ${t('warn.uiImageFailed',image.error)}`);}
-      if(!html)await stripGalleries(m,images,assets);else await runSum('galleries',sizeGalleries(m,assets,localAssets));await runSum('maps',captureMaps(m,assets,warnings,html));await runSum('widgets',captureLearning(m,assets,warnings,learningShots));
+      if(caption){let drawn;if(obsidian&&asHtml&&galleryMode(layout)!=='sheet')await mosaicGalleries(m,images);else drawn=await sheetGalleries(m,images,assets,layout);
+        if(obsidian)await rowGalleries(m,images);await trimPictures(m,assets,localAssets,drawn);}
+      else if(!html)await stripGalleries(m,images,assets);else await runSum('galleries',sizeGalleries(m,assets,localAssets));
+      await runSum('maps',captureMaps(m,assets,warnings,html,obsidian));await runSum('widgets',captureLearning(m,assets,warnings,learningShots,caption,obsidian,html));
       const blocks=blocksOf(m).map(b=>({...b,path:`ui/appblock-${safe(m.id)}-${safe(b.id)}.html`})),linked=new Set();
       for(const b of blocks)assets.push({path:b.path,blob:new Blob([dilRender.standaloneHtml(b)],{type:'text/html'}),messageId:m.id,kind:'appblock'});
       // The preview image goes above the link; inside a folded card note each new line keeps the quote prefix.
       m.md=m.md.replace(/^([> ]*)(.*?)\u0000APPBLOCK:([^\u0000]*)\u0000/gm,(_,quote,before,id)=>{const b=blocks.find(x=>x.invocationId===id);if(!b)return `${quote}${before}${t('md.appMissing',id)}`;linked.add(b.path);
         const shot=m.appPreviews?.[id],lines=[];
-        if(shot?.png){const png=b.path.replace(/^ui\//,'assets/').replace(/\.html$/,'.png');assets.push({path:png,blob:new Blob([shot.png],{type:'image/png'}),messageId:m.id,width:shot.width,height:shot.height,kind:'appblock-preview'});lines.push(`![${t('md.appPreview',b.title)}](${png})`,'');}
+        if(shot?.png){const png=b.path.replace(/^ui\//,'assets/').replace(/\.html$/,'.png');assets.push({path:png,blob:new Blob([shot.png],{type:'image/png'}),messageId:m.id,width:shot.width,height:shot.height,kind:'appblock-preview'});lines.push(`![${obsidian?sized(t('md.appPreview',b.title),shot.width):t('md.appPreview',b.title)}](${png})`,'');}
         else if(shot?.error)warnings.push(`${m.id}: ${t('warn.appPreviewFailed',b.title,shot.error)}`);
-        lines.push(`> [!chatgpt-appblock] ${t('md.appLink',b.title,`[${b.path}](${b.path})`)}`);
+        const link=t('md.appLink',b.title,`[${b.path}](${b.path})`);
+        // GitHub draws no box inside a quote.
+        if(layout==='fold')lines.push(`> [!chatgpt-appblock] ${link}`);else if(layout==='box'&&!quote.includes('>'))lines.push('> [!NOTE]',`> ${link}`);else lines.push(link);
         return `${quote}${before}${lines.join(`\n${quote}`)}`;});
       // AppBlocks hidden in the default state (e.g. behind a checkbox) are still listed.
-      const hidden=blocks.filter(b=>!linked.has(b.path)).map(b=>`\n> - ${t('md.hiddenApp',b.title,`[${b.path}](${b.path})`)}`).join('');
+      const hidden=blocks.filter(b=>!linked.has(b.path)).map(b=>`- ${t('md.hiddenApp',b.title,`[${b.path}](${b.path})`)}`).join('\n');
       const record={messageId:m.id,format:'model_dil_v2',source:m.dilSource,staticMarkdown:m.staticMd??null,variants:m.variants||[],renderError:m.renderError??null,rescuedMarkdown:m.rescuedMd??null,unknownComponents:m.unknownComponents||[],appBlocks:blocks.map(({id,invocationId,title,path})=>({id,invocationId,title,path})),localAssets,dil:m.dil,contentReferences:m.contentReferences};
       // The raw interface data is for developers (高级 → 附带界面数据).
       if(cfg().uiFolder)assets.push({path,blob:new Blob([JSON.stringify(record,null,2)],{type:'application/json'}),messageId:m.id,kind:'ui-data'});
       // Replies that compiled to plain prose need no pointer in the note; their JSON is still saved.
       // The raw data stays in ui/ (listed in manifest.json) without a pointer in every reply.
-      if(hidden)m.md+=`\n\n> [!chatgpt-appblock]- ${t('md.hiddenApps')}${hidden}\n`;
+      if(hidden)m.md+=layout==='fold'?`\n\n> [!chatgpt-appblock]- ${t('md.hiddenApps')}\n${quoted(hidden)}\n`:`\n\n${aside(t('md.hiddenApps'),hidden,layout)}\n`;
     }
   }
   // A title can end in a newline or spaces ("化工工艺教学 \n"); Windows also drops trailing dots.
@@ -1330,6 +1556,28 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
       out.push(typeof svg==='string'?svg:null);}}
     finally{box.remove();}
     return out;};
+  // Mermaid in Markdown and Obsidian (1.3.111, as the user chose 2026-12-14): the diagram as a picture, drawn here as the
+  // HTML export draws one ChatGPT has not drawn (drawDiagrams), and its code under it in a note, in a block not marked
+  // mermaid (GitHub and Obsidian would draw that one again). One that cannot be drawn stays the code it was. Only where
+  // the export has files (ZIP, Obsidian): a single .md keeps the code.
+  const MERMAID=/^(`{3,}|~{3,})[ \t]*mermaid[ \t]*\n([\s\S]*?)\n\1[ \t]*$/gim;
+  async function mermaidPictures(messages,assets,layout){
+    for(const m of messages){if(m.role==='user'||!/mermaid/i.test(m.md||''))continue;const found=[...m.md.matchAll(MERMAID)];if(!found.length)continue;
+      let svgs=[];try{svgs=await drawDiagrams(found.map(f=>f[2]));}catch{continue;}let n=0,k=0;
+      m.md=m.md.replace(MERMAID,(all,mark,code)=>{const file=svgFile(svgs[k++]);if(!file)return all;
+        const path=`assets/mermaid-${safeName(m.id)}-${++n}.svg`,label=t('md.mermaid');
+        assets.push({path,blob:new Blob([file.text],{type:'image/svg+xml'}),messageId:m.id,kind:'mermaid-image'});
+        const tick='`'.repeat(Math.max(3,...[...code.matchAll(/`+/g)].map(x=>x[0].length+1)));
+        return `![${layout==='fold'?sized(label,file.width):label}](${path})\n\n${aside(t('md.mermaidCode'),`${tick}\n${code}\n${tick}`,layout)}`;});}}
+  // A drawing as a file of its own: as wide and high as it is drawn (Mermaid writes width="100%"), on white so it can be
+  // read on a dark page too, and written as XML (Mermaid gives the page's HTML, which a picture file cannot be).
+  function svgFile(svg){if(typeof svg!=='string')return null;
+    try{const holder=document.createElement('div');holder.innerHTML=svg;const el=holder.querySelector('svg');if(!el)return null;
+      const box=(el.getAttribute('viewBox')||'').trim().split(/[\s,]+/).map(Number);if(box.length!==4||!(box[2]>0&&box[3]>0))return null;
+      const [x,y,w,h]=box;el.setAttribute('width',String(Math.ceil(w)));el.setAttribute('height',String(Math.ceil(h)));el.style.removeProperty('max-width');if(!el.getAttribute('style'))el.removeAttribute('style');
+      if(!el.getAttribute('xmlns'))el.setAttribute('xmlns','http://www.w3.org/2000/svg');
+      const back=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,v] of Object.entries({x,y,width:w,height:h,fill:'#fff'}))back.setAttribute(k,String(v));el.prepend(back);
+      return {text:new XMLSerializer().serializeToString(el),width:Math.min(COLUMN,Math.ceil(w))};}catch{return null;}}
   // Temml is loaded into this tab by the background worker the first time an export has formulas.
   const loadMath=async()=>{if(globalThis.temml)return;const r=await chrome.runtime.sendMessage({type:'archive:math'});if(r?.error)throw Error(r.error);};
   async function htmlBlob(result){const form=cfg().htmlForm,exporter=globalThis.ChatExportHtml;
@@ -1351,7 +1599,8 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     else if(mode!=='preview'){let blob;if(mode==='html')blob=await htmlBlob(result);else if(toZip){
       // Obsidian's ZIP holds the note's folder as the notes folder would get it: <name>/<name>.md and its files.
       const zip=new JSZip(),dir=mode==='obsidian'?`${Settings.fileBase(cfg(),{title:state.title})}/`:'';zip.file(dir?`${dir}${dir.slice(0,-1)}.md`:'conversation.md',result.md);for(const asset of result.assets)zip.file(dir+asset.path,asset.blob);
-      const manifest={version,loadedVersion:(()=>{try{return chrome.runtime.getManifest?.().version??null;}catch{return null;}})(),source:state.url,exportProfile:{kind:mode,htmlCards:htmlCards(),proseHtml:escapeProseHtml()?'escape':'keep',yaml:mode==='obsidian'?cfg().obsYaml:cfg().yaml,uiFolder:cfg().uiFolder},visibility:{hiddenDuringExport,atEnd:document.visibilityState},messages:result.messages,warnings:result.warnings,cards:result.cards,timings:{...state.timings,exportPrepareMs:performance.now()-started},assets:result.assets.map(({path,messageId,width,height,tiles,kind})=>({path,messageId,width,height,tiles,kind})),exportedAt:new Date().toISOString()};
+      // run: how long each step took (as the HTML's head has it), for whoever looks into a slow export (1.3.111).
+      const manifest={run:readRun()+Object.entries(runTimes).map(([k,v])=>`${k} ${v}`).join(' ')+(shotRun?` | ${shotRun}`:''),version,loadedVersion:(()=>{try{return chrome.runtime.getManifest?.().version??null;}catch{return null;}})(),source:state.url,exportProfile:{kind:mode,profile:cfg().profile,format:Settings.dialect(cfg(),mode),layout:Settings.layout(cfg(),mode),cardsHtml:Settings.cardsHtml(cfg(),mode),proseHtml:Settings.escapesHtml(cfg(),mode)?'escape':'keep',gallery:cfg().gallery,galleryOriginals:cfg().galleryOriginals,cardText:cfg().cardText,yaml:mode==='obsidian'?cfg().obsYaml:cfg().yaml,uiFolder:cfg().uiFolder},visibility:{hiddenDuringExport,atEnd:document.visibilityState},messages:result.messages,warnings:result.warnings,cards:result.cards,timings:{...state.timings,exportPrepareMs:performance.now()-started},assets:result.assets.map(({path,messageId,width,height,tiles,kind})=>({path,messageId,width,height,tiles,kind})),exportedAt:new Date().toISOString()};
       // The export record is for developers, like ui/: only with 高级 → 附带调试数据 (what went wrong is also at the end of the Markdown).
       if(cfg().uiFolder)zip.file(`${dir}manifest.json`,JSON.stringify(manifest,null,2));blob=await zip.generateAsync({type:'blob'});
     }else blob=new Blob([result.md],{type:'text/markdown;charset=utf-8'});
@@ -1513,8 +1762,7 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
   let lastError='',lastWarn='';function fail(message){lastError=message===t('status.stopped')?'':message;$('status').textContent=message;}
   new MutationObserver(()=>{const text=$('status').textContent;$('stx').className='stx'+(text&&text===lastError?' err':text&&(text===lastWarn||text.includes('⚠'))?' warn':'');if(host.hidden&&resident&&text&&text!==quietStatus)toast(text,busyFlag);}).observe($('status'),{childList:true,characterData:true,subtree:true});
 
-  // The two split buttons beside ChatGPT's input box. Fixed to the window (not inside ChatGPT's
-  // input box, which changes with its redesigns): to the right of the input box, or the corner.
+  // The two split buttons 选择 and 导出 on the ChatGPT page, where 按钮位置 says (placeDock).
   const dockHost=document.createElement('div');dockHost.dataset.archiveOwned='fast-text-dock';dockHost.hidden=true;document.documentElement.append(dockHost);
   const dui=dockHost.attachShadow({mode:'open'}),D=id=>dui.getElementById(id);
   const kindMenu=[['md','file','dock.md.sub'],['zip','archive','dock.zip.sub'],['html','code',''],['pdf','printer','dock.pdf.sub'],['obsidian','obsidian','dock.obsidian.sub']];
@@ -1524,13 +1772,18 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
 <div class="menu" id="mSelect" role="menu" hidden><div class="mlab">${esc(t('dock.quick'))}</div>${['all','mine','answers','none'].map(v=>`<button class="mi" role="menuitem" data-preset="${v}">${esc(t(`dock.preset.${v}`))}</button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="list">${icon('list')}${esc(t('dock.pickInSidebar'))}</button></div></div>
 <div class="spl pri"><button class="main" id="dExport" title="${esc(t('dock.exportTip'))}"></button><button class="oopen" id="dOpen" hidden title="${esc(t('side.obsOpenTip'))}" aria-label="${esc(t('dock.obsOpenLabel'))}">${icon('ext')}</button><button class="arr" data-menu="mExport" title="${esc(t('dock.kinds'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
 <div class="menu" id="mExport" role="menu" hidden><div class="mlab">${esc(t('dock.kindsHint'))}</div>${kindMenu.map(([v,ic,sub])=>`<button class="mi" role="menuitemradio" data-kind="${v}">${icon(ic)}${esc(t(`kind.${v}.menu`))}<small data-sub="${v}">${sub?esc(t(sub)):''}</small><span class="ok">${icon('check')}</span></button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="settings">${icon('gear')}${esc(t('dock.settings'))}</button><div class="mfoot">Chat &amp; Intelligent UI Exporter for ChatGPT v${version}</div></div></div>
-</div><div class="toast" id="toast" role="status"></div></div>`;
-  const closeMenus=()=>{for(const m of dui.querySelectorAll('.menu'))m.hidden=true;for(const b of dui.querySelectorAll('[data-menu]'))b.setAttribute('aria-expanded','false');};
+</div><div class="toast" id="toast" role="status"></div>
+<div class="moved" id="moved" role="status" hidden><b>${esc(t('dock.moved.title'))}</b><p>${esc(t('dock.moved.body'))}</p><button id="movedOk">${esc(t('dock.moved.ok'))}</button></div></div>`;
+  const closeMenus=()=>{for(const m of dui.querySelectorAll('.menu'))m.hidden=true;for(const b of dui.querySelectorAll('[data-menu]'))b.setAttribute('aria-expanded','false');moved.place();};
+  // A menu lines up with its button; near the window's edge (the buttons at the input box with ChatGPT's own
+  // sidebar folded, seen 2026-12-22) it is moved until all of it is in the window.
+  function keepInside(m){m.style.translate='';const r=m.getBoundingClientRect(),x=Math.max(8-r.left,Math.min(0,innerWidth-8-r.right));if(x)m.style.translate=`${Math.round(x)}px`;}
   dui.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-    if(t.dataset.menu){const m=D(t.dataset.menu),open=m.hidden;closeMenus();m.hidden=!open;t.setAttribute('aria-expanded',String(open));if(open)m.querySelector('button')?.focus();return;}
+    if(t.dataset.menu){const m=D(t.dataset.menu),open=m.hidden;closeMenus();m.hidden=!open;t.setAttribute('aria-expanded',String(open));if(open)keepInside(m);moved.place();if(open)m.querySelector('button')?.focus();return;}
     closeMenus();
-    if(t.id==='dSelect')return host.hidden?openSidebar():closeSidebar();
-    if(t.id==='dExport')return quickExport();
+    if(t.id==='movedOk')return moved.done();
+    if(t.id==='dSelect'){moved.done();return host.hidden?openSidebar():closeSidebar();}
+    if(t.id==='dExport'){moved.done();return quickExport();}
     if(t.id==='dOpen')return openSaved();
     if(t.dataset.kind)return settings.set({exportKind:t.dataset.kind});
     if(t.dataset.preset)return preset(t.dataset.preset);
@@ -1546,22 +1799,130 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
     const input=onScreen('[data-composer-markdown][contenteditable="true"],div[contenteditable="true"][role="textbox"],#prompt-textarea')[0];
     const form=onScreen('form[data-chatgpt-composer]')[0]||input?.closest('form')||onScreen('form[data-type="unified-composer"]')[0];
     return form?.querySelector('[data-composer-body]')||form||input;}
-  function placeDock(){const v=cfg(),dock=D('dock');dockHost.hidden=!resident||!v.dockShow;dock.classList.toggle('busy',busyFlag);if(dockHost.hidden)return;
-    const W=innerWidth,H=innerHeight,side=host.hidden?0:Math.min(372,W),s=dock.style;let box=composer()?.getBoundingClientRect();if(box&&!box.width)box=null;
-    s.left=s.right='';dock.classList.remove('narrow','compact');
-    // Where they would cover the input box (its send and voice buttons): smaller, without the format, just above it.
-    const above=right=>{dock.classList.add('compact');s.right=`${right}px`;s.bottom=`${Math.max(8,H-box.top+10)}px`;};
-    if(box&&v.dockPos==='input'){const room=W-side-box.right,bottom=`${Math.max(8,H-box.bottom)}px`,wide=dock.scrollWidth+24;
-      // As icons the buttons fit in less room (about 80px in a 1285px-wide window).
-      dock.classList.add('narrow');const narrow=dock.scrollWidth+16;dock.classList.remove('narrow');
-      if(room>=wide){s.left=`${box.right+12}px`;s.bottom=bottom;}
-      else if(room>=narrow){dock.classList.add('narrow');s.left=`${box.right+8}px`;s.bottom=bottom;}
-      // No room beside it: above the input box's right end.
-      else above(Math.max(side+12,W-box.right));}
-    else{s.right=`${side+16}px`;s.bottom='24px';
-      if(box){const r=dock.getBoundingClientRect();if(r.left<box.right&&r.right>box.left&&r.top<box.bottom&&r.bottom>box.top)above(side+16);}}
-    positionToast();notice.place();}
-  function positionToast(){const r=D('dock').getBoundingClientRect(),t=D('toast');t.style.right=`${Math.max(8,innerWidth-r.right)}px`;t.style.bottom=`${Math.max(8,innerHeight-r.top+8)}px`;}
+  // Where the buttons stand (按钮位置, 2026-12-18, when Chat and Work were merged and Work chats got a
+  // panel on the right): in ChatGPT's title bar right after the chat's title (title) or
+  // before its Share button (share), or right of the input box, in the window's bottom right corner (corner,
+  // 1.5.18, the default since 1.5.23; above the input box with no room there, 1.5.22). In the title bar ChatGPT's own row gets
+  // an empty slot of their size, and the buttons, fixed to the window, are kept over it: the title bar
+  // clips what is inside it (contain, overflow), and the buttons' menus, messages and
+  // cards must not be clipped. So they move with ChatGPT's row: the Work panel open, shut or absent, the
+  // window wide or narrow. The places are found by the marks ChatGPT gives them, not their words, which
+  // follow its language. With no room in the place picked they go to the one in NEXT. While a chat opens its title bar or input box is not there yet: nothing is shown
+  // until it is (until 1.5.17 two larger buttons stood in the corner for some 3 seconds). Still not there 6 seconds
+  // after the chat's messages (ChatGPT redesigned): the next place is tried.
+  const slot=document.createElement('div');slot.dataset.archiveOwned='fast-text-dock-slot';slot.setAttribute('aria-hidden','true');slot.style.cssText='flex:none!important;align-self:center;pointer-events:none;max-width:none!important;min-width:0!important;margin:0!important;padding:0!important';
+  // The element to stand beside: the outermost of the wrappers as wide as it, which are not all rows; and
+  // out of a box ChatGPT keeps to a width (a project's chat: its project and title in 320px, seen
+  // 2026-12-22), where the buttons would leave the title no room in any window.
+  const outer=el=>{let w=el;while(w.parentElement&&!w.parentElement.matches('header')&&w.parentElement.getBoundingClientRect().width<=w.getBoundingClientRect().width+2)w=w.parentElement;
+    for(let p=w.parentElement;p&&!p.matches('header');p=p.parentElement)if(/px$/.test(getComputedStyle(p).maxWidth))w=p;return w;};
+  // While the chat is renamed ChatGPT hides its title and shows a box in its place (2026-12-18): that box.
+  const chatTitle=()=>onScreen('header [data-chat-title-menu]')[0]||onScreen('header [data-inline-rename-input]')[0];
+  function dockSpot(pos){
+    const title=chatTitle();if(!title)return null;
+    const share=pos==='share'&&onScreen('header [data-chat-share-button]')[0];
+    return share?{el:outer(share),after:false}:{el:outer(title),after:true};}
+  // (The 800ms watch calls placeDock; in the tests it may run on after the page's globals are gone.)
+  const chatPage=()=>/\/(?:c|share)\/[\w-]+/.test(globalThis.location?.pathname||'');
+  // Something of ChatGPT's in the slot's row that the buttons would cover (Share in a narrow window,
+  // where ChatGPT does not cut a short title), or the window's edge.
+  // Placed again as soon as the chat or the slot's row changes size (the Work panel opened or shut, ChatGPT's own
+  // sidebar folded away), not at the next 800ms watch: until then the buttons could cover something.
+  let rowsSeen=[];const rowSize=globalThis.ResizeObserver?new ResizeObserver(()=>placeDock()):null;
+  function watchRow(...rows){rows=rows.filter(Boolean);if(!rowSize||rows.length===rowsSeen.length&&rows.every((r,i)=>r===rowsSeen[i]))return;
+    rowSize.disconnect();rowsSeen=rows;for(const r of rows)rowSize.observe(r);}
+  function clash(){const r=slot.getBoundingClientRect(),row=slot.closest('header');if(!row)return false;if(r.right>innerWidth-4)return true;
+    for(const e of row.querySelectorAll('button,a')){const b=e.getBoundingClientRect();
+      if(b.width&&b.bottom>r.top&&b.top<r.bottom&&b.left<r.right-2&&b.right>r.left+2)return true;}
+    return false;}
+  // The element the chat scrolls in, also when the chat is too short to scroll.
+  const chatPane=()=>{let n=onScreen('[data-virtualized-turn],[data-turn-key]')[0];for(;n&&n!==document.body;n=n.parentElement)if(/(auto|scroll)/.test(getComputedStyle(n).overflowY))return n;return null;};
+  // ChatGPT shows something over the whole chat (a picture opened large, its settings): the buttons, which
+  // stand above everything, would lie on it. Asked of the page at the chat's title: is what is seen there
+  // in a layer about as large as the window that does not hold the title.
+  function overlaid(){const el=chatTitle(),r=el?.getBoundingClientRect();if(!r?.width||!document.elementsFromPoint)return false;
+    let n=document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).find(e=>e!==dockHost&&e!==host);if(n&&el.contains(n))return false;
+    for(;n&&!n.contains(el);n=n.parentElement){const b=n.getBoundingClientRect();if(b.width>=innerWidth*.9&&b.height>=innerHeight*.8)return true;}
+    return false;}
+  // Each way to stand somewhere: true when placed, false with no room there, null when the place is not on the page.
+  // In the title bar: as icons once ChatGPT has to cut the chat's title or they would cover something.
+  function inRow(pos){const spot=dockSpot(pos);if(!spot)return null;const dock=D('dock');
+    dock.classList.add('inline','down');dock.classList.toggle('left',pos==='title');
+    if(spot.after?spot.el.nextElementSibling!==slot:spot.el.previousElementSibling!==slot)spot.el[spot.after?'after':'before'](slot);
+    // Its size !important: ChatGPT's rows give their children max-width:max-content, nothing for an empty slot (seen 2026-12-18).
+    const fit=()=>{slot.style.setProperty('width',`${dock.offsetWidth}px`,'important');slot.style.setProperty('height',`${dock.offsetHeight}px`,'important');};
+    fit();
+    const title=chatTitle();
+    if(title&&[title,...title.querySelectorAll('*')].some(e=>e.scrollWidth>e.clientWidth+1)||clash()){dock.classList.add('icons');fit();}
+    return !clash();}
+  // Two round icons in the free space right of the input box: left of the chat's scroll bar, of the panel
+  // Work chats open on the right and of the open sidebar. With no room there: side by side above the input
+  // box's right end (above, 1.5.22; the user's choice over going into the box). Measured on the real page
+  // 2026-12-22: as large as ChatGPT's voice button (36px, 8px in from the box's edge) and right over it, on one line with
+  // ChatGPT's own ↓ (its middle 40px above the box); a chat scrolled to its end stops 58px above the box, so
+  // they cover nothing there. A shared chat has no input box.
+  const CORNER=44,ABOVE={size:36,inset:8,gap:22};
+  let aboveBox=null;
+  function inCorner(pane){const c=composer()?.getBoundingClientRect(),b=pane?.getBoundingClientRect(),panel=onScreen('[data-summary-panel-variant]')[0]?.getBoundingClientRect();
+    if(!chatPage()||!c?.width&&!/\/share\//.test(location.pathname))return null;
+    let right=innerWidth-sideWidth();if(b?.width)right=Math.min(right,b.left+pane.clientLeft+pane.clientWidth);
+    if(panel&&panel.width>20&&panel.left<innerWidth)right=Math.min(right,panel.left);
+    const s=D('dock').style;D('dock').classList.add('round');
+    if(c?.width&&right-c.right<CORNER+20){const el=composer();aboveBox=el.closest('form')||el;D('dock').classList.add('above');return true;}
+    s.left=s.top='';s.right=`${Math.round(innerWidth-right+10)}px`;s.bottom='24px';return true;}
+  const NEXT={title:'corner',share:'corner',corner:'title'};
+  // Nor before the settings are read: the buttons would show in the default place first, then jump.
+  let missing=0,missingIn='',settingsRead=false;{const go=()=>{settingsRead=true;if(host.isConnected)placeDock();};settings.ready.then(go,go);}
+  function placeDock(){const v=cfg(),dock=D('dock'),s=dock.style,pos=v.dockPos,on=settingsRead&&resident&&v.dockShow,pane=on?chatPane():null;
+    dock.classList.toggle('busy',busyFlag);
+    const go=p=>{dock.classList.remove('inline','down','left','icons','round','above');aboveBox=null;return p==='corner'?inCorner(pane):inRow(p);};
+    let at=null;
+    // Shown to be measured: hidden, the buttons have no size.
+    if(on){dockHost.hidden=false;const first=go(pos);
+      // Counted in each chat anew, from its messages on: not on the home page, nor while a slow chat loads.
+      if(first!==null||missingIn!==route()||!chatPage()||!onScreen('[data-virtualized-turn],[data-turn-key],[data-message-id]').length){missing=0;missingIn=route();}else missing||=Date.now();
+      if(first)at=pos;else if(chatPage()&&(first===false||missing&&Date.now()-missing>6000)&&go(NEXT[pos]))at=NEXT[pos];}
+    dockHost.hidden=!at;
+    if(!at||at==='corner')slot.remove();
+    if(!at){moved.place();return;}
+    watchRow(pane,aboveBox||slot.closest('header'));dock.classList.toggle('away',overlaid());
+    if(at!=='corner'||aboveBox){s.right=s.bottom='';overSlot();followSlot();}
+    positionToast();notice.place();moved.place();}
+  window.addEventListener('resize',()=>{if(host.isConnected)placeDock();});
+  // Over the slot or above the input box, as long as they stand (every frame: ChatGPT moves them without
+  // telling, the input box grows as one writes); what goes with the buttons follows when it moves.
+  // While the sidebar is open it covers the window's right side: the buttons (beside Share) move left of it.
+  const sideWidth=()=>host.hidden?0:Math.min(372,innerWidth);
+  function overSlot(){const d=D('dock'),s=d.style;let r=(aboveBox||slot).getBoundingClientRect();
+    if(aboveBox){if(!r.width)return false;r={left:r.right-ABOVE.inset-d.offsetWidth,top:r.top-ABOVE.gap-ABOVE.size};}
+    const left=`${Math.round(Math.max(8,Math.min(r.left,innerWidth-sideWidth()-d.offsetWidth-8)))}px`,top=`${Math.round(r.top)}px`;
+    if(s.left===left&&s.top===top)return false;s.left=left;s.top=top;return true;}
+  let following=0;
+  function followSlot(){if(following)return;
+    const step=()=>{if(!(aboveBox||slot).isConnected||dockHost.hidden||!dockHost.isConnected){following=0;return;}if(overSlot()){positionToast();notice.place();moved.place();}following=requestAnimationFrame(step);};
+    following=requestAnimationFrame(step);}
+  // The exporter's message (「已导出 …」): under the buttons in the title bar, above them in the corner.
+  function positionToast(){const d=D('dock'),r=d.getBoundingClientRect(),t=D('toast').style;t.left=t.right=t.top=t.bottom='';
+    if(d.classList.contains('down')){t.top=`${r.bottom+8}px`;if(d.classList.contains('left'))t.left=`${Math.max(8,r.left)}px`;else t.right=`${Math.max(8,innerWidth-r.right)}px`;}
+    else{t.right=`${Math.max(8,innerWidth-r.right)}px`;t.bottom=`${Math.max(8,innerHeight-r.top+8)}px`;}}
+  // The first time the buttons show, and again each time another 按钮位置 is picked (1.5.23): a ring around them and
+  // a card saying they are here, under them in the title bar, above them in the corner. 知道了, 选择 or 导出 put it away;
+  // the position it was put away for is kept, and the other tabs follow. (Until 1.5.22 true was kept, for the title bar only.)
+  // In the corner the exporter's messages and questions show in the same place: the card waits for them.
+  const movedKey='dockMovedSeen';
+  const moved=(()=>{let seen=null,ringing=false;
+    // seen: the position the card was put away for; null until it is read.
+    try{Promise.resolve(chrome.storage?.local?.get(movedKey)).then(r=>{if(r)seen=String(r[movedKey]??'');place();},()=>{});
+      chrome.storage?.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes[movedKey]&&host.isConnected){seen=String(changes[movedKey].newValue??'');place();}});}catch{}
+    const known=()=>seen===null||seen===cfg().dockPos;
+    const taken=()=>busyFlag||D('toast').classList.contains('show')||[...document.querySelectorAll('[data-archive-owned="fast-text-ask"],[data-archive-owned="fast-text-skip"]')].some(h=>h.shadowRoot?.querySelector('.nt.on'));
+    function done(){if(known())return;seen=cfg().dockPos;place();try{chrome.storage.local.set({[movedKey]:seen});}catch{}}
+    function place(){const b=D('moved'),d=D('dock');if(!b)return;const down=d.classList.contains('down');
+      if(known()||dockHost.hidden||d.classList.contains('away')||dui.querySelector('.menu:not([hidden])')||!down&&taken()){b.hidden=true;d.classList.remove('ring');ringing=false;return;}
+      if(!ringing){ringing=true;d.classList.add('ring');}
+      b.hidden=false;const r=d.getBoundingClientRect(),w=b.offsetWidth,left=Math.max(8,Math.min(down?r.left+r.width/2-w/2:r.right-w,innerWidth-sideWidth()-w-8));
+      b.style.left=`${left}px`;b.style.top=`${down?r.bottom+12:Math.max(8,r.top-12-b.offsetHeight)}px`;}
+    return {place,done};})();
   // What stands on the page is light or dark as ChatGPT is, in the 主题色 picked; its accent is read
   // from the page itself (resident.js keeps it for the extension's own pages).
   function look(){const h=document.documentElement,dark=h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;
@@ -1570,13 +1931,18 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
   let dressed='';
   function theme(){const now=look(),key=JSON.stringify(now);if(key===dressed)return;dressed=key;UI.dress($('sb'),now);UI.dress(D('droot'),now);notice.place();}
   const extOf=kind=>({md:'md',zip:'zip',html:cfg().htmlForm==='single'?'html':'html.zip',pdf:'pdf',obsidian:'md'})[kind];
+  const dockLabel={md:'MD',zip:'MD',html:'HTML',pdf:'PDF',obsidian:'Obsidian'};
   function syncSettings(){const v=cfg(),k=v.exportKind;$('kind').value=k;
     // Obsidian: 「导出」 becomes the pill 保存到 Obsidian | 打开 (here, in the sidebar and the toolbar panel).
     // Beside the input box and in the sidebar it reads ◆ 保存 | 打开 (the full words in the tooltip), so it
     // keeps its text where 导出 · MD 压缩包 does.
     const obs=k==='obsidian';
-    D('dExport').innerHTML=obs?`${icon('obsidian')}<span>${esc(t('side.save'))}</span>`:`${icon(UI.kindIcon[k])}<span>${esc(t('side.export'))}</span><small>${esc(Settings.kinds[k].short)}</small>`;
-    const into=obs&&v.obsSave!=='download';D('dOpen').hidden=$('obsOpen').hidden=!into;$('exportPill').classList.toggle('two',into);fitPill();$('export').textContent=obs?t('side.save'):t('side.export');$('export').title=D('dExport').title=obs?Settings.kinds.obsidian.verb:'';obsidianState();
+    D('dExport').innerHTML=`<span class="lab">${Object.entries(dockLabel).map(([x,s])=>`<i class="${x===k?'on':''}"${x===k?'':' aria-hidden="true"'}>${icon(UI.kindIcon[x])}<span>${s}</span></i>`).join('')}</span>`;
+    const into=obs&&v.obsSave!=='download';$('obsOpen').hidden=!into;$('exportPill').classList.toggle('two',into);fitPill();$('export').textContent=obs?t('side.save'):t('side.export');$('export').title=obs?Settings.kinds.obsidian.verb:'';
+    // 1.5.10: the button says only the format: MD / HTML / PDF / Obsidian. MD text and MD package differ by icon (file / zipped
+    // folder); the full name and the action are in the tooltip. 1.5.12: all five are stacked, only the chosen one shown, so the
+    // button is as wide as the widest whatever the format.
+    D('dExport').title=obs?Settings.kinds.obsidian.verb:`${t('dock.exportTip')} · ${Settings.kinds[k].short}`;obsidianState();
     for(const b of dui.querySelectorAll('[data-kind]'))b.classList.toggle('on',b.dataset.kind===k);
     dui.querySelector('[data-sub="html"]').textContent=v.htmlForm==='single'?t('dock.html.singleSub'):t('dock.html.zipSub');
     // Obsidian with 保存到 直接下载: a ZIP is downloaded, not saved to the vault (1.4.2).
@@ -1601,7 +1967,7 @@ button:focus-visible{outline:2px solid var(--btn);outline-offset:2px}
   function relocalize(){if(relocalizing||busyFlag||!host.isConnected||I18n.setLocale(cfg().language)===shown)return;relocalizing=true;
     const open=!host.hidden,view=$('setView').hidden?'list':'settings';
     // The old settings are taken down first: their timer and listeners went on in the removed sidebar.
-    try{panelSettings.destroy();}catch{}host.remove();dockHost.remove();globalThis.__fastTextPanel=null;mount({language:cfg().language,open,view});}
+    try{panelSettings.destroy();}catch{}host.remove();dockHost.remove();slot.remove();watchRow(null);globalThis.__fastTextPanel=null;mount({language:cfg().language,open,view});}
   settings.onChange((v,changed)=>{if(changed.includes('language'))relocalize();});
 
   // Reads the chat if the sidebar has not, or if it changed since; waits for a read or export in progress.

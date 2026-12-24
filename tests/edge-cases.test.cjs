@@ -67,16 +67,16 @@ test('small fixes: one section per answer, no tracking tags, tidy badges and cod
   const md = text.markdown({title:'t', messages:[{id:'a', role:'assistant', md:'[x](https://a.com/p?utm_source=chatgpt.com&q=1) [y](https://b.com?utm_source=chatgpt.com)\n\n> ```\n> https://c.com?utm_source=chatgpt.com\n> ```'}]}, ['a'], 'u');
   assert.match(md, /\[x\]\(https:\/\/a\.com\/p\?q=1\) \[y\]\(https:\/\/b\.com\)\n\n> ```\n> https:\/\/c\.com\?utm_source=chatgpt\.com\n> ```/);
 });
-test('EDGE-01/03/04: text shown only in another card state is exported, folded', async () => {
-  const fold = md => md.slice(md.indexOf('> [!note]- 卡片在其他状态下的内容'));
-  const e01 = (await runExport(load('01'), {storage:{'chatExport.uiFolder':'true'}})), e01md = fold(e01.md);
+test('EDGE-01/03/04: text shown only in another card state is exported in a box', async () => {
+  const folded = {}, fold = md => md.slice(md.indexOf('> [!NOTE]\n> **卡片在其他状态下的内容'));
+  const e01 = (await runExport(load('01'), {storage:{'chatExport.uiFolder':'true', ...folded}})), e01md = fold(e01.md);
   assert.match(e01md, /> \*\*选择「控件」时\*\*\n>\n> \*\*控件标签内容\*\*/);
   assert.match(e01md, /> \*\*选择「数据」时\*\*\n>\n> \*\*数据标签内容\*\*/);
   assert.match(e01md, /> \*\*「expanded」切换为开时\*\*\n>\n> 这是展开后显示的虚构内容/);
   // A select echoing its other options is not content.
   assert.doesNotMatch(e01md, /下拉选择：Beta/);
-  assert.match(fold((await runExport(load('03'))).md), /> \*\*「openB」切换为开时\*\*\n>\n> \*\*隐藏内容HIDDEN-03\*\*/);
-  const e04 = fold((await runExport(load('04'))).md);
+  assert.match(fold((await runExport(load('03'), {storage:folded})).md), /> \*\*「openB」切换为开时\*\*\n>\n> \*\*隐藏内容HIDDEN-03\*\*/);
+  const e04 = fold((await runExport(load('04'), {storage:folded})).md);
   assert.match(e04, /OFF-04/);assert.match(e04, /当前：甲/);assert.match(e04, /当前：丙/);
   // The default view's text is not repeated, and ui JSON keeps the list.
   assert.doesNotMatch(e04, /ON-04|平方 = 49/);

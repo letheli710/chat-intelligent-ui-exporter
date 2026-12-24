@@ -17,8 +17,9 @@ Load `extension/` with **Load unpacked** in `chrome://extensions`. After changin
 | --- | --- |
 | `extension/` | The extension itself (Manifest V3). |
 | `extension/fast-text.js` | Reads the conversation from ChatGPT's API and turns messages into Markdown. |
-| `extension/fast-content.js` | The sidebar, the buttons beside the input box, and the exports. |
+| `extension/fast-content.js` | The sidebar, the buttons on the page (in the bottom right corner, or ChatGPT’s title bar), and the exports. |
 | `extension/dil-render.js` | Runs and draws Intelligent UI cards; `mountLive` makes them interactive in the HTML export. |
+| `extension/card-html.js` | A card as one line of HTML for Obsidian: drawn in the sandbox page, finished and checked at export. |
 | `extension/html-export.js` | The whole-conversation HTML page: structure, styles, scripts, and the filter for HTML written in answers. |
 | `extension/pdf-export.js`, `print.html` | The PDF layout, printed from a hidden frame on the ChatGPT page. |
 | `extension/obsidian-send.js`, `obsidian.html` | Saving into an Obsidian notes folder. |
@@ -46,10 +47,11 @@ Most regression tests read real test conversations captured on chatgpt.com (`tes
 | `npm test` | All unit and integration tests. |
 | `node scripts/html-check.cjs [--out dir] [name]` | HTML export of every fixture, both forms: every Markdown line is on the page, every referenced file exists, every card runs and changes when used, every embedded app has a frame, both forms match. |
 | `npm run pdf-check` | Exports every fixture as PDF in headless Chrome and reads it back with pdf.js: text, images, uncut cards, links, embedded fonts, page count, no blank pages. `--shots` saves page images. |
+| `node scripts/card-html-check.cjs [raw.json …] [--out dir]` | Every fixture as Obsidian Markdown, cards drawn in headless Chrome: each HTML card shows something and nothing is too wide, at two widths. The notes can be opened in Obsidian. |
 | `npm run panel-check` | Loads the extension into a real Chrome on a stand-in chatgpt.com and goes through the buttons, sidebar, toolbar panel, settings, Obsidian saving and the large-file suggestion. |
 | `node scripts/markdown-same.cjs [ref]` | Markdown export of every fixture compared with `main` (or another branch or tag). Needs `tests/fixtures/`. |
 
-`pdf-check`, `panel-check` and the screenshots need a local Chrome (or set `CHROME_PATH`).
+`pdf-check`, `panel-check`, `card-html-check` and the screenshots need a local Chrome (or set `CHROME_PATH`).
 
 ## README screenshots
 

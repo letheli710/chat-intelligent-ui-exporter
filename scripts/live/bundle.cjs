@@ -11,7 +11,7 @@ const root = path.join(__dirname, '../..');
 const out = process.argv[2] || path.join(require('./paths.cjs').output, '_bundle.js');
 const read = f => fs.readFileSync(path.join(root, 'extension', f), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
-const files = ['fast-text.js', 'dil-render.js', 'fast-content.js', 'html-export.js', 'marked.min.js', 'settings.js', 'ui-kit.js'].map(read);
+const files = ['fast-text.js', 'dil-render.js', 'fast-content.js', 'html-export.js', 'marked.min.js', 'settings.js', 'ui-kit.js', 'card-html.js'].map(read);
 
 function driver(manifest, files, jszip, sandboxJs) {
   // The installed extension's sandbox page draws the cards; its ID follows the folder it was
@@ -40,7 +40,7 @@ function driver(manifest, files, jszip, sandboxJs) {
   if (!window.JSZip) (0, eval)('(function(define,module,exports){' + jszip + '\n}).call(window)');
   // marked's UMD wrapper too; then the HTML export module.
   if (!window.marked?.Marked) (0, eval)('(function(define,module,exports){' + files[4] + '\n}).call(window)');
-  (0, eval)(files[0]);(0, eval)(files[1]);(0, eval)(files[3]);(0, eval)(files[5]);(0, eval)(files[6]);
+  (0, eval)(files[0]);(0, eval)(files[1]);(0, eval)(files[3]);(0, eval)(files[7]);(0, eval)(files[5]);(0, eval)(files[6]);
   if (window.__liveMainWorld) {
     // Evaluates in the page instead of the installed sandbox (for dil-render changes).
     (0, eval)(sandboxJs);const sb = window.ChatExportDilSandbox;
@@ -57,7 +57,7 @@ function driver(manifest, files, jszip, sandboxJs) {
     // The settings stay in this page (nothing is written to its localStorage, which the installed
     // extension may still move into its own settings). window.__liveProfile = 'obsidian' exports as
     // that profile; the ZIP keeps its ui/ folder for the checks.
-    window.ChatExportSettingsMemory = {profile:window.__liveProfile || 'generic', proseHtml:window.__liveProfile === 'obsidian' ? 'keep' : 'escape', htmlCards:!!window.__liveHtmlCards, saveAs:false,
+    window.ChatExportSettingsMemory = {profile:window.__liveProfile || 'generic', proseHtml:window.__liveProfile === 'obsidian' ? 'keep' : 'escape', saveAs:false,
       htmlForm:window.__liveHtml === 'single' ? 'single' : 'folder', htmlMap:window.__liveHtmlMap !== false, uiFolder:true, htmlManifest:true};
     boot();await sleep(300);
     const s = panel(), $ = id => s.getElementById(id), t0 = Date.now();

@@ -108,10 +108,10 @@ test('only words are read from the code: no property names, styles or non-text p
   // A fallback that writes "|" as an entity still counts as having the text.
   assert.equal(render.rescued({fallbackMarkdown:'## 01 &#124; 太阳能是如何转化为电能的？',code:'x("01 | 太阳能是如何转化为电能的？")'}),null);
 });
-test('the export folds what the fallback leaves out under it',async()=>{
+test('the export puts what the fallback leaves out in a box under it',async()=>{
   const r=await runExport(chat(builtQuiz,builtQuiz.fallbackMarkdown));
   assert.deepEqual(r.errors,[]);
-  assert.match(r.md,/\[重新测试\]\n\n> \[!note\]- 卡片没能画出来，以下是上文里没有的卡片内容\n> - 如果将温度从 200 K/);
+  assert.match(r.md,/\[重新测试\]\n\n> \[!NOTE\]\n> \*\*卡片没能画出来，以下是上文里没有的卡片内容\*\*\n>\n> - 如果将温度从 200 K/);
   assert.match(r.md,/> - 16 倍\n/);
   assert.ok(r.warnings.some(w=>/^b: .*boom.*附在后面/.test(w)),r.warnings.join('\n'));
 });
@@ -174,7 +174,7 @@ test('a redraw never gives one card another card\'s picture',async()=>{
   const r=await runExport(chat(swap,'卡片甲 卡片乙'),{snapshot,visible:true});
   assert.deepEqual([...r.files.keys()].filter(f=>f.startsWith('assets/card-')),['assets/card-b-1.png']);
   // The one picture sits with card A, the card it shows; card B keeps its text and is reported.
-  assert.match(r.md,/card-b-1\.png\)\n\n> \[!note\]- 卡片文字\n> 卡片甲/);assert.match(r.md,/\n卡片乙\n/);
+  assert.match(r.md,/card-b-1\.png\)\n\n> \[!NOTE\]\n> \*\*卡片文字\*\*\n>\n> 卡片甲/);assert.match(r.md,/\n卡片乙\n/);
   assert.ok(r.warnings.some(w=>/^b: 卡片图像生成失败（layout）/.test(w)),r.warnings.join('\n'));
 });
 test('when only the pictures fail, the HTML export keeps the working cards',async()=>{

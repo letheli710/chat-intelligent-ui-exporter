@@ -5,9 +5,11 @@
 // localStorage holds them, the five older options under the keys they always had.
 (root => {
   const I18n=root.ChatExportI18n||(typeof module!=='undefined'?require('./i18n.js'):null),t=I18n.t;
-  const version='1.5.0';
+  const version='1.6.0';
   const defaults={
     saveAs:false,
+    // profile (Markdown 写法): basic, Markdown any app shows; generic (GitHub 风格, the default), with GitHub's
+    // alerts for what ChatGPT keeps aside; obsidian, Obsidian's own Markdown (卡片用 HTML picks HTML or none).
     exportKind:'zip', profile:'generic', htmlForm:'single', htmlMap:true, htmlCodeScroll:true, autoClose:false,
     // HTML 里的图集图片: a group of pictures ChatGPT found for an answer shows three, the others folded.
     // standard: the three at 1024 px at most, the folded at 480; full: all as downloaded; shown: the
@@ -28,13 +30,21 @@
     // are limited to 5 times in 10 minutes; on, they are not. The settings ask twice before it goes on.
     frameNoLimit:false,
     fileName:'title-date', filePrefix:'ChatGPT', fileVersion:false,
-    yaml:true, model:true, proseHtml:'escape', htmlCards:false, timestamps:false, sources:false, roleUser:'', roleAssistant:'ChatGPT',
-    // Obsidian has its own copy of the Markdown options (1.3.120): what is saved to Obsidian is set apart
-    // from the Markdown file and ZIP. obsSave: written into the notes folder (folder) or downloaded as a
-    // ZIP of the note's folder (download). htmlCards (图文卡片用 HTML) is Obsidian's only, since 1.3.120.
-    // obsFlow: set once the Markdown options were copied over to these (see create).
-    obsSave:'folder', obsProseHtml:'keep', obsYaml:true, obsModel:true, obsTimestamps:false, obsFlow:'',
-    dockShow:true, dockPos:'input',
+    // gallery (图集): ChatGPT shows three pictures of a group, the rest after a click. shown, only those three; box,
+    // the others under them in a box; sheet, all in one picture. galleryOriginals (保留原图): every picture of the
+    // cards and the groups is saved at its own size. cardText (卡片文字): a card's picture has its words under it, to copy
+    // and search; off, the picture alone. All three for Markdown and Obsidian (their own group, 1.5.14); the HTML page
+    // has htmlGallery and htmlMade.
+    yaml:true, model:true, proseHtml:'escape', gallery:'shown', galleryOriginals:false, cardText:true, timestamps:false, sources:false, roleUser:'', roleAssistant:'ChatGPT',
+    // Obsidian has its own copy of the file head (1.3.120): what is saved to Obsidian is set apart from the
+    // Markdown file and ZIP. obsSave: written into the notes folder (folder) or downloaded as a ZIP of the note's
+    // folder (download). obsidianFormat (卡片用 HTML): on, cards are HTML and the answers' own HTML is kept; off,
+    // the note holds no HTML (cards are pictures). It took the place of 图文卡片用 HTML and Obsidian's 折叠块等
+    // 特殊标签 in 1.5.14. obsFlow, mdFlow: set once older options were moved over (see create).
+    obsSave:'folder', obsidianFormat:true, obsYaml:true, obsModel:true, obsTimestamps:false, obsFlow:'', mdFlow:'',
+    // dockPos (按钮位置, placeDock in fast-content.js): in the bottom right corner (1.5.18, the default since
+    // 1.5.23; input, beside the box until 1.5.0, falls back to it), in the title bar after the chat's title, or before Share.
+    dockShow:true, dockPos:'corner',
     // 主题色 (the palette at the top right of the toolbar panel and the settings tab), for everything the
     // extension shows (ui-kit.js): 跟随 ChatGPT gives the export button, the switches and the group in view
     // the accent color ChatGPT shows (read by resident.js into ACCENT_KEY), black when none is read yet;
@@ -47,14 +57,26 @@
     obsidianFolder:'',
     language:'auto',
   };
-  const choices={exportKind:['md','zip','html','pdf','obsidian'],learningLink:['share','locate','none'],learningShot:['on','off'],htmlGallery:['standard','full','shown'],htmlMade:['original','small'],learningMiss:['placeholder','name'],learningWait:['8','15','never'],obsSave:['folder','download'],obsProseHtml:['escape','keep'],profile:['generic','obsidian'],htmlForm:['folder','single'],fileName:['title','title-date','date-title','prefix'],proseHtml:['escape','keep'],dockPos:['input','corner'],themeColor:['chatgpt','default','classic'],panelTheme:['auto','light','dark'],language:['auto',...I18n.LOCALES]};
-  // The profile only sets the defaults of these options; each can still be changed by hand.
-  // Picture cards as HTML stay off in both until that output is checked before it is written.
-  const profiles={generic:{htmlCards:false,proseHtml:'escape'},obsidian:{htmlCards:false,proseHtml:'keep'}};
+  const choices={exportKind:['md','zip','html','pdf','obsidian'],learningLink:['share','locate','none'],learningShot:['on','off'],htmlGallery:['standard','full','shown'],htmlMade:['original','small'],learningMiss:['placeholder','name'],learningWait:['8','15','never'],obsSave:['folder','download'],profile:['basic','generic'],gallery:['shown','box','sheet'],htmlForm:['folder','single'],fileName:['title','title-date','date-title','prefix'],proseHtml:['escape','keep'],dockPos:['corner','title','share'],themeColor:['chatgpt','default','classic'],panelTheme:['auto','light','dark'],language:['auto',...I18n.LOCALES]};
+  // 导出用途 Obsidian (until 1.3.120) gave the Markdown files the answers' HTML kept; a page that saved only that
+  // keeps it (withDefaults). Markdown 写法 sets nothing else: 基础 and GitHub 风格 both start from 转成文字.
+  const profiles={obsidian:{proseHtml:'keep'}};
+  // Which Markdown an export writes: 'obsidian' or 'generic'; 'other' for the HTML page and the PDF,
+  // which read their own. 保存到 Obsidian is Obsidian's, the files are generic (Markdown 写法 基础 and GitHub
+  // differ only in where the asides go, see layout). The preview shows what the kind picked would write.
+  const dialect=(values,mode)=>{const kind=mode==='preview'&&values.exportKind==='obsidian'?'obsidian':mode;
+    return kind==='obsidian'?'obsidian':['md','zip','preview'].includes(kind)?'generic':'other';};
+  // Where generic Markdown puts what ChatGPT keeps aside (the rest of a gallery, the words of a card): open
+  // in basic, in GitHub's alerts otherwise. Obsidian folds it.
+  const layout=(values,mode)=>dialect(values,mode)==='generic'?(values.profile==='basic'?'open':'box'):'fold';
+  // HTML written in answers: Obsidian's Markdown keeps it with 卡片用 HTML on and makes it text with it off;
+  // the others go by 折叠块等特殊标签.
+  const escapesHtml=(values,mode)=>mode==='pdf'||(dialect(values,mode)==='obsidian'?!values.obsidianFormat:values.proseHtml==='escape');
+  // Cards as HTML: only in Obsidian Markdown that keeps HTML; otherwise they are pictures.
+  const cardsHtml=(values,mode)=>dialect(values,mode)==='obsidian'&&!escapesHtml(values,mode);
   // Where the page kept the first options before they moved to chrome.storage.local.
   const legacy={
     profile:{key:'chatExportProfile',read:v=>v,write:v=>v},
-    htmlCards:{key:'chatExportHtmlCards',read:v=>v==='1',write:v=>v?'1':'0'},
     proseHtml:{key:'chatExportProseHtml',read:v=>v,write:v=>v},
     htmlForm:{key:'chatExportHtmlForm',read:v=>v,write:v=>v},
     htmlMap:{key:'chatExportHtmlMap',read:v=>v!=='0',write:v=>v?'1':'0'},
@@ -72,7 +94,7 @@
   function withDefaults(stored){
     const values={...defaults};
     // An older page saved only a profile: its defaults apply to the options it sets.
-    if(clean('profile',stored.profile))Object.assign(values,profiles[stored.profile]);
+    if(profiles[stored.profile])Object.assign(values,profiles[stored.profile]);
     for(const key of Object.keys(defaults)){const v=clean(key,stored[key]);if(v!==undefined)values[key]=v;}
     return values;
   }
@@ -102,6 +124,8 @@
         // question, and a value left in the page turned it on at the first load, and again after a reset.
         const old=readPage(page),moved={};
         for(const [key,value] of Object.entries(old))if(key!=='frameNoLimit'&&!(key in stored)&&clean(key,value)!==undefined)moved[key]=value;
+        // 导出用途 Obsidian is gone (1.5.14): what it gave the Markdown files, the answers' HTML kept, moves on its own.
+        if(profiles[old.profile]&&!('profile' in stored))for(const [k,v] of Object.entries(profiles[old.profile]))if(!(k in stored)&&!(k in old))moved[k]=v;
         if(Object.keys(moved).length)await area.set(moved);
         if(page)for(const l of Object.values(legacy))safe(()=>page.removeItem(l.key));
         // Before 1.3 the card asked only for shared links: whoever had picked the link to their place or
@@ -116,6 +140,13 @@
           // Except a 转成文字 chosen by hand under 导出用途 → Obsidian (which itself gave 保留效果): that choice stays (1.4.2).
           if(all.profile==='obsidian'&&all.proseHtml==='escape'&&!('obsProseHtml' in stored))fix.obsProseHtml='escape';
           await area.set(fix);Object.assign(moved,fix);}
+        // 1.5.14: 卡片用 HTML (obsidianFormat) took the place of 图文卡片用 HTML (htmlCards) and Obsidian's 折叠块等特殊标签
+        // (obsProseHtml): a note that was to hold no HTML (转成文字) stays so; any other starts with it on. Once.
+        // 导出用途 Obsidian saved only as a profile (1.5 reads it, but no longer offers it): what it set is written down.
+        if(!stored.mdFlow){const all={...stored,...moved},fix={mdFlow:'1'};
+          if(profiles[all.profile])for(const [k,v] of Object.entries(profiles[all.profile]))if(!(k in all))fix[k]=v;
+          if(all.obsProseHtml==='escape'&&all.htmlCards!==true&&!('obsidianFormat' in stored))fix.obsidianFormat=false;
+          await area.set(fix);await area.remove(['htmlCards','obsProseHtml']);Object.assign(moved,fix);}
         // Until 1.3.96 主题色 was a switch: off is 默认 now.
         if('followAccent' in stored){if(stored.followAccent===false&&!('themeColor' in stored)){await area.set({themeColor:'default'});moved.themeColor='default';}
           await area.remove('followAccent');}
@@ -126,10 +157,7 @@
         apply(patch,'storage');});
     }else{values=withDefaults(readPage(page));ready=Promise.resolve(values);}
     async function set(patch){
-      // Picking a profile resets the options it sets to its defaults.
-      if(patch.profile&&profiles[patch.profile]&&patch.profile!==values.profile)patch={...profiles[patch.profile],...patch};
-      // The options a profile sets are written with it, so they stay what the profile chose.
-      const changed=[...new Set([...apply(patch,'local'),...(patch.profile&&profiles[patch.profile]?Object.keys(profiles.generic):[])])];
+      const changed=apply(patch,'local');
       if(!changed.length||memory)return values;
       const out=Object.fromEntries(changed.map(k=>[k,values[k]]));
       if(area){
@@ -140,10 +168,10 @@
       }else if(page)for(const [k,v] of Object.entries(out)){const l=legacy[k];safe(()=>page.setItem(l?l.key:pageKey(k),l?l.write(v):JSON.stringify(v)));}
       return values;
     }
-    // learningFlow and obsFlow are not choices but marks that older settings were moved over: they stay,
+    // learningFlow, obsFlow and mdFlow are not choices but marks that older settings were moved over: they stay,
     // or the next start would move the defaults just chosen as if they were the older ones.
     async function reset(){
-      const keys=Object.keys(defaults).filter(k=>k!=='learningFlow'&&k!=='obsFlow');
+      const keys=Object.keys(defaults).filter(k=>!['learningFlow','obsFlow','mdFlow'].includes(k));
       const patch=Object.fromEntries(keys.map(k=>[k,undefined]));apply(patch,'local');
       if(memory)return values;
       if(area)await area.remove(keys);
@@ -202,7 +230,7 @@
   // The accent color of ChatGPT, as the page last showed it: {light:'#53b559',dark:'#…'}, one per
   // theme of the page. Not a setting (reset leaves it): it is what ChatGPT has, written by resident.js.
   const ACCENT_KEY='chatExportAccent';
-  const api={version,incognito,accentKey:ACCENT_KEY,frame:{LIMIT:FRAME_LIMIT,WINDOW:FRAME_WINDOW,KEY:FRAME_KEY,uses:frameUses},defaults,choices,profiles,legacy,create,open,kinds,fileNames,fileBase,day,role,bigHtmlFiles};
+  const api={version,incognito,accentKey:ACCENT_KEY,frame:{LIMIT:FRAME_LIMIT,WINDOW:FRAME_WINDOW,KEY:FRAME_KEY,uses:frameUses},defaults,choices,profiles,dialect,layout,escapesHtml,cardsHtml,legacy,create,open,kinds,fileNames,fileBase,day,role,bigHtmlFiles};
   root.ChatExportSettings=api;
   if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
